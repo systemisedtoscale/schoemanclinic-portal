@@ -38,6 +38,10 @@ import { getPatientContact } from "@/lib/data/patient-contact";
 import { getPatientTimeline } from "@/lib/data/timeline";
 import { listSignatures } from "@/lib/data/signatures";
 import { AskBox } from "@/components/ai/ask-box";
+import { RecordReview } from "@/components/trends/record-review";
+import { TrendRow } from "@/components/trends/trend-parts";
+import { getLatestReview } from "@/lib/data/record-review";
+import { flaggedTrends, getPatientTrends } from "@/lib/data/trends";
 import { isAssistantOn } from "@/lib/ai/claude";
 import { pendingClient } from "@/lib/supabase/pending";
 import { getCatalogue } from "@/lib/data/prescriptions";
@@ -144,11 +148,15 @@ export default async function PatientRecordPage({
   const editsContact = user.roles.includes("pa");
   const contact = editsContact ? await getPatientContact(record.id) : null;
   const guardians = managesGuardians ? await getGuardians(record.id) : [];
-  const [timeline, signatures, environmentRows] = await Promise.all([
+  const [timeline, signatures, environmentRows, trends, review] = await Promise.all([
     getPatientTimeline(record.id),
     listSignatures(record.id),
     pendingClient().then((client) => client.rpc("patient_environment", { _patient: record.id, _days: 14 })),
+    // A failed results read should not take down the whole record.
+    getPatientTrends(record.id).catch(() => []),
+    isDoctor ? getLatestReview(record.id, myStaffId) : Promise.resolve(null),
   ]);
+  const flagged = flaggedTrends(trends);
   const environment = environmentRows.data ?? [];
   // Paid blood tests with no results yet: shown at the top so nobody misses them.
   const awaited = orders.filter((o) => o.status === "paid" || o.status === "sample_taken");
@@ -211,6 +219,48 @@ export default async function PatientRecordPage({
       ) : null}
 
       <SafeguardingSection patientId={record.id} alerts={safeguarding} today={today} canEdit={isDoctor} />
+
+      <section aria-labelledby="over-time" className="mb-12 flex flex-col gap-4">
+        <SectionHeader id="over-time" title="Over " accent="time">
+          <span className="flex items-center gap-4">
+            <Link href={`/clinic/patients/${record.id}/trends`} className="type-button-label text-content no-underline">
+              All trends ({trends.length})
+            </Link>
+            <Link href={`/clinic/patients/${record.id}/timeline`} className="type-button-label text-content no-underline">
+              Timeline
+            </Link>
+          </span>
+        </SectionHeader>
+        {trends.length === 0 ? (
+          <EmptyState>No results yet. Each marker&apos;s line across the years will appear here.</EmptyState>
+        ) : flagged.length === 0 ? (
+          <p className="type-small text-content-muted">
+            {trends.length} {trends.length === 1 ? "marker" : "markers"} on record. None is out of range, drifting or close to the edge of its range.
+          </p>
+        ) : (
+          <>
+            <p className="type-small text-content-muted">
+              {flagged.length} of {trends.length} {flagged.length === 1 ? "marker needs" : "markers need"} a look: out of range now or more than once, changing steadily over the years (even inside the range), or close to the edge.
+            </p>
+            <ul className="flex flex-col divide-y divide-surface-border">
+              {flagged.slice(0, 5).map((t) => (
+                <TrendRow key={t.markerId} trend={t} href={`/clinic/patients/${record.id}/trends/${t.markerId}`} />
+              ))}
+            </ul>
+            {flagged.length > 5 ? (
+              <p className="type-small">
+                <Link href={`/clinic/patients/${record.id}/trends`}>See all {flagged.length} that need a look</Link>
+              </p>
+            ) : null}
+          </>
+        )}
+        {isDoctor ? (
+          <div className="mt-2 flex flex-col gap-3 border-t border-surface-border pt-4">
+            <h3 className="type-card-title">Worth a closer look</h3>
+            <RecordReview patientId={record.id} review={review} assistantOn={isAssistantOn()} compact />
+          </div>
+        ) : null}
+      </section>
 
       <RegistrationSummary registration={registration} />
 

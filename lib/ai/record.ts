@@ -18,10 +18,10 @@ const ageFrom = (dob: string) => {
 /**
  * One patient's record as text for the assistant, read through the person's own session (row-level
  * security applies), with every part tagged by an id the answer can cite. The patient is named by
- * first name, age and sex only; their surname, date of birth, address, phone, email and clinic
+ * first name (or not at all, for a whole-record review), age and sex only; their surname, date of birth, address, phone, email and clinic
  * reference are taken out of free text.
  */
-export async function recordForAi(patientId: string): Promise<{ text: string; sources: Map<string, RecordSource> } | null> {
+export async function recordForAi(patientId: string, options: { anonymous?: boolean } = {}): Promise<{ text: string; sources: Map<string, RecordSource> } | null> {
   const supabase = await pendingClient();
   const base = `/clinic/patients/${patientId}`;
   const patient = await supabase
@@ -31,8 +31,10 @@ export async function recordForAi(patientId: string): Promise<{ text: string; so
     .maybeSingle();
   if (!patient.data) return null;
   const p = patient.data;
+  const firstName = new RegExp(`\\b${p.first_name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+  const hideName = (text: string) => (options.anonymous && p.first_name.trim().length > 1 ? text.replace(firstName, "[first name]") : text);
   const clean = (text: string) =>
-    redactNote(text, {
+    hideName(redactNote(text, {
       lastName: p.last_name,
       dateOfBirth: p.date_of_birth,
       clinicRef: p.clinic_ref,
@@ -42,7 +44,7 @@ export async function recordForAi(patientId: string): Promise<{ text: string; so
       addressLine2: p.address_line2,
       city: p.city,
       postcode: p.postcode,
-    });
+    }));
 
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
   const [allergies, diagnoses, medicines, results, notes, letters, readings, environment] = await Promise.all([
@@ -65,7 +67,7 @@ export async function recordForAi(patientId: string): Promise<{ text: string; so
   const sources = new Map<string, RecordSource>();
   const parts: string[] = [];
   const sex = (p.sex ?? "").trim().charAt(0).toUpperCase();
-  parts.push(`Patient: ${p.first_name}, aged ${ageFrom(p.date_of_birth)}, ${sex === "F" ? "female" : sex === "M" ? "male" : "sex not recorded"}. Today is ${new Date().toISOString().slice(0, 10)}.`);
+  parts.push(`Patient: ${options.anonymous ? "the patient" : p.first_name}, aged ${ageFrom(p.date_of_birth)}, ${sex === "F" ? "female" : sex === "M" ? "male" : "sex not recorded"}. Today is ${new Date().toISOString().slice(0, 10)}.`);
 
   sources.set("A", { id: "A", label: "Allergies, diagnoses and medicines", href: base });
   parts.push(
