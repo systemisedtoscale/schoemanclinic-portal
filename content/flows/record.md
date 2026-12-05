@@ -13,6 +13,7 @@ On the record:
 - **Care team.** PAs, admins and doctors keep it up to date from the **Patient list**.
 - **Registration, blood tests, call recordings and questions** each have their own part of the record.
 - **Over time.** Near the top: the markers that need a look, each with its line across the years. **All trends** lists every marker the patient has had; **Timeline** puts results, medicines, diagnoses, notes, letters and appointments on one dated line.
+- **Spotted by Clinic Hub.** What the nightly check found on this patient, each marked Seen, Acting on it or Not relevant by a doctor, nurse or longevity coach. All flags across patients are on the **Flags** page.
 - **Worth a closer look** (doctors). Claude reads the whole record and lists what may be worth a closer look, with sources. Doctors mark each point Useful or Not relevant.
 
 ## How it works
