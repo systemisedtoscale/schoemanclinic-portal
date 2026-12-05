@@ -1,8 +1,12 @@
 import "server-only";
 
+import { firstNamePattern } from "@/lib/ai/first-name";
 import { redactNote } from "@/lib/letters/redact";
 import { readContent, SECTIONS } from "@/lib/letters/sections";
 import { WEARABLE_METRICS, type WearableMetric } from "@/lib/wearables/metrics";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { PendingDatabase } from "@/lib/supabase/pending";
 import { pendingClient } from "@/lib/supabase/pending";
 
 export type RecordSource = { id: string; label: string; href: string };
@@ -21,8 +25,8 @@ const ageFrom = (dob: string) => {
  * first name (or not at all, for a whole-record review), age and sex only; their surname, date of birth, address, phone, email and clinic
  * reference are taken out of free text.
  */
-export async function recordForAi(patientId: string, options: { anonymous?: boolean } = {}): Promise<{ text: string; sources: Map<string, RecordSource> } | null> {
-  const supabase = await pendingClient();
+export async function recordForAi(patientId: string, options: { anonymous?: boolean; client?: SupabaseClient<PendingDatabase> } = {}): Promise<{ text: string; sources: Map<string, RecordSource> } | null> {
+  const supabase = options.client ?? (await pendingClient());
   const base = `/clinic/patients/${patientId}`;
   const patient = await supabase
     .from("patient_profiles")
@@ -31,8 +35,8 @@ export async function recordForAi(patientId: string, options: { anonymous?: bool
     .maybeSingle();
   if (!patient.data) return null;
   const p = patient.data;
-  const firstName = new RegExp(`\\b${p.first_name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
-  const hideName = (text: string) => (options.anonymous && p.first_name.trim().length > 1 ? text.replace(firstName, "[first name]") : text);
+  const firstName = firstNamePattern(p.first_name);
+  const hideName = (text: string) => (options.anonymous && firstName ? text.replace(firstName, "[first name]") : text);
   const clean = (text: string) =>
     hideName(redactNote(text, {
       lastName: p.last_name,

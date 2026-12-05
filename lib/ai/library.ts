@@ -1,5 +1,8 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { PendingDatabase } from "@/lib/supabase/pending";
 import { pendingClient } from "@/lib/supabase/pending";
 
 export type LibraryKind = "protocol" | "guide" | "example_letter" | "research" | "other";
@@ -13,8 +16,13 @@ export const LIBRARY_KINDS: Record<LibraryKind, string> = {
 };
 
 /** Library documents marked for the assistant, newest first, read through the person's session. */
-export async function libraryForAi(kinds?: LibraryKind[], budgetChars = 400_000): Promise<{ id: string; title: string; kind: string; body: string; source: string | null }[]> {
-  const supabase = await pendingClient();
+export async function libraryForAi(
+  kinds?: LibraryKind[],
+  budgetChars = 400_000,
+  /** The nightly job passes its own client; screens use the person's session. */
+  client?: SupabaseClient<PendingDatabase>,
+): Promise<{ id: string; title: string; kind: string; body: string; source: string | null }[]> {
+  const supabase = client ?? (await pendingClient());
   let query = supabase
     .from("library_documents")
     .select("id, title, kind, body, source")

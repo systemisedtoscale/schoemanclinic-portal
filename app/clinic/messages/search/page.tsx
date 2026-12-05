@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { searchMessages } from "@/lib/data/messages";
 import { formatDate, formatTime } from "@/lib/format";
+import { plainText } from "@/lib/messages/format";
 
 export const metadata: Metadata = { title: "Search messages · The Schoeman Clinic" };
 
@@ -37,7 +38,7 @@ export default async function SearchMessagesPage({ searchParams }: { searchParam
                   {formatDate(hit.createdAt)}, {formatTime(hit.createdAt)}
                 </span>
               </div>
-              <p className="type-body mt-1 line-clamp-3 whitespace-pre-wrap">{hit.body}</p>
+              <p className="type-body mt-1 line-clamp-3 whitespace-pre-wrap">{plainText(hit.body)}</p>
             </Link>
           </li>
         ))}

@@ -12,6 +12,11 @@ export function isAssistantOn(): boolean {
   return process.env.AI_ASSISTANT_ENABLED === "true" && Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
+/** Overnight reviews and the weekly digest send records and notes in bulk: a second switch, AI_OVERNIGHT_ENABLED. */
+export function isOvernightOn(): boolean {
+  return isAssistantOn() && process.env.AI_OVERNIGHT_ENABLED === "true";
+}
+
 export function claude(): Anthropic {
   return new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: TIMEOUT_MS, maxRetries: 0 });
 }

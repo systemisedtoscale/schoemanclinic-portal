@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import Link from "next/link";
 
 import { AuthHeading, Field, FormError } from "@/components/auth/form-parts";
@@ -12,6 +12,14 @@ import { signIn, type AuthFormState } from "@/lib/auth/actions";
 const initialState: AuthFormState = {};
 
 export function LoginForm({ initialError, returnPath }: { initialError?: string; returnPath?: string }) {
+  // A shared computer: half-written team messages from the last person are not kept past sign-in.
+  useEffect(() => {
+    try {
+      for (const key of Object.keys(window.sessionStorage)) if (key.startsWith("team-messages:draft:")) window.sessionStorage.removeItem(key);
+    } catch {
+      // Storage blocked: nothing to clear.
+    }
+  }, []);
   const [state, action, pending] = useActionState(signIn, initialState);
 
   return (

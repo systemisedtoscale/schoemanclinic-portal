@@ -4,6 +4,7 @@ import { cache } from "react";
 import { z } from "zod";
 
 import { CLINIC_REF_PATTERN, REACTIONS, type ReactionKey } from "@/lib/messages/constants";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 /** Team messages, read through the signed-in person's session: row-level security decides what they see. */
@@ -17,6 +18,8 @@ export type Conversation = {
   isPrivate: boolean;
   unread: number;
   lastMessageAt: string | null;
+  /** Muted by this person: not counted as unread, and no notices except a direct mention. */
+  muted: boolean;
 };
 
 export type ChatFile = { id: string; name: string; type: string; size: number };
@@ -37,6 +40,11 @@ export type ChatMessage = {
   reactions: ChatReaction[];
   /** Clinic references in the text that this person can open, to their patient ids. */
   patientLinks: Record<string, string>;
+  /** Pinned in its conversation. */
+  pinned: boolean;
+  /** Saved by the person reading. */
+  saved: boolean;
+  channelId: string;
 };
 
 export type ChatPerson = { id: string; name: string };
@@ -50,6 +58,10 @@ export type ChannelDetail = {
   isPrivate: boolean;
   archived: boolean;
   isMember: boolean;
+  /** Who made it: they (or an admin) rename it and, when private, take people out of it. */
+  createdBy: string;
+  /** Muted by the person reading. */
+  muted: boolean;
   members: ChatPerson[];
   /** When the person last read it, before this visit marks it read. */
   lastReadAt: string | null;
@@ -73,7 +85,7 @@ async function nameLookup(): Promise<Map<string, string>> {
 
 /** The signed-in person's channels and direct messages, channels by name and conversations by latest. */
 export const getConversations = cache(async (): Promise<Conversation[]> => {
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { data, error } = await supabase.rpc("my_chat_conversations");
   if (error) throw new Error("Could not load your conversations.");
   return data
@@ -85,26 +97,28 @@ export const getConversations = cache(async (): Promise<Conversation[]> => {
       isPrivate: row.is_private,
       unread: row.unread,
       lastMessageAt: row.last_message_at,
+      muted: row.muted,
     }))
     .sort((a, b) =>
       a.kind !== b.kind ? (a.kind === "channel" ? -1 : 1) : a.kind === "channel" ? a.label.localeCompare(b.label) : (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? ""),
     );
 });
 
-/** Unread messages across every conversation, for the sidebar count. */
+/** Unread messages across every conversation not muted, for the sidebar count. */
 export async function getUnreadMessageCount(): Promise<number> {
   try {
-    return (await getConversations()).reduce((sum, c) => sum + c.unread, 0);
+    return (await getConversations()).reduce((sum, c) => sum + (c.muted ? 0 : c.unread), 0);
   } catch {
     return 0;
   }
 }
 
 export async function getChannel(id: string, userId: string): Promise<ChannelDetail | null> {
-  const supabase = await createClient();
-  const [{ data: channel }, { data: members }, names] = await Promise.all([
-    supabase.from("chat_channels").select("id, kind, name, topic, is_private, archived_at").eq("id", id).maybeSingle(),
+  const supabase = await pendingClient();
+  const [{ data: channel }, { data: members }, { data: mute }, names] = await Promise.all([
+    supabase.from("chat_channels").select("id, kind, name, topic, is_private, archived_at, created_by").eq("id", id).maybeSingle(),
     supabase.from("chat_members").select("user_id, last_read_at").eq("channel_id", id).is("left_at", null),
+    supabase.from("chat_mutes").select("muted").eq("channel_id", id).eq("user_id", userId).maybeSingle(),
     nameLookup(),
   ]);
   if (!channel) return null;
@@ -119,6 +133,8 @@ export async function getChannel(id: string, userId: string): Promise<ChannelDet
     isPrivate: channel.is_private,
     archived: Boolean(channel.archived_at),
     isMember: people.some((p) => p.id === userId),
+    createdBy: channel.created_by,
+    muted: Boolean(mute?.muted),
     members: people,
     lastReadAt: (members ?? []).find((m) => m.user_id === userId)?.last_read_at ?? null,
   };
@@ -133,10 +149,11 @@ export async function getOpenChannels(): Promise<{ id: string; name: string; top
 }
 
 const MESSAGE_COLUMNS =
-  "id, author_id, body, created_at, edited_at, removed_at, parent_id, chat_files(id, file_name, content_type, size_bytes), chat_reactions(reaction, user_id, removed_at)";
+  "id, channel_id, author_id, body, created_at, edited_at, removed_at, parent_id, chat_files(id, file_name, content_type, size_bytes), chat_reactions(reaction, user_id, removed_at)";
 
 type MessageRow = {
   id: string;
+  channel_id: string;
   author_id: string;
   body: string;
   created_at: string;
@@ -148,7 +165,16 @@ type MessageRow = {
 };
 
 async function shape(rows: MessageRow[], userId: string, replies: Map<string, { count: number; last: string }>): Promise<ChatMessage[]> {
-  const names = await nameLookup();
+  const ids = rows.map((r) => r.id);
+  const pending = await pendingClient();
+  const [names, pins, saved] = await Promise.all([
+    nameLookup(),
+    ids.length ? pending.from("chat_pins").select("message_id").in("message_id", ids).is("unpinned_at", null) : Promise.resolve({ data: [] }),
+    // Row-level security returns only the reader's own saved messages.
+    ids.length ? pending.from("chat_saved_messages").select("message_id").in("message_id", ids).eq("user_id", userId).is("removed_at", null) : Promise.resolve({ data: [] }),
+  ]);
+  const pinned = new Set((pins.data ?? []).map((p) => p.message_id));
+  const savedIds = new Set((saved.data ?? []).map((p) => p.message_id));
   const refs = new Set<string>();
   for (const row of rows) for (const ref of row.body.match(CLINIC_REF_PATTERN) ?? []) refs.add(ref);
   const patientLinks = new Map<string, string>();
@@ -183,6 +209,9 @@ async function shape(rows: MessageRow[], userId: string, replies: Map<string, { 
       files: row.removed_at ? [] : row.chat_files.map((f) => ({ id: f.id, name: f.file_name, type: f.content_type, size: f.size_bytes })),
       reactions: row.removed_at ? [] : reactions,
       patientLinks: links,
+      pinned: !row.removed_at && pinned.has(row.id),
+      saved: !row.removed_at && savedIds.has(row.id),
+      channelId: row.channel_id,
     };
   });
 }
@@ -258,4 +287,58 @@ export async function searchMessages(query: string): Promise<SearchHit[]> {
     createdAt: m.created_at,
     where: where.get(m.channel_id) ?? "A conversation",
   }));
+}
+
+async function messagesByIds(ids: string[], userId: string): Promise<Map<string, ChatMessage>> {
+  if (ids.length === 0) return new Map();
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("chat_messages").select(MESSAGE_COLUMNS).in("id", ids).is("removed_at", null);
+  if (error) throw new Error("Could not load the messages.");
+  return new Map((await shape(data as MessageRow[], userId, new Map())).map((m) => [m.id, m]));
+}
+
+export type PinnedMessage = { message: ChatMessage; pinnedAt: string; pinnedBy: string };
+
+/** The messages pinned in a conversation, the latest pin first. A removed message drops off the list. */
+export async function getPinnedMessages(channelId: string, userId: string): Promise<PinnedMessage[]> {
+  const supabase = await pendingClient();
+  const { data, error } = await supabase
+    .from("chat_pins")
+    .select("message_id, pinned_at, pinned_by")
+    .eq("channel_id", channelId)
+    .is("unpinned_at", null)
+    .order("pinned_at", { ascending: false })
+    .limit(100);
+  if (error) throw new Error("Could not load the pinned messages.");
+  const [messages, names] = await Promise.all([messagesByIds(data.map((p) => p.message_id), userId), nameLookup()]);
+  return data.flatMap((p) => {
+    const message = messages.get(p.message_id);
+    return message ? [{ message, pinnedAt: p.pinned_at, pinnedBy: names.get(p.pinned_by) ?? "Former colleague" }] : [];
+  });
+}
+
+export type SavedMessage = { message: ChatMessage; savedAt: string; where: string };
+
+/** The messages this person saved, the latest first, in conversations they can still see. */
+export async function getSavedMessages(userId: string): Promise<SavedMessage[]> {
+  const supabase = await pendingClient();
+  const { data, error } = await supabase
+    .from("chat_saved_messages")
+    .select("message_id, saved_at")
+    .eq("user_id", userId)
+    .is("removed_at", null)
+    .order("saved_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error("Could not load your saved messages.");
+  const [messages, conversations] = await Promise.all([messagesByIds(data.map((s) => s.message_id), userId), getConversations()]);
+  const where = new Map(conversations.map((c) => [c.id, c.label]));
+  const missing = [...new Set([...messages.values()].map((m) => m.channelId).filter((id) => !where.has(id)))];
+  if (missing.length > 0) {
+    const { data: open } = await supabase.from("chat_channels").select("id, name").in("id", missing);
+    for (const c of open ?? []) where.set(c.id, `#${c.name ?? ""}`);
+  }
+  return data.flatMap((s) => {
+    const message = messages.get(s.message_id);
+    return message ? [{ message, savedAt: s.saved_at, where: where.get(message.channelId) ?? "A conversation" }] : [];
+  });
 }

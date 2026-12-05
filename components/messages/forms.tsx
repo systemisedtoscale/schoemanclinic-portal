@@ -1,14 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { UserPlus } from "lucide-react";
+import { UserMinus, UserPlus, Users } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ChatPerson } from "@/lib/data/messages";
-import { addMembers, createChannel, openDirectMessage, updateChannel, type MessageFormState } from "@/lib/messages/actions";
+import { addMembers, createChannel, openDirectMessage, removeMember, updateChannel, type MessageFormState } from "@/lib/messages/actions";
 
 /** A filterable list of colleagues to tick. */
 function PeoplePicker({ people, name, legend }: { people: ChatPerson[]; name: string; legend: string }) {
@@ -128,7 +128,7 @@ function AddMembersDialog({ channelId, people }: { channelId: string; people: Ch
   );
 }
 
-function ChannelSettingsDialog({ channelId, topic }: { channelId: string; topic: string | null }) {
+function ChannelSettingsDialog({ channelId, name, topic, canManage }: { channelId: string; name: string; topic: string | null; canManage: boolean }) {
   const [open, setOpen] = React.useState(false);
   const [state, action, pending] = React.useActionState<MessageFormState, FormData>(updateChannel, {});
   const done = React.useRef<number | undefined>(undefined);
@@ -148,10 +148,21 @@ function ChannelSettingsDialog({ channelId, topic }: { channelId: string; topic:
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Channel settings</DialogTitle>
-          <DialogDescription>Any member can change the topic or archive the channel. Archived channels and their messages are kept.</DialogDescription>
+          <DialogDescription>
+            {canManage
+              ? "Any member can change the topic. As the person who made the channel, or an admin, you can also rename or archive it. Archived channels and their messages are kept."
+              : "Any member can change the topic. The person who made the channel, or an admin, can rename or archive it."}
+          </DialogDescription>
         </DialogHeader>
         <form action={action} className="flex flex-col gap-4">
           <input type="hidden" name="channel" value={channelId} />
+          {canManage ? (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="settings-name">Name</Label>
+              <Input id="settings-name" name="name" defaultValue={name} required maxLength={40} autoComplete="off" />
+              <p className="type-small text-content-muted">Lower case, numbers and dashes. Earlier messages stay where they are.</p>
+            </div>
+          ) : null}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="settings-topic">What it is for</Label>
             <Input id="settings-topic" name="topic" defaultValue={topic ?? ""} maxLength={250} />
@@ -161,18 +172,20 @@ function ChannelSettingsDialog({ channelId, topic }: { channelId: string; topic:
             <Button type="submit" disabled={pending}>
               Save
             </Button>
-            <Button
-              type="submit"
-              name="archive"
-              value="yes"
-              variant="outline"
-              disabled={pending}
-              onClick={(e) => {
-                if (!window.confirm("Archive this channel for everyone? It leaves the list; nothing is deleted.")) e.preventDefault();
-              }}
-            >
-              Archive channel
-            </Button>
+            {canManage ? (
+              <Button
+                type="submit"
+                name="archive"
+                value="yes"
+                variant="outline"
+                disabled={pending}
+                onClick={(e) => {
+                  if (!window.confirm("Archive this channel for everyone? It leaves the list; nothing is deleted.")) e.preventDefault();
+                }}
+              >
+                Archive channel
+              </Button>
+            ) : null}
           </div>
         </form>
       </DialogContent>
@@ -180,4 +193,59 @@ function ChannelSettingsDialog({ channelId, topic }: { channelId: string; topic:
   );
 }
 
-export { AddMembersDialog, ChannelSettingsDialog, NewChannelForm, NewDirectMessageForm, PeoplePicker };
+/** Who is in a conversation. In a private channel, its maker or an admin can take people out. */
+function MembersDialog({ channelId, members, meId, canRemove }: { channelId: string; members: ChatPerson[]; meId: string; canRemove: boolean }) {
+  const [state, action, pending] = React.useActionState<MessageFormState, FormData>(removeMember, {});
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="ghost">
+          <Users aria-hidden />
+          {members.length}
+          <span className="sr-only">{members.length === 1 ? " member" : " members"}</span>
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Members</DialogTitle>
+          <DialogDescription>
+            {canRemove
+              ? "Someone you take out of this private channel can no longer read it. Their earlier messages stay."
+              : "Everyone who can read and write in this conversation."}
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="max-h-80 divide-y divide-surface-border overflow-y-auto rounded-card border border-surface-border">
+          {members.map((person) => (
+            <li key={person.id} className="type-table flex items-center justify-between gap-3 px-3 py-2 text-content">
+              <span className="min-w-0 truncate">
+                {person.name}
+                {person.id === meId ? <span className="text-content-muted"> (you)</span> : null}
+              </span>
+              {canRemove && person.id !== meId ? (
+                <form action={action}>
+                  <input type="hidden" name="channel" value={channelId} />
+                  <input type="hidden" name="person" value={person.id} />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="ghost"
+                    disabled={pending}
+                    onClick={(e) => {
+                      if (!window.confirm(`Take ${person.name} out of this channel?`)) e.preventDefault();
+                    }}
+                  >
+                    <UserMinus aria-hidden />
+                    Remove<span className="sr-only"> {person.name}</span>
+                  </Button>
+                </form>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        <FormError state={state} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export { AddMembersDialog, ChannelSettingsDialog, MembersDialog, NewChannelForm, NewDirectMessageForm, PeoplePicker };

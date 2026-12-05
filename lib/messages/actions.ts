@@ -11,6 +11,7 @@ import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { extensionFor, fileKind } from "@/lib/files";
 import { stripImageMetadata } from "@/lib/image-metadata";
 import { MAX_FILES_PER_MESSAGE, MAX_MESSAGE_LENGTH, REACTIONS } from "@/lib/messages/constants";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type MessageFormState = { error?: string; sentAt?: number };
@@ -115,6 +116,13 @@ export async function updateChannel(_state: MessageFormState, formData: FormData
   if (!channel.success) return { error: GENERIC };
   const archive = formData.get("archive") === "yes";
   const topic = archive ? null : text(formData, "topic").trim().slice(0, 250);
+  // Only the maker or an admin sees the name field; the database checks again.
+  const name = formData.has("name") && !archive ? text(formData, "name").trim() : null;
+  if (name !== null) {
+    if (!name || name.length > 40) return { error: "Give the channel a name of up to 40 characters." };
+    const renamed = await (await pendingClient()).rpc("rename_chat_channel", { _channel: channel.data, _name: name });
+    if (renamed.error) return { error: readable(renamed.error.message) };
+  }
   const supabase = await createClient();
   // A null topic leaves it unchanged; the generated types cannot say so.
   const { error } = await supabase.rpc("update_chat_channel", { _channel: channel.data, _topic: topic as string, _archive: archive });
@@ -201,4 +209,56 @@ export async function toggleReaction(messageId: string, reaction: string): Promi
   const supabase = await createClient();
   const { error } = await supabase.rpc("toggle_chat_reaction", { _message: id.data, _reaction: key.data });
   return error ? { error: readable(error.message) } : {};
+}
+
+export async function togglePin(messageId: string): Promise<{ error?: string; pinned?: boolean }> {
+  await requireStaff();
+  const id = uuid.safeParse(messageId);
+  if (!id.success) return { error: GENERIC };
+  const supabase = await pendingClient();
+  const { data, error } = await supabase.rpc("toggle_chat_pin", { _message: id.data });
+  return error ? { error: readable(error.message) } : { pinned: Boolean(data) };
+}
+
+export async function toggleSaved(messageId: string): Promise<{ error?: string; saved?: boolean }> {
+  await requireStaff();
+  const id = uuid.safeParse(messageId);
+  if (!id.success) return { error: GENERIC };
+  const supabase = await pendingClient();
+  const { data, error } = await supabase.rpc("toggle_chat_saved", { _message: id.data });
+  if (error) return { error: readable(error.message) };
+  revalidatePath("/clinic/messages/saved");
+  return { saved: Boolean(data) };
+}
+
+/** Mutes or unmutes a conversation for the signed-in person. */
+export async function setMuted(formData: FormData): Promise<void> {
+  await requireStaff();
+  const channel = uuid.safeParse(text(formData, "channel"));
+  if (!channel.success) return;
+  const supabase = await pendingClient();
+  await supabase.rpc("set_chat_muted", { _channel: channel.data, _muted: formData.get("muted") === "yes" });
+  // The sidebar count lives in the clinic layout.
+  revalidatePath("/clinic", "layout");
+}
+
+/** Marks every conversation the signed-in person is in as read. */
+export async function markAllRead(): Promise<void> {
+  await requireStaff();
+  const supabase = await pendingClient();
+  await supabase.rpc("mark_all_chat_read", {});
+  revalidatePath("/clinic", "layout");
+}
+
+/** Takes someone out of a private channel: for its maker or an admin, checked again in the database. */
+export async function removeMember(_state: MessageFormState, formData: FormData): Promise<MessageFormState> {
+  await requireStaff();
+  const channel = uuid.safeParse(text(formData, "channel"));
+  const person = uuid.safeParse(text(formData, "person"));
+  if (!channel.success || !person.success) return { error: GENERIC };
+  const supabase = await pendingClient();
+  const { error } = await supabase.rpc("remove_chat_member", { _channel: channel.data, _user: person.data });
+  if (error) return { error: readable(error.message) };
+  revalidatePath(`/clinic/messages/${channel.data}`);
+  return { sentAt: Date.now() };
 }

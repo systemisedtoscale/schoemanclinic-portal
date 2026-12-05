@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { getConversations } from "@/lib/data/messages";
+import { markAllRead } from "@/lib/messages/actions";
 import { formatDate, formatTime } from "@/lib/format";
 import { todayInLondon, londonParts } from "@/lib/calendar/time";
 
@@ -19,9 +20,10 @@ function when(iso: string): string {
 /** The start of messages: what is unread, then the latest conversations, and ways to start one. */
 export default async function MessagesPage() {
   const conversations = await getConversations();
-  const unread = conversations.filter((c) => c.unread > 0).sort((a, b) => (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? ""));
+  // A muted conversation is not counted as unread; it shows with the recent ones.
+  const unread = conversations.filter((c) => c.unread > 0 && !c.muted).sort((a, b) => (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? ""));
   const recent = conversations
-    .filter((c) => c.unread === 0 && c.lastMessageAt)
+    .filter((c) => (c.unread === 0 || c.muted) && c.lastMessageAt)
     .sort((a, b) => (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? ""))
     .slice(0, 6);
 
@@ -36,11 +38,12 @@ export default async function MessagesPage() {
         >
           <Icon aria-hidden className="size-4 shrink-0 text-content-muted" />
           <span className="min-w-0 flex-1">
-            <span className={c.unread > 0 ? "type-value block truncate" : "type-body block truncate"}>{c.kind === "dm" ? c.label : c.label.replace(/^#/, "")}</span>
+            <span className={c.unread > 0 && !c.muted ? "type-value block truncate" : "type-body block truncate"}>{c.kind === "dm" ? c.label : c.label.replace(/^#/, "")}</span>
             {c.topic ? <span className="type-small block truncate text-content-muted">{c.topic}</span> : null}
           </span>
           {c.lastMessageAt ? <span className="type-small shrink-0 text-content-muted">{when(c.lastMessageAt)}</span> : null}
-          {c.unread > 0 ? (
+          {c.muted ? <span className="type-small shrink-0 text-content-muted">Muted</span> : null}
+          {c.unread > 0 && !c.muted ? (
             <Badge>
               {c.unread}
               <span className="sr-only"> unread</span>
@@ -64,6 +67,13 @@ export default async function MessagesPage() {
         <Button asChild size="sm" variant="outline">
           <Link href="/clinic/messages/new">New channel</Link>
         </Button>
+        {conversations.some((c) => c.unread > 0) ? (
+          <form action={markAllRead}>
+            <Button type="submit" size="sm" variant="ghost">
+              Mark all as read
+            </Button>
+          </form>
+        ) : null}
       </PageHeader>
 
       <section aria-labelledby="unread-heading" className="mb-8">

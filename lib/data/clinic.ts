@@ -1,5 +1,6 @@
 import "server-only";
 
+import { countNewFlags } from "@/lib/data/flags";
 import { getUnreadMessageCount } from "@/lib/data/messages";
 import { getUnreadPatientMessageCount } from "@/lib/data/patient-messages";
 import type { Database } from "@/lib/database.types";
@@ -205,17 +206,18 @@ export async function getClinicHome(locationId: string | null): Promise<ClinicHo
 }
 
 /** Counts for the sidebar. */
-export async function getClinicNavCounts(): Promise<{ review: number; imports: number; messages: number; patientMessages: number; questions: number }> {
+export async function getClinicNavCounts(): Promise<{ review: number; imports: number; messages: number; patientMessages: number; questions: number; flags: number }> {
   const supabase = await createClient();
-  const [review, imports, messages, patientMessages, questions] = await Promise.all([
+  const [review, imports, messages, patientMessages, questions, flags] = await Promise.all([
     supabase.from("lab_reports").select("id", { count: "exact", head: true }).eq("status", "awaiting_review"),
     supabase.from("result_imports").select("id", { count: "exact", head: true }).in("status", ["needs_match", "matched"]),
     getUnreadMessageCount(),
     getUnreadPatientMessageCount(),
     // Patients' questions waiting for a reply, on records this person can open.
     supabase.from("questions").select("id", { count: "exact", head: true }).eq("status", "awaiting_reply"),
+    countNewFlags(),
   ]);
-  return { review: review.count ?? 0, imports: imports.count ?? 0, messages, patientMessages, questions: questions.count ?? 0 };
+  return { review: review.count ?? 0, imports: imports.count ?? 0, messages, patientMessages, questions: questions.count ?? 0, flags };
 }
 
 export type MissingBloods = { appointmentId: string; patientId: string; patientName: string; startsAt: string };

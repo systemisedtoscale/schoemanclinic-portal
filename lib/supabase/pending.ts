@@ -10,7 +10,8 @@ import { createClient } from "@/lib/supabase/server";
  * (20261208120000_post_consult_tracker.sql, 20261209120000_letters_to_gps.sql and
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
- * 20261215120000_record_review.sql), typed here until
+ * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
+ * 20261216130000_team_messages_finish.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -102,9 +103,48 @@ type EnvironmentDay = {
 };
 type GpColumns = { gp_practice: string | null; gp_address: string | null; gp_email: string | null; gp_letters_consent: boolean };
 
-type PendingDatabase = Omit<Database, "public"> & {
+/** Team messages, finished (20261216130000_team_messages_finish.sql). */
+type ChatTables = {
+  chat_pins: {
+    Row: { id: string; message_id: string; channel_id: string; pinned_by: string; pinned_at: string; unpinned_at: string | null; unpinned_by: string | null };
+    Insert: never;
+    Update: never;
+    Relationships: [];
+  };
+  chat_saved_messages: { Row: { user_id: string; message_id: string; saved_at: string; removed_at: string | null }; Insert: never; Update: never; Relationships: [] };
+  chat_mutes: { Row: { channel_id: string; user_id: string; muted: boolean; updated_at: string }; Insert: never; Update: never; Relationships: [] };
+};
+type ChatFunctions = {
+  my_chat_conversations: {
+    Args: Record<PropertyKey, never>;
+    Returns: {
+      channel_id: string;
+      kind: string;
+      name: string | null;
+      topic: string | null;
+      is_private: boolean;
+      people: string | null;
+      unread: number;
+      last_message_at: string | null;
+      muted: boolean;
+    }[];
+  };
+  toggle_chat_pin: { Args: { _message: string }; Returns: boolean };
+  toggle_chat_saved: { Args: { _message: string }; Returns: boolean };
+  set_chat_muted: { Args: { _channel: string; _muted: boolean }; Returns: undefined };
+  mark_all_chat_read: { Args: Record<PropertyKey, never>; Returns: undefined };
+  remove_chat_member: { Args: { _channel: string; _user: string }; Returns: undefined };
+  rename_chat_channel: { Args: { _channel: string; _name: string }; Returns: undefined };
+  chat_mentions_to_email: {
+    Args: Record<PropertyKey, never>;
+    Returns: { user_id: string; email: string; full_name: string; mentions: number; conversations: string[]; through: string }[];
+  };
+  record_chat_mention_email: { Args: { _user: string; _through: string }; Returns: undefined };
+};
+
+export type PendingDatabase = Omit<Database, "public"> & {
   public: Omit<Pub, "Tables" | "Functions"> & {
-    Tables: Omit<Tables, "letters" | "patient_profiles"> & {
+    Tables: Omit<Tables, "letters" | "patient_profiles"> & ChatTables & {
       letters: {
         Row: Tables["letters"]["Row"] & { appointment_id: string | null };
         Insert: Tables["letters"]["Insert"] & { appointment_id?: string | null };
@@ -125,7 +165,23 @@ type PendingDatabase = Omit<Database, "public"> & {
       library_documents: { Row: LibraryRow; Insert: LibraryWrite & { title: string; body: string; added_by: string }; Update: LibraryWrite; Relationships: [] };
       contact_message_reads: { Row: { user_id: string; ghl_contact_id: string; read_at: string }; Insert: never; Update: never; Relationships: [] };
       record_reviews: {
-        Row: { id: string; patient_id: string; requested_by: string; model: string; items: Json; created_at: string; archived_at: string | null };
+        Row: { id: string; patient_id: string; requested_by: string | null; source: string; model: string; items: Json; created_at: string; archived_at: string | null };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      record_flags: {
+        Row: {
+          id: string; patient_id: string; marker_id: string | null; rule: string; review_id: string | null; text: string; status: string;
+          status_by: string | null; status_at: string | null; first_seen_at: string; last_seen_at: string; cleared_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      note_digests: { Row: { id: string; week_start: string; notes_read: number; items: Json; model: string; created_at: string }; Insert: never; Update: never; Relationships: [] };
+      research_snapshots: {
+        Row: { id: string; taken_on: string; medicine: string; marker_id: string; timepoint: string; patients: number; average_value: number; average_change: number | null; unit: string | null };
         Insert: never;
         Update: never;
         Relationships: [];
@@ -137,10 +193,26 @@ type PendingDatabase = Omit<Database, "public"> & {
         Relationships: [];
       };
     };
-    Functions: Pub["Functions"] & {
+    Functions: Omit<Pub["Functions"], "my_chat_conversations"> & ChatFunctions & {
       set_appointment_action: { Args: { _appointment: string; _kind: string; _status: string; _note: string }; Returns: undefined };
       log_letter_draft: { Args: { _letter: string; _model: string }; Returns: undefined };
       save_record_review: { Args: { _patient: string; _model: string; _items: Json }; Returns: string };
+      set_record_flag_status: { Args: { _flag: string; _status: string }; Returns: undefined };
+      save_rule_flags: { Args: { _patient: string; _flags: Json }; Returns: undefined };
+      save_overnight_review: { Args: { _patient: string; _model: string; _items: Json }; Returns: string };
+      save_note_digest: { Args: { _week: string; _notes: number; _model: string; _items: Json }; Returns: undefined };
+      take_research_snapshot: { Args: Record<string, never>; Returns: number };
+      review_feedback_summary: { Args: Record<string, never>; Returns: { kind: string; useful: number; not_relevant: number }[] };
+      research_first_seen: { Args: Record<string, never>; Returns: { medicine: string; marker_id: string; first_on: string; patients: number }[] };
+      intelligence_since: { Args: { _job: string }; Returns: string };
+      intelligence_done: { Args: { _job: string; _until: string }; Returns: undefined };
+      patients_with_news: { Args: { _since: string; _until: string }; Returns: { patient_id: string; latest_at: string }[] };
+      save_ai_batch: { Args: { _batch: string; _kind: string; _model: string; _week: string | null; _notes: number | null; _context: Json }; Returns: undefined };
+      open_ai_batches: {
+        Args: Record<string, never>;
+        Returns: { batch_id: string; kind: string; model: string; week_start: string | null; notes_read: number | null; context: Json; created_at: string }[];
+      };
+      close_ai_batch: { Args: { _batch: string }; Returns: undefined };
       start_letter_to_gp: { Args: { _letter: string }; Returns: { delivery_id: string; gp_email: string; gp_practice: string | null }[] };
       finish_letter_to_gp: { Args: { _delivery: string; _sent: boolean }; Returns: undefined };
       request_signature: { Args: { _document: string; _sha256: string }; Returns: string };

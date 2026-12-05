@@ -1,27 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { Check, CircleHelp, Eye, FileText, HandHeart, Heart, MoreHorizontal, Pencil, Reply, SmilePlus, ThumbsUp, Trash2, type LucideIcon } from "lucide-react";
+import { Bookmark, BookmarkCheck, FileText, MoreHorizontal, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2 } from "lucide-react";
 
 import { MessageBody } from "@/components/messages/message-body";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import type { ChatMessage } from "@/lib/data/messages";
 import { formatDate, formatTime, initials } from "@/lib/format";
-import { editMessage, removeMessage, toggleReaction } from "@/lib/messages/actions";
-import { MAX_MESSAGE_LENGTH, REACTIONS, type ReactionKey } from "@/lib/messages/constants";
+import { editMessage, removeMessage, togglePin, toggleReaction, toggleSaved } from "@/lib/messages/actions";
+import { MAX_MESSAGE_LENGTH, REACTIONS } from "@/lib/messages/constants";
 import { cn } from "@/lib/utils";
-
-export const REACTION_ICONS: Record<ReactionKey, LucideIcon> = {
-  "thumbs-up": ThumbsUp,
-  done: Check,
-  seen: Eye,
-  thanks: HandHeart,
-  heart: Heart,
-  question: CircleHelp,
-};
 
 function fileSize(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -35,6 +26,7 @@ function MessageItem({
   canAct,
   onReply,
   onChanged,
+  onPinChanged,
   compact = false,
   grouped = false,
 }: {
@@ -46,6 +38,8 @@ function MessageItem({
   onReply?: () => void;
   /** Asks the conversation to fetch itself again after a change. */
   onChanged: () => void;
+  /** After a pin changes, so the pinned list in the header is drawn again. */
+  onPinChanged?: () => void;
   compact?: boolean;
   /** Follows a message from the same person moments before: no name or picture, as in a chat app. */
   grouped?: boolean;
@@ -68,6 +62,7 @@ function MessageItem({
 
   return (
     <article
+      id={`message-${message.id}`}
       aria-label={grouped ? `${message.authorName}, ${formatTime(message.createdAt)}` : undefined}
       className={cn("group relative flex gap-3 rounded-control px-3 py-1.5 transition-colors duration-150 ease-out hover:bg-surface-sunken", !grouped && "mt-1.5 pt-2", compact && "py-1")}
     >
@@ -97,6 +92,12 @@ function MessageItem({
           </div>
         )}
 
+        {message.pinned ? (
+          <p className="type-small mb-0.5 inline-flex items-center gap-1 text-secondary">
+            <Pin aria-hidden className="size-3.5" />
+            Pinned
+          </p>
+        ) : null}
         {message.removed ? (
           <p className="type-body text-content-muted italic">This message was removed.</p>
         ) : editing ? (
@@ -149,8 +150,8 @@ function MessageItem({
         {message.reactions.length > 0 ? (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {message.reactions.map((r) => {
-              const Icon = REACTION_ICONS[r.key];
-              const label = REACTIONS.find((x) => x.key === r.key)?.label ?? r.key;
+              const reaction = REACTIONS.find((x) => x.key === r.key);
+              const label = reaction?.label ?? r.key;
               return (
                 <button
                   key={r.key}
@@ -160,11 +161,11 @@ function MessageItem({
                   title={`${label}: ${r.names.join(", ")}`}
                   aria-pressed={r.mine}
                   className={cn(
-                    "type-small inline-flex h-pill items-center gap-1 rounded-pill border px-2 tabular-nums transition-colors duration-150 ease-out [&_svg]:size-3.5",
+                    "type-small inline-flex h-pill items-center gap-1 rounded-pill border px-2 tabular-nums transition-colors duration-150 ease-out",
                     r.mine ? "border-secondary-border bg-surface-selected font-semibold text-content" : "border-surface-border bg-surface-raised text-content-muted hover:border-secondary-border",
                   )}
                 >
-                  <Icon aria-hidden />
+                  <span aria-hidden>{reaction?.glyph}</span>
                   <span className="sr-only">{label}</span>
                   {r.count}
                 </button>
@@ -185,54 +186,71 @@ function MessageItem({
         {error ? <p role="alert" className="type-small mt-1 text-status-danger">{error}</p> : null}
       </div>
 
-      {canAct && !message.removed && !editing ? (
+      {!message.removed && !editing ? (
         <div className="absolute top-1.5 right-2 flex items-center gap-0.5 rounded-control border border-surface-border bg-surface-raised opacity-0 transition-opacity duration-150 ease-out group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="icon" variant="ghost" aria-label="Add a reaction" className="size-control-sm">
-                <SmilePlus aria-hidden />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {REACTIONS.map((r) => {
-                const Icon = REACTION_ICONS[r.key];
-                return (
-                  <DropdownMenuItem key={r.key} onSelect={() => run(() => toggleReaction(message.id, r.key))}>
-                    <Icon aria-hidden />
-                    {r.label}
+          {canAct ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="icon" variant="ghost" aria-label="Add a reaction" className="size-control-sm">
+                  <SmilePlus aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="grid grid-cols-4 gap-0.5 p-1">
+                {REACTIONS.map((r) => (
+                  <DropdownMenuItem
+                    key={r.key}
+                    aria-label={r.label}
+                    title={r.label}
+                    onSelect={() => run(() => toggleReaction(message.id, r.key))}
+                    className="type-body grid size-control-sm place-items-center p-0"
+                  >
+                    <span aria-hidden>{r.glyph}</span>
                   </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          {onReply ? (
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+          {canAct && onReply ? (
             <Button size="icon" variant="ghost" aria-label="Reply in a thread" className="size-control-sm" onClick={onReply}>
               <Reply aria-hidden />
             </Button>
           ) : null}
-          {mine ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="icon" variant="ghost" aria-label="More" className="size-control-sm">
-                  <MoreHorizontal aria-hidden />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => { setDraft(message.body); setEditing(true); }}>
-                  <Pencil aria-hidden />
-                  Edit
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon" variant="ghost" aria-label="More" className="size-control-sm">
+                <MoreHorizontal aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => run(() => toggleSaved(message.id))}>
+                {message.saved ? <BookmarkCheck aria-hidden /> : <Bookmark aria-hidden />}
+                {message.saved ? "Remove from saved" : "Save for later"}
+              </DropdownMenuItem>
+              {canAct ? (
+                <DropdownMenuItem onSelect={() => run(() => togglePin(message.id), onPinChanged)}>
+                  {message.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+                  {message.pinned ? "Unpin" : "Pin to the conversation"}
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() => {
-                    if (window.confirm("Remove this message? It will show as removed to everyone.")) run(() => removeMessage(message.id));
-                  }}
-                >
-                  <Trash2 aria-hidden />
-                  Remove
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
+              ) : null}
+              {canAct && mine ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => { setDraft(message.body); setEditing(true); }}>
+                    <Pencil aria-hidden />
+                    Edit
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      if (window.confirm("Remove this message? It will show as removed to everyone.")) run(() => removeMessage(message.id));
+                    }}
+                  >
+                    <Trash2 aria-hidden />
+                    Remove
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ) : null}
     </article>

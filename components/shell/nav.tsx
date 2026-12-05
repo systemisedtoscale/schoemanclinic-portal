@@ -11,27 +11,28 @@ import {
   ClipboardList,
   Clock,
   FileText,
+  Flag,
   FlaskConical,
   GraduationCap,
   Home,
   LayoutGrid,
-  Mail,
+  Library,
+  LineChart,
   ListChecks,
   ListTodo,
+  Mail,
   MessageSquare,
   MessageSquareHeart,
   MessagesSquare,
   Pill,
-  Library,
-  LineChart,
   Settings,
-  Sparkles,
   Shield,
   ShieldCheck,
+  Sparkles,
+  type LucideIcon,
   Upload,
   Users,
   Watch,
-  type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -42,6 +43,7 @@ import type { AppRole } from "@/lib/invitations/constants";
 import { cn } from "@/lib/utils";
 
 import { ComingSoon } from "./coming-soon";
+import { refreshMessageCount, useLiveMessageCount } from "./live-message-count";
 import { useSidebar } from "./sidebar-state";
 
 type NavItem = {
@@ -50,7 +52,7 @@ type NavItem = {
   /** Set only for screens that exist. The rest show as disabled with "Coming soon". */
   href?: string;
   /** The counts shown on the item, added together. */
-  countKeys?: readonly ("review" | "imports" | "messages" | "patientMessages" | "questions")[];
+  countKeys?: readonly ("review" | "imports" | "messages" | "patientMessages" | "questions" | "flags")[];
   /** Other pages on which the item shows as current (a page it links to from its own). */
   alsoCurrent?: readonly string[];
   /** Shown only to people who hold one of these roles. Everyone sees an item with none set. */
@@ -60,7 +62,7 @@ type NavItem = {
 type NavGroup = { eyebrow?: string; items: NavItem[] };
 
 export type PortalKind = "patient" | "clinic";
-export type NavCounts = { review: number; imports: number; messages?: number; patientMessages?: number; questions?: number };
+export type NavCounts = { review: number; imports: number; messages?: number; patientMessages?: number; questions?: number; flags?: number };
 
 const NAV: Record<PortalKind, NavGroup[]> = {
   patient: [
@@ -114,6 +116,7 @@ const NAV: Record<PortalKind, NavGroup[]> = {
       items: [
         // The import queue is a section of the results page; its count joins the reports to review.
         { label: "Results", icon: ClipboardList, href: "/clinic/results", countKeys: ["review", "imports"] },
+        { label: "Flags", icon: Flag, href: "/clinic/flags", countKeys: ["flags"], roles: ["doctor", "nurse", "health_coach"] },
         { label: "Letters", icon: FileText, href: "/clinic/letters" },
         { label: "Ask", icon: Sparkles, href: "/clinic/ask", roles: ["doctor", "nurse", "health_coach"] },
         { label: "Library", icon: Library, href: "/clinic/library" },
@@ -182,6 +185,14 @@ function NavRows({
   }
   const pathname = pressed ? pressed.href : actualPath;
   const { sections, setSection } = useSidebar();
+  // The Team messages count keeps itself up to date; it is asked again on each new page, and whenever
+  // the server's count changes, so neither stands out of date for long.
+  const liveMessages = useLiveMessageCount(kind === "clinic" && counts?.messages !== undefined);
+  const serverMessages = counts?.messages;
+  React.useEffect(() => {
+    if (kind === "clinic" && serverMessages !== undefined) refreshMessageCount();
+  }, [kind, actualPath, serverMessages]);
+  const shown = liveMessages !== null && counts ? { ...counts, messages: liveMessages } : counts;
   // An item with a role list is hidden from everyone else, and a group left empty goes with it.
   const groups = NAV[kind]
     .map((group) => ({ ...group, items: group.items.filter((item) => !item.roles || item.roles.some((role) => roles.includes(role))) }))
@@ -191,7 +202,7 @@ function NavRows({
       {groups.map((group, index) => {
         const holdsCurrent = group.items.some((item) => isCurrent(item, pathname));
         const closed = foldable && !!group.eyebrow && !(sections[group.eyebrow] ?? holdsCurrent);
-        const waiting = group.items.reduce((sum, item) => sum + countOf(item, counts), 0);
+        const waiting = group.items.reduce((sum, item) => sum + countOf(item, shown), 0);
         const listId = `nav-group-${index}`;
         return (
           <div key={group.eyebrow ?? index} className="flex flex-col gap-0.5">
@@ -224,7 +235,7 @@ function NavRows({
             ) : null}
             <div id={listId} hidden={closed} className="flex flex-col gap-0.5">
               {group.items.map((item) => {
-                const count = countOf(item, counts) || undefined;
+                const count = countOf(item, shown) || undefined;
                 const body = collapsed ? (
                   <span className="relative">
                     <item.icon aria-hidden />

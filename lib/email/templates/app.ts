@@ -817,3 +817,34 @@ export function patientMessageEmail({ siteUrl, subject, body, toPatient = true }
     text: `${body.trim()}\n\n${textFooter(reason)}`,
   };
 }
+
+/**
+ * A staff member is told they were mentioned in Team messages and have not read it for over an hour.
+ * How many times and in which conversations only: never the words of a message.
+ */
+export function teamMentionsEmail({
+  siteUrl,
+  firstName,
+  count,
+  conversations,
+  messagesUrl,
+}: Base & { firstName?: string; count: number; conversations: string[]; messagesUrl: string }): EmailContent {
+  const hello = firstName ? `Dear ${firstName},` : "Hello,";
+  const shown = conversations.slice(0, 10);
+  const more = conversations.length - shown.length;
+  const where = shown.join(", ") + (more > 0 ? ` and ${more} more` : "");
+  const line = `You were mentioned ${count === 1 ? "once" : `${count} times`} in Team messages and have not read ${count === 1 ? "it" : "them"} yet. ${conversations.length === 1 ? "Conversation" : "Conversations"}: ${where}.`;
+  const reason = "You are receiving this email because you are on the clinic team and were mentioned in Team messages.";
+  return {
+    subject: count === 1 ? "You were mentioned in Team messages" : `You were mentioned ${count} times in Team messages`,
+    html: renderEmail({
+      siteUrl,
+      preheader: line,
+      eyebrow: "Team messages",
+      title: { before: "You were ", accent: "mentioned" },
+      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + button("Open Team messages", messagesUrl) + paragraph(SIGN_OFF_HTML),
+      reason,
+    }),
+    text: `${hello}\n\n${line}\n\nOpen Team messages: ${messagesUrl}\n\n${textFooter(reason)}`,
+  };
+}
