@@ -28,6 +28,7 @@ type ThrottledAction =
   | "ghl-webhook"
   | "ghl-inbox"
   | "letter-draft"
+  | "record-review"
   | "cloudrx"
   | "assistant";
 
@@ -71,6 +72,8 @@ const LIMITS: Record<ThrottledAction, { windowSeconds: number; address: number; 
   "letter-draft": { windowSeconds: 60 * 60, address: 60, addressAndAccount: 20, account: 20 },
   // Each question to the assistant sends part of a record to Anthropic and is paid for.
   assistant: { windowSeconds: 60 * 60, address: 200, addressAndAccount: 60, account: 60 },
+  // A whole-record review sends far more than a question.
+  "record-review": { windowSeconds: 60 * 60, address: 30, addressAndAccount: 10, account: 10 },
   // Each call reaches CloudRx: sends, checks, cancels and product searches.
   cloudrx: { windowSeconds: 60 * 60, address: 300, addressAndAccount: 120, account: 120 },
   // An open inbox checks GoHighLevel each minute; this keeps several open tabs from using up its limits.

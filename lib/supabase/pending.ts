@@ -2,14 +2,15 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import type { Database } from "@/lib/database.types";
+import type { Database, Json } from "@/lib/database.types";
 import { createClient } from "@/lib/supabase/server";
 
 /*
  * Tables, columns and functions from migrations newer than lib/database.types.ts
  * (20261208120000_post_consult_tracker.sql, 20261209120000_letters_to_gps.sql and
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
- * 20261213120000_ghl_import_automatic.sql and 20261214120000_clinic_intelligence.sql), typed here until
+ * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
+ * 20261215120000_record_review.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -123,10 +124,23 @@ type PendingDatabase = Omit<Database, "public"> & {
       environment_areas: { Row: { id: string; outcode: string; latitude: number; longitude: number; created_at: string }; Insert: never; Update: never; Relationships: [] };
       library_documents: { Row: LibraryRow; Insert: LibraryWrite & { title: string; body: string; added_by: string }; Update: LibraryWrite; Relationships: [] };
       contact_message_reads: { Row: { user_id: string; ghl_contact_id: string; read_at: string }; Insert: never; Update: never; Relationships: [] };
+      record_reviews: {
+        Row: { id: string; patient_id: string; requested_by: string; model: string; items: Json; created_at: string; archived_at: string | null };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      record_review_feedback: {
+        Row: { id: string; review_id: string; item_no: number; verdict: string; staff_id: string; created_at: string; updated_at: string };
+        Insert: { review_id: string; item_no: number; verdict: string; staff_id: string };
+        Update: { verdict?: string };
+        Relationships: [];
+      };
     };
     Functions: Pub["Functions"] & {
       set_appointment_action: { Args: { _appointment: string; _kind: string; _status: string; _note: string }; Returns: undefined };
       log_letter_draft: { Args: { _letter: string; _model: string }; Returns: undefined };
+      save_record_review: { Args: { _patient: string; _model: string; _items: Json }; Returns: string };
       start_letter_to_gp: { Args: { _letter: string }; Returns: { delivery_id: string; gp_email: string; gp_practice: string | null }[] };
       finish_letter_to_gp: { Args: { _delivery: string; _sent: boolean }; Returns: undefined };
       request_signature: { Args: { _document: string; _sha256: string }; Returns: string };
