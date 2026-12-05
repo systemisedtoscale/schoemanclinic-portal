@@ -35,7 +35,7 @@ type Row = {
   ref_high: number | string | null;
   flag: TrendPoint["flag"];
   marker: { name: string; category: string; unit: string | null } | null;
-  report: { sample_date: string | null; received_at: string; released_at: string | null; external_lab_name: string | null; archived_at: string | null } | null;
+  report: { sample_date: string | null; received_at: string; released_at: string | null; external_lab_name: string | null } | null;
 };
 
 const num = (v: number | string | null) => {
@@ -54,10 +54,9 @@ export async function getPatientTrends(patientId: string, client?: SupabaseClien
   const { data, error } = await supabase
     .from("results")
     .select(
-      "marker_id, lab_report_id, value_numeric, value_text, unit, ref_low, ref_high, flag, marker:markers(name, category, unit), report:lab_reports!inner(sample_date, received_at, released_at, external_lab_name, archived_at)",
+      "marker_id, lab_report_id, value_numeric, value_text, unit, ref_low, ref_high, flag, marker:markers(name, category, unit), report:lab_reports!inner(sample_date, received_at, released_at, external_lab_name)",
     )
     .eq("patient_id", patientId)
-    .is("report.archived_at", null)
     .limit(5000);
   if (error) throw new Error("Could not load this patient's results.");
 

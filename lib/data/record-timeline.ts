@@ -30,7 +30,6 @@ export async function getRecordTimeline(patientId: string): Promise<TimelineEven
       .from("lab_reports")
       .select("id, sample_date, received_at, external_lab_name, released_at, results(flag, marker:markers(name))")
       .eq("patient_id", patientId)
-      .is("archived_at", null)
       .limit(500),
     supabase.from("medications").select("name, dose, kind, status, start_date").eq("patient_id", patientId).is("archived_at", null).limit(500),
     supabase.from("diagnoses").select("label, status, diagnosed_on, created_at").eq("patient_id", patientId).is("archived_at", null).limit(500),
