@@ -127,7 +127,7 @@ as $$ select private.set_record_flag_status(_flag, _status); $$;
 
 alter table public.record_reviews alter column requested_by drop not null;
 alter table public.record_reviews add column source text not null default 'doctor' check (source in ('doctor', 'overnight'));
-alter table public.record_reviews add constraint record_reviews_source_check check ((source = 'doctor') = (requested_by is not null));
+alter table public.record_reviews add constraint record_reviews_source_requester_check check ((source = 'doctor') = (requested_by is not null));
 comment on column public.record_reviews.source is 'doctor: a doctor asked for it. overnight: the nightly job asked, because something new arrived.';
 
 create function private.save_overnight_review(_patient uuid, _model text, _items jsonb)
