@@ -1,6 +1,9 @@
 import "server-only";
 
 import type { TrendPoint } from "@/lib/data/results";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database } from "@/lib/database.types";
 import { createClient } from "@/lib/supabase/server";
 import { analyseTrend, type Direction, type DriftFlag } from "@/lib/trends/drift";
 
@@ -46,8 +49,8 @@ const num = (v: number | string | null) => {
  * applied. Read through the person's own session: row-level security decides what they may see, so
  * staff see results before release too (each point says whether it was released).
  */
-export async function getPatientTrends(patientId: string): Promise<ClinicMarkerTrend[]> {
-  const supabase = await createClient();
+export async function getPatientTrends(patientId: string, client?: SupabaseClient<Database>): Promise<ClinicMarkerTrend[]> {
+  const supabase = client ?? (await createClient());
   const { data, error } = await supabase
     .from("results")
     .select(

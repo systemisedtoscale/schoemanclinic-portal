@@ -6,12 +6,53 @@ import { Paperclip, SendHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ChatPerson } from "@/lib/data/messages";
 import { postMessage, type MessageFormState } from "@/lib/messages/actions";
-import { MAX_FILES_PER_MESSAGE, MAX_MESSAGE_LENGTH } from "@/lib/messages/constants";
+import { EVERYONE_MENTION, MAX_FILES_PER_MESSAGE, MAX_MESSAGE_LENGTH } from "@/lib/messages/constants";
 import { cn } from "@/lib/utils";
+
+type Draft = { body: string; mentioned: ChatPerson[] };
+
+/** A suggestion that mentions everyone in the conversation rather than one person. */
+const EVERYONE: ChatPerson = { id: "everyone", name: "channel" };
+
+function draftKey(channelId: string, parentId?: string): string {
+  return `team-messages:draft:${channelId}${parentId ? `:${parentId}` : ""}`;
+}
+
+/** The unsent text of a conversation (or thread), kept in this browser only. */
+function readDraft(key: string): Draft | null {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const { body, mentioned } = parsed as { body?: unknown; mentioned?: unknown };
+    if (typeof body !== "string") return null;
+    const people = Array.isArray(mentioned)
+      ? mentioned.filter((p): p is ChatPerson => !!p && typeof p === "object" && typeof (p as ChatPerson).id === "string" && typeof (p as ChatPerson).name === "string")
+      : [];
+    return { body: body.slice(0, MAX_MESSAGE_LENGTH), mentioned: people };
+  } catch {
+    return null;
+  }
+}
+
+function subscribeNothing() {
+  return () => {};
+}
+
+function writeDraft(key: string, draft: Draft) {
+  try {
+    if (draft.body.trim()) window.sessionStorage.setItem(key, JSON.stringify(draft));
+    else window.sessionStorage.removeItem(key);
+  } catch {
+    // Private browsing or full storage: the draft is simply not kept.
+  }
+}
 
 /**
  * Writing a message: Enter sends, Shift and Enter starts a new line. Typing @ offers the people in
- * the conversation; a chosen name is sent as a mention, which tells them in the bell.
+ * the conversation, and @channel for everyone in it; a chosen name is sent as a mention, which tells
+ * them in the bell. What is written but not sent is kept in this browser until it is sent.
  */
 function Composer({
   channelId,
@@ -29,9 +70,15 @@ function Composer({
   onSent: () => void;
 }) {
   const [state, action, pending] = React.useActionState<MessageFormState, FormData>(postMessage, {});
-  const [body, setBody] = React.useState("");
+  const key = draftKey(channelId, parentId);
+  // The kept draft is read only once in the browser, so the page drawn on the server and the first
+  // render in the browser match. Each conversation and thread has its own composer, keyed by it.
+  const inBrowser = React.useSyncExternalStore(subscribeNothing, () => true, () => false);
+  const stored = React.useMemo(() => (inBrowser ? readDraft(key) : null), [inBrowser, key]);
+  const [typed, setTyped] = React.useState<Draft | null>(null);
+  const body = typed?.body ?? stored?.body ?? "";
+  const mentioned = typed?.mentioned ?? stored?.mentioned ?? [];
   const [files, setFiles] = React.useState<File[]>([]);
-  const [mentioned, setMentioned] = React.useState<ChatPerson[]>([]);
   const [query, setQuery] = React.useState<string | null>(null);
   const [highlight, setHighlight] = React.useState(0);
   const formRef = React.useRef<HTMLFormElement>(null);
@@ -43,17 +90,23 @@ function Composer({
   React.useEffect(() => {
     if (state.sentAt && state.sentAt !== lastSent.current) {
       lastSent.current = state.sentAt;
-      setBody("");
+      setTyped({ body: "", mentioned: [] });
       setFiles([]);
-      setMentioned([]);
+      writeDraft(key, { body: "", mentioned: [] });
       onSent();
       textRef.current?.focus();
     }
-  }, [state.sentAt, onSent]);
+  }, [state.sentAt, onSent, key]);
 
   const others = members.filter((m) => m.id !== meId);
+  const needle = query?.toLowerCase() ?? "";
   const suggestions =
-    query === null ? [] : others.filter((m) => m.name.toLowerCase().split(/\s+/).some((part) => part.startsWith(query.toLowerCase())) || m.name.toLowerCase().startsWith(query.toLowerCase())).slice(0, 6);
+    query === null
+      ? []
+      : [
+          ...others.filter((m) => m.name.toLowerCase().split(/\s+/).some((part) => part.startsWith(needle)) || m.name.toLowerCase().startsWith(needle)).slice(0, 6),
+          ...(others.length > 0 && ("channel".startsWith(needle) || "everyone".startsWith(needle)) ? [EVERYONE] : []),
+        ];
 
   const updateQuery = (value: string, caret: number) => {
     const match = /(^|\s)@([A-Za-z'-]{0,30})$/.exec(value.slice(0, caret));
@@ -66,8 +119,9 @@ function Composer({
     const caret = el?.selectionStart ?? body.length;
     const before = body.slice(0, caret).replace(/@([A-Za-z'-]{0,30})$/, `@${person.name} `);
     const next = before + body.slice(caret);
-    setBody(next);
-    setMentioned((list) => (list.some((p) => p.id === person.id) ? list : [...list, person]));
+    const list = person === EVERYONE || mentioned.some((p) => p.id === person.id) ? mentioned : [...mentioned, person];
+    setTyped({ body: next, mentioned: list });
+    writeDraft(key, { body: next, mentioned: list });
     setQuery(null);
     requestAnimationFrame(() => {
       el?.focus();
@@ -107,7 +161,14 @@ function Composer({
                 onClick={() => choose(person)}
                 className={cn("type-table w-full px-3 py-1.5 text-left text-content", index === highlight ? "bg-surface-selected" : "hover:bg-surface-sunken")}
               >
-                {person.name}
+                {person === EVERYONE ? (
+                  <>
+                    {EVERYONE_MENTION}
+                    <span className="type-small block text-content-muted">Everyone in this conversation</span>
+                  </>
+                ) : (
+                  person.name
+                )}
               </button>
             </li>
           ))}
@@ -155,7 +216,8 @@ function Composer({
           maxLength={MAX_MESSAGE_LENGTH}
           rows={1}
           onChange={(e) => {
-            setBody(e.target.value);
+            setTyped({ body: e.target.value, mentioned });
+            writeDraft(key, { body: e.target.value, mentioned });
             updateQuery(e.target.value, e.target.selectionStart);
           }}
           onKeyDown={(e) => {
@@ -187,8 +249,19 @@ function Composer({
           <SendHorizontal aria-hidden />
         </Button>
       </div>
-      <p id={hintId} className="sr-only">
-        Enter sends. Shift and Enter starts a new line. Type @ to mention someone.
+      <p id={hintId} className="type-small flex flex-wrap gap-x-3 px-3.5 pb-1.5 text-content-muted">
+        <span className="sr-only">Enter sends. Shift and Enter starts a new line. Type @ to mention someone, or @channel for everyone. Formatting:</span>
+        <span>
+          <strong className="font-semibold">**bold**</strong>
+        </span>
+        <span>
+          <em>_italic_</em>
+        </span>
+        <span className="font-mono">`code`</span>
+        <span className="font-mono">```block```</span>
+        <span>&gt; quote</span>
+        <span>- list</span>
+        <span className="hidden phone:inline">@channel for everyone</span>
       </p>
       {tooBig || state.error ? (
         <p role="alert" className="type-small px-3.5 pb-2 text-status-danger">

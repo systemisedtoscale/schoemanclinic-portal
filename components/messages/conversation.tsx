@@ -23,6 +23,7 @@ function MessageList({
   canAct,
   onReply,
   onChanged,
+  onPinChanged,
   emptyText,
   newAfter = null,
 }: {
@@ -34,6 +35,7 @@ function MessageList({
   canAct: boolean;
   onReply?: (id: string) => void;
   onChanged: () => void;
+  onPinChanged?: () => void;
   emptyText: string;
 }) {
   const names = members.map((m) => m.name);
@@ -76,6 +78,7 @@ function MessageList({
               canAct={canAct}
               onReply={onReply ? () => onReply(message.id) : undefined}
               onChanged={onChanged}
+              onPinChanged={onPinChanged}
               grouped={grouped}
             />
           </React.Fragment>
@@ -163,6 +166,8 @@ function Conversation({
     if (el && atBottom.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
+  // The pinned list sits in the page's header, drawn on the server.
+  const pinChanged = React.useCallback(() => router.refresh(), [router]);
   const openThread = (id: string) => router.push(`${pathname}?thread=${id}`, { scroll: false });
   const closeThread = () => router.push(pathname, { scroll: false });
   const parent = thread?.[0];
@@ -185,13 +190,14 @@ function Conversation({
             canAct={canPost}
             onReply={openThread}
             onChanged={refresh}
+            onPinChanged={pinChanged}
             newAfter={lastReadAt}
             emptyText="No messages yet. Say hello."
           />
         </div>
         {canPost ? (
           <div className="pt-3">
-            <Composer channelId={channelId} members={members} meId={meId} placeholder={`Message ${label}`} onSent={refresh} />
+            <Composer key={channelId} channelId={channelId} members={members} meId={meId} placeholder={`Message ${label}`} onSent={refresh} />
           </div>
         ) : null}
       </section>
@@ -207,11 +213,11 @@ function Conversation({
           <div className="min-h-0 flex-1 overflow-y-auto">
             {parent ? (
               <>
-                <MessageItem message={parent} meId={meId} memberNames={members.map((m) => m.name)} canAct={canPost} onChanged={refresh} />
+                <MessageItem message={parent} meId={meId} memberNames={members.map((m) => m.name)} canAct={canPost} onChanged={refresh} onPinChanged={pinChanged} />
                 <div className="type-eyebrow my-2 px-3 text-content-muted">
                   {thread.length - 1} {thread.length - 1 === 1 ? "reply" : "replies"}
                 </div>
-                <MessageList messages={thread.slice(1)} meId={meId} members={members} canAct={canPost} onChanged={refresh} emptyText="No replies yet." />
+                <MessageList messages={thread.slice(1)} meId={meId} members={members} canAct={canPost} onChanged={refresh} onPinChanged={pinChanged} emptyText="No replies yet." />
               </>
             ) : (
               <p className="type-small px-3 text-content-muted">That thread could not be found.</p>
@@ -219,7 +225,7 @@ function Conversation({
           </div>
           {canPost && parent && !parent.removed ? (
             <div className="pt-3">
-              <Composer channelId={channelId} parentId={parent.id} members={members} meId={meId} placeholder="Reply in the thread" onSent={refresh} />
+              <Composer key={parent.id} channelId={channelId} parentId={parent.id} members={members} meId={meId} placeholder="Reply in the thread" onSent={refresh} />
             </div>
           ) : null}
         </aside>

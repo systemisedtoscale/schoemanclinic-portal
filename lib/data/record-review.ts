@@ -8,7 +8,8 @@ import { pendingClient } from "@/lib/supabase/pending";
 export type SavedReview = {
   id: string;
   createdAt: string;
-  requestedBy: string;
+  /** Null for a review Clinic Hub asked for overnight. */
+  requestedBy: string | null;
   items: { kind: ReviewKind; title: string; detail: string; sources: { id: string; label: string; href: string }[] }[];
   /** This doctor's verdict on each point, by its number. */
   mine: Record<number, "useful" | "not_relevant">;
@@ -31,7 +32,7 @@ export async function getLatestReview(patientId: string, myStaffId: string | nul
   const supabase = await pendingClient();
   const { data } = await supabase
     .from("record_reviews")
-    .select("id, created_at, requested_by, items")
+    .select("id, created_at, requested_by, source, items")
     .eq("patient_id", patientId)
     .is("archived_at", null)
     .order("created_at", { ascending: false })
@@ -51,7 +52,7 @@ export async function getLatestReview(patientId: string, myStaffId: string | nul
   return {
     id: data.id,
     createdAt: data.created_at,
-    requestedBy: (directory.data ?? []).find((p) => p.staff_id === data.requested_by)?.full_name ?? "A former team member",
+    requestedBy: data.requested_by ? ((directory.data ?? []).find((p) => p.staff_id === data.requested_by)?.full_name ?? "A former team member") : null,
     items: items.data,
     mine,
   };

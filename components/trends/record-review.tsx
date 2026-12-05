@@ -10,7 +10,7 @@ import { REVIEW_KIND_LABELS, type ReviewKind } from "@/lib/ai/review-kinds";
 import { markReviewItem, reviewRecord } from "@/lib/ai/review";
 
 type Item = { kind: ReviewKind; title: string; detail: string; sources: { id: string; label: string; href: string }[] };
-type Review = { id: string; createdAt: string; requestedBy: string; items: Item[]; mine: Record<number, "useful" | "not_relevant"> };
+type Review = { id: string; createdAt: string; requestedBy: string | null; items: Item[]; mine: Record<number, "useful" | "not_relevant"> };
 
 const when = (value: string) =>
   new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" }).format(new Date(value));
@@ -69,7 +69,7 @@ export function RecordReview({ patientId, review, assistantOn, compact = false }
           {!assistantOn
             ? "Switches on once the clinic's Anthropic account is set up. Claude will then read the whole record, every result over the years included, and list what is worth a closer look."
             : review
-              ? `Reviewed ${when(review.createdAt)} by ${review.requestedBy}. Suggestions from Claude, with their sources: the clinical decision is yours.`
+              ? `${review.requestedBy ? `Reviewed ${when(review.createdAt)} by ${review.requestedBy}` : `Found overnight on ${when(review.createdAt)}, after new results or notes arrived`}. Suggestions from Claude, with their sources: the clinical decision is yours.`
               : "Claude reads the whole record, every result over the years included, and lists what is worth a closer look, with its sources. The clinical decision is yours."}
         </p>
         {assistantOn ? (

@@ -11,6 +11,7 @@ import { sendRunOutReminders } from "@/lib/prescriptions/reminders";
 import { syncWearables } from "@/lib/wearables/sync";
 import { continueImport, mirrorRecent } from "@/lib/patient-messages/sync";
 import { syncEnvironment } from "@/lib/environment/sync";
+import { emailUnreadMentions } from "@/lib/messages/mention-emails";
 
 // A daily run can read many wearables; Vercel allows up to a minute on this plan.
 export const maxDuration = 60;
@@ -51,6 +52,11 @@ export async function GET(request: NextRequest) {
   const imported = await continueImport(15_000).catch(() => 0);
   // Yesterday's air quality, pollen, UV and temperature for consenting patients' areas.
   const environment = await syncEnvironment(10_000).catch(() => 0);
+  // The morning email to team members with mentions they have not read: counts and conversation names only.
+  const mentionEmails = await emailUnreadMentions().catch(() => {
+    console.error("Mention email run failed.");
+    return { emailed: 0, failed: -1 };
+  });
   if (reminders.status === "rejected") console.error("Prescription reminder run failed.");
   if (feedback.status === "rejected") console.error("Feedback survey run failed.");
   if (labs.status === "rejected") console.error("Lab file retention run failed.");
@@ -61,6 +67,7 @@ export async function GET(request: NextRequest) {
   // A daily catch-up of GoHighLevel conversations, for a day nobody had Clinic Hub open.
   if (ghl.status === "rejected") console.error("GoHighLevel mirror run failed.");
   const body = {
+    mentionEmails,
     reminders: reminders.status === "fulfilled" ? reminders.value : null,
     feedback: feedback.status === "fulfilled" ? feedback.value : null,
     labs: labs.status === "fulfilled" ? labs.value : null,

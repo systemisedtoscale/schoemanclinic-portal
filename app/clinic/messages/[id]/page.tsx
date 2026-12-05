@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronLeft, Hash, Lock, LogOut, Users } from "lucide-react";
+import { Bell, BellOff, ChevronLeft, Hash, Lock, LogOut, Users } from "lucide-react";
 import { z } from "zod";
 
 import { Conversation } from "@/components/messages/conversation";
-import { AddMembersDialog, ChannelSettingsDialog } from "@/components/messages/forms";
+import { AddMembersDialog, ChannelSettingsDialog, MembersDialog } from "@/components/messages/forms";
+import { PinnedDialog } from "@/components/messages/pinned";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getChannel, getMessages, getStaffPeople, getThread } from "@/lib/data/messages";
-import { joinChannel, leaveChannel } from "@/lib/messages/actions";
+import { getChannel, getMessages, getPinnedMessages, getStaffPeople, getThread } from "@/lib/data/messages";
+import { joinChannel, leaveChannel, setMuted } from "@/lib/messages/actions";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Messages · The Schoeman Clinic" };
@@ -24,10 +25,11 @@ export default async function ConversationPage({ params, searchParams }: { param
   const channel = await getChannel(id, user.id);
   if (!channel) notFound();
   const threadId = thread && z.uuid().safeParse(thread).success ? thread : null;
-  const [messages, threadMessages, staff] = await Promise.all([
+  const [messages, threadMessages, staff, pins] = await Promise.all([
     getMessages(id, user.id),
     threadId ? getThread(id, threadId, user.id) : Promise.resolve(null),
     getStaffPeople(),
+    getPinnedMessages(id, user.id),
   ]);
   if (channel.isMember) {
     const supabase = await createClient();
@@ -37,6 +39,9 @@ export default async function ConversationPage({ params, searchParams }: { param
   const Icon = channel.kind === "dm" ? Users : channel.isPrivate ? Lock : Hash;
   const canPost = channel.isMember && !channel.archived;
   const notMembers = staff.filter((p) => !channel.members.some((m) => m.id === p.id));
+  // The maker of a channel, or an admin in it, renames and archives it, and takes people out of a private one.
+  const canManage = channel.kind === "channel" && channel.isMember && (channel.createdBy === user.id || user.isAdmin);
+  const memberNames = channel.members.map((m) => m.name);
 
   return (
     <div className="flex h-[calc(100dvh-var(--spacing-topbar)-6.5rem)] min-h-[28rem] flex-col">
@@ -55,14 +60,27 @@ export default async function ConversationPage({ params, searchParams }: { param
             {channel.members.length} {channel.members.length === 1 ? "member" : "members"}
             {channel.kind === "dm" || channel.isPrivate ? " · only the people in it can read it" : " · open to the team"}
             {channel.archived ? " · archived" : ""}
+            {channel.muted ? " · muted" : ""}
           </p>
         </div>
-        {channel.kind === "channel" && !channel.archived ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {channel.isMember ? (
+        <div className="flex flex-wrap items-center gap-1">
+          <PinnedDialog pins={pins} memberNames={memberNames} canUnpin={canPost} />
+          <MembersDialog channelId={id} members={channel.members} meId={user.id} canRemove={canManage && channel.isPrivate && !channel.archived} />
+          {channel.isMember ? (
+            <form action={setMuted}>
+              <input type="hidden" name="channel" value={id} />
+              <input type="hidden" name="muted" value={channel.muted ? "no" : "yes"} />
+              <Button type="submit" size="sm" variant="ghost" title={channel.muted ? "Muted: not counted as unread, and only direct mentions reach the bell" : undefined}>
+                {channel.muted ? <BellOff aria-hidden /> : <Bell aria-hidden />}
+                {channel.muted ? "Unmute" : "Mute"}
+              </Button>
+            </form>
+          ) : null}
+          {channel.kind === "channel" && !channel.archived ? (
+            channel.isMember ? (
               <>
                 <AddMembersDialog channelId={id} people={notMembers} />
-                <ChannelSettingsDialog channelId={id} topic={channel.topic} />
+                <ChannelSettingsDialog channelId={id} name={channel.name ?? ""} topic={channel.topic} canManage={canManage} />
                 <form action={leaveChannel}>
                   <input type="hidden" name="channel" value={id} />
                   <Button type="submit" size="sm" variant="ghost">
@@ -78,9 +96,9 @@ export default async function ConversationPage({ params, searchParams }: { param
                   Join channel
                 </Button>
               </form>
-            )}
-          </div>
-        ) : null}
+            )
+          ) : null}
+        </div>
       </header>
 
       <Conversation

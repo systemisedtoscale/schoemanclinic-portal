@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Hash, Lock, Plus, Search, Users } from "lucide-react";
+import { BellOff, Bookmark, CheckCheck, Hash, Lock, Plus, Search, Users } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import type { Conversation } from "@/lib/data/messages";
+import { markAllRead } from "@/lib/messages/actions";
 import { cn } from "@/lib/utils";
 
 function Row({ conversation, current }: { conversation: Conversation; current: boolean }) {
@@ -20,12 +21,18 @@ function Row({ conversation, current }: { conversation: Conversation; current: b
       className={cn(
         "type-table flex h-nav-row items-center gap-2.5 rounded-control px-3 text-content-muted no-underline transition-colors duration-150 ease-out hover:bg-surface-sunken hover:text-content",
         current && "bg-surface-selected text-content",
-        conversation.unread > 0 && "font-semibold text-content",
+        conversation.unread > 0 && !conversation.muted && "font-semibold text-content",
       )}
     >
       <Icon aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {conversation.unread > 0 ? (
+      {conversation.muted ? (
+        <>
+          <BellOff aria-hidden className="size-3.5 shrink-0" />
+          <span className="sr-only">, muted</span>
+        </>
+      ) : null}
+      {conversation.unread > 0 && !conversation.muted ? (
         <Badge>
           {conversation.unread}
           <span className="sr-only"> unread</span>
@@ -43,7 +50,7 @@ function ConversationList({ conversations }: { conversations: Conversation[] }) 
   const shown = needle ? conversations.filter((c) => c.label.toLowerCase().includes(needle) || (c.topic ?? "").toLowerCase().includes(needle)) : conversations;
   const channels = shown.filter((c) => c.kind === "channel");
   const direct = shown.filter((c) => c.kind === "dm");
-  const inConversation = /^\/clinic\/messages\/(?!new|direct|browse|search)[^/]+/.test(pathname);
+  const inConversation = /^\/clinic\/messages\/(?!new|direct|browse|search|saved)[^/]+/.test(pathname);
 
   return (
     <nav aria-label="Conversations" className={cn("flex flex-col gap-5", inConversation && "hidden shell:flex")}>
@@ -64,6 +71,32 @@ function ConversationList({ conversations }: { conversations: Conversation[] }) 
           </p>
         ) : null}
       </form>
+
+      <div className="flex flex-col gap-0.5">
+        <Link
+          href="/clinic/messages/saved"
+          prefetch={false}
+          aria-current={pathname === "/clinic/messages/saved" ? "page" : undefined}
+          className={cn(
+            "type-table flex h-nav-row items-center gap-2.5 rounded-control px-3 text-content-muted no-underline transition-colors duration-150 ease-out hover:bg-surface-sunken hover:text-content",
+            pathname === "/clinic/messages/saved" && "bg-surface-selected text-content",
+          )}
+        >
+          <Bookmark aria-hidden className="size-4 shrink-0" />
+          Saved
+        </Link>
+        {conversations.some((c) => c.unread > 0) ? (
+          <form action={markAllRead}>
+            <button
+              type="submit"
+              className="type-table flex h-nav-row w-full items-center gap-2.5 rounded-control px-3 text-left text-content-muted transition-colors duration-150 ease-out hover:bg-surface-sunken hover:text-content"
+            >
+              <CheckCheck aria-hidden className="size-4 shrink-0" />
+              Mark all as read
+            </button>
+          </form>
+        ) : null}
+      </div>
 
       <div className="flex flex-col gap-0.5">
         <div className="flex items-center justify-between px-3 pb-1">

@@ -38,7 +38,9 @@ import { getPatientContact } from "@/lib/data/patient-contact";
 import { getPatientTimeline } from "@/lib/data/timeline";
 import { listSignatures } from "@/lib/data/signatures";
 import { AskBox } from "@/components/ai/ask-box";
+import { FlagList } from "@/components/flags/flag-list";
 import { RecordReview } from "@/components/trends/record-review";
+import { getPatientFlags } from "@/lib/data/flags";
 import { TrendRow } from "@/components/trends/trend-parts";
 import { getLatestReview } from "@/lib/data/record-review";
 import { flaggedTrends, getPatientTrends } from "@/lib/data/trends";
@@ -148,13 +150,14 @@ export default async function PatientRecordPage({
   const editsContact = user.roles.includes("pa");
   const contact = editsContact ? await getPatientContact(record.id) : null;
   const guardians = managesGuardians ? await getGuardians(record.id) : [];
-  const [timeline, signatures, environmentRows, trends, review] = await Promise.all([
+  const [timeline, signatures, environmentRows, trends, review, recordFlags] = await Promise.all([
     getPatientTimeline(record.id),
     listSignatures(record.id),
     pendingClient().then((client) => client.rpc("patient_environment", { _patient: record.id, _days: 14 })),
     // A failed results read should not take down the whole record.
     getPatientTrends(record.id).catch(() => []),
     isDoctor ? getLatestReview(record.id, myStaffId) : Promise.resolve(null),
+    getPatientFlags(record.id),
   ]);
   const flagged = flaggedTrends(trends);
   const environment = environmentRows.data ?? [];
@@ -231,6 +234,15 @@ export default async function PatientRecordPage({
             </Link>
           </span>
         </SectionHeader>
+        {recordFlags.length > 0 ? (
+          <div className="flex flex-col gap-1 rounded-card border border-surface-border bg-surface-raised p-4">
+            <h3 className="type-card-title">Spotted by Clinic Hub</h3>
+            <p className="type-small text-content-muted">
+              {recordFlags.filter((f) => f.status === "new").length} new of {recordFlags.length} open.
+            </p>
+            <FlagList flags={recordFlags} canMark={canWrite} />
+          </div>
+        ) : null}
         {trends.length === 0 ? (
           <EmptyState>No results yet. Each marker&apos;s line across the years will appear here.</EmptyState>
         ) : flagged.length === 0 ? (
