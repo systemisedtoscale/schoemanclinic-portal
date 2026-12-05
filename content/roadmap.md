@@ -1,6 +1,6 @@
 ## At a glance
 
-Updated 4 December 2026. This page says where Clinic Hub stands, what we assumed and need you to confirm, what is holding us back, and exactly what clears each thing. It lists only what needs the clinic. Where something needs an email, a base email is at the end, ready to copy.
+Updated 5 December 2026. This page says where Clinic Hub stands, what we assumed and need you to confirm, what is holding us back, and exactly what clears each thing. It lists only what needs the clinic. Where something needs an email, a base email is at the end, ready to copy.
 
 | Stage | Where it stands |
 | --- | --- |
@@ -11,6 +11,8 @@ Updated 4 December 2026. This page says where Clinic Hub stands, what we assumed
 | Repeat prescriptions, SignatureRx and CloudRx | **Built.** SignatureRx is switched off until its questions are answered and its review is done; CloudRx is switched on when CloudRx's keys arrive |
 | Wearables and call recording | **Built.** Waiting on approvals in the clinic's name |
 | Items from Dr Schoeman's list of 19 November | **Built.** Listed below; some are switched on once you agree their wording |
+| Seeing each patient over time, and flags every night | **Built** (5 December). Trends, flags, the timeline and research figures run now; Claude's reviews and the weekly digest switch on with the Anthropic account and a second switch |
+| Team messages as the clinic's Slack | **Built** (5 December) |
 | Moving over from Semble | **Agreed scope.** Starts once the clinic is ready to switch |
 | Going live | **To plan** once the blockers below are cleared |
 
@@ -44,6 +46,7 @@ Updated 4 December 2026. This page says where Clinic Hub stands, what we assumed
 - Allergies, diagnoses, medicines and safeguarding alerts, with safeguarding for doctors only.
 - Letters and documents shared with the patient, and a place for the patient to ask the clinic a question.
 - Every form a patient sends is kept on their record as asked and answered.
+- Every marker across the years on one line each (Trends), the whole record on one dated line (Timeline), and flags for what needs a look.
 
 ### Booking and the diary
 
@@ -115,6 +118,9 @@ We made these choices to keep moving. Each is built as described. If one is wron
 
 ### Built since 4 December
 
+- **Seeing each patient over time (5 December):** on every record, **Over time** shows each marker's line across the years and what needs a look: out of range now, out of range more than once, changing steadily towards a limit (even inside the range), or close to the edge. **All trends** opens every marker with its full chart, the lab and whether the patient has seen it; **Timeline** puts results, medicines, diagnoses, notes, letters and appointments on one dated line, year by year. Doctors get **Worth a closer look**: Claude reads the whole record and lists patterns, possible links, gaps and checks, each with its sources, for the doctor to mark Useful or Not relevant. Older results from other labs go in through Results, Enter results.
+- **Every night (5 December):** Clinic Hub looks again at every patient with a new result or signed note. Flags appear on the record (**Spotted by Clinic Hub**) and on a **Flags** page for doctors, nurses and longevity coaches, to mark Seen, Acting on it or Not relevant. Research figures from patients who agreed to research are recorded each night and shown as **Tracked over time**. Once switched on, Claude also reviews records with something new overnight and writes a weekly digest of what the team's notes are about. Claude does not learn from the clinic's data; what improves is what Clinic Hub gives it: new results and notes, the Library and the doctors' marks.
+- **Team messages finished (5 December):** formatting, @channel, pinned and saved messages, mute, mark all as read, renaming a channel and removing someone, more reactions, unsent messages kept while you work, a live unread count and a morning email for unread mentions (no message text in it).
 - **Clinic intelligence (5 December):** the clinic Library; Ask the record, across patients and the library, with sources; suggested follow-up from the note; research outcomes from patients who agreed to anonymised research; and environmental data by postcode area. Switched on with the Anthropic account and the clinic's agreement to the privacy and consent wording.
 - **Follow-up** after each appointment: letter, tasks, prescription, referral and special investigations, with signing a letter ticking its step.
 - **Letters drafted by Claude** from the consultation note, switched on once the Anthropic account is set up; supplements fill in from the record.
@@ -132,6 +138,8 @@ We made these choices to keep moving. Each is built as described. If one is wron
 | The request form as a printable PDF with the barcode | TDL accepting our barcode and layout |
 | Match a lab's results to the order by its barcode, and check nothing is missing | TDL returning results with our barcode |
 | Bring over patients already in Semble | The clinic deciding when to switch |
+| Claude's reviews and letter drafts, Ask, and Worth a closer look | The clinic's Anthropic account (Waiting list, item 10) |
+| Overnight reviews and the weekly digest of notes | The Anthropic account, and the data protection assessment covering records and notes sent in bulk (item 11) |
 | Switch on sending prescriptions to SignatureRx (built and switched off) | SignatureRx's answers, each doctor's code, live credentials and the security review |
 
 ### To do before going live
