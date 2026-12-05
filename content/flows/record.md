@@ -17,7 +17,7 @@ On the record:
 
 ## How it works
 
-**Trends and flags.** Each marker is flagged by fixed rules, never AI: out of range now; changing steadily over three or more results (a quarter of the range, or 30% of its usual value, with most steps the same way), even inside the range; out of range more than once; or in the top or bottom tenth of the range. A drifting marker heading for the edge says roughly when it would leave the range at that rate.
+**Trends and flags.** Each marker is flagged by fixed rules, never AI: out of range now; changing steadily over three or more results (a quarter of the range, or 30% of its usual value, with most steps the same way) towards a limit that matters or further out of range, even inside the range (a value coming back into range, or falling towards a lower limit of zero, is not flagged); out of range more than once; or in the top or bottom tenth of the range. A drifting marker heading for the edge says roughly when it would leave the range at that rate.
 
 **Worth a closer look.** A doctor chooses **Review this record**. Claude gets the same record as Ask the record (names, dates of birth and contact details taken out) plus every numeric result over the years, and returns up to eight points, each citing its sources. The review is saved for doctors who can open the record; a newer review replaces it on screen.
 
