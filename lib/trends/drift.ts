@@ -71,10 +71,17 @@ export function analyseTrend(
     if (points.length >= 3 && direction !== "steady") {
       const steps = points.slice(1).map((p, i) => Math.sign(p.value - points[i]!.value));
       const along = steps.filter((s) => s === Math.sign(slope)).length / steps.length;
-      if (along >= 0.66 && (ofRange >= 0.25 || ofValue >= 0.3)) {
+      // Only a drift heading somewhere that matters: further out of range, or towards a real limit.
+      // A value coming back into range, or falling towards a lower limit of zero (ALT 0 to 41), or
+      // moving the free way of a one-sided range (hs-CRP under 3, falling), is not flagged.
+      const limit = slope < 0 ? refLow : refHigh;
+      const hasRange = refLow !== null || refHigh !== null;
+      const above = refHigh !== null && latest.value > refHigh;
+      const below = refLow !== null && latest.value < refLow;
+      const inRange = !above && !below;
+      const worsening = above ? slope > 0 : below ? slope < 0 : !hasRange || (limit !== null && !(slope < 0 && limit === 0));
+      if (along >= 0.66 && (ofRange >= 0.25 || ofValue >= 0.3) && worsening) {
         let text = `${direction === "rising" ? "Rising" : "Falling"} over ${points.length} results since ${monthYear(points[0]!.date)}`;
-        const limit = slope < 0 ? refLow : refHigh;
-        const inRange = (refLow === null || latest.value >= refLow) && (refHigh === null || latest.value <= refHigh);
         if (limit !== null && inRange && slope !== 0) {
           const yearsLeft = (limit - latest.value) / slope;
           if (yearsLeft > 0 && yearsLeft <= 3) {
@@ -88,7 +95,7 @@ export function analyseTrend(
   }
 
   if (width !== null && refLow !== null && refHigh !== null && latest.value >= refLow && latest.value <= refHigh) {
-    if (latest.value - refLow <= width * 0.1) flags.push({ kind: "near_edge", text: "In range, close to the lower limit" });
+    if (refLow > 0 && latest.value - refLow <= width * 0.1) flags.push({ kind: "near_edge", text: "In range, close to the lower limit" });
     else if (refHigh - latest.value <= width * 0.1) flags.push({ kind: "near_edge", text: "In range, close to the upper limit" });
   }
 
