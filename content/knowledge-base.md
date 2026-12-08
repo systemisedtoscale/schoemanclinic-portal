@@ -30,7 +30,7 @@ Since 11 November, Clinic Hub has grown into the clinic's whole working system. 
 **Status today (4 December 2026):** everything in this document is built, apart from the patient's own results upload, which is left for later on purpose. What remains is switching things on, and each waits on something outside Clinic Hub:
 
 - **Waiting on the clinic's answers or approvals:** appointment and blood reminders, saved cards and the late cancellation fee, prescriptions by email, letter drafts (the Anthropic account) and CloudRx (its keys, now requested).
-- **Waiting on suppliers:** sending orders to TDL and matching its results by barcode, SignatureRx's live codes, Nordic's lab feed, Oura and WHOOP's approval, and AssemblyAI's data agreement.
+- **Waiting on suppliers:** sending orders to TDL and matching its results by barcode, SignatureRx's live codes, Nordic's lab feed, and Oura and WHOOP's approval.
 - **Before real patients:** the test run on the Roadmap, clearing the test data, and moving the site to the clinic's domain.
 
 The Waiting list tab says exactly what is needed from you for each.
@@ -561,7 +561,7 @@ Clinic Hub connects to the systems below. Each row says whether that connection 
 | Resend | Email from Clinic Hub and the sign-in emails (invitations, password reset, security notices) | Out | Only links and neutral wording. No clinical values | In place on a test domain. It moves to the clinic's own domain later |
 | AI document reader | Reads values from imported PDFs | Both | The PDF's content out; proposed values back | Planned. Provider not chosen |
 | Anthropic (Claude) | Drafts a consultation letter from the doctor's note, for the doctor to check and sign | Out and back | The note with the patient's surname, date of birth, address, phone, email and clinic reference taken out, and their first name; the draft back. Each request is logged | Built, off until the data agreement is signed |
-| AssemblyAI (EU) | Transcribes call recordings; replaces Fathom | Out and back | A short-lived link to the audio out; the transcript back, then deleted there | Built; needs the clinic's key and data agreement |
+| AssemblyAI (EU) | Transcribes call recordings; replaces Fathom | Out and back | A short-lived link to the audio out; the transcript back, then deleted there | Built and connected on the clinic's account; tested 8 December 2026 |
 | Oura and WHOOP | A patient's daily figures: sleep, heart rate, steps and similar | In | The figures only, read once a day after the patient agrees. Access codes are encrypted | Built; needs each provider's app keys, and WHOOP's approval above 10 patients |
 | Google Calendar | Each staff member's own calendar, and bookings added to it | Both | Event times and titles with the clinic reference, never a name | Built; needs the Google keys |
 
@@ -703,10 +703,10 @@ The clinic answered the rest on 11 November. Those answers are under Decisions a
 - Outstanding results: when a patient has a blood test order, it shows clearly on their record. Built for TDL orders in the Blood tests part of the record; a clearer indicator and the other labs are to build. The clearer indicator is built (4 December 2026): a notice at the top of the record for paid blood tests still waiting for results. Other labs wait on the clinic's choice.
 - Electronic signature: instead of connecting DocuSign, a doctor, nurse or PA asks the patient to sign a letter, referral or other PDF on their record; the patient, or a guardian who can act, signs in the portal by typing their full name, and a signature record is filed. Built (4 December 2026).
 - Conversations: the WhatsApp, text and email conversations kept in GoHighLevel will show in Clinic Hub, so the team works in one place. GoHighLevel's own WhatsApp connection already brings the messages in, and Clinic Hub is already connected to GoHighLevel. Built (4 December 2026), as Patient messages.
-- Missed calls: a text sent back to the caller is set up in GoHighLevel and will show in Conversations. The phone system is added by the clinic in GoHighLevel with a regulatory bundle.
+- Missed calls: a text sent back to the caller is set up in GoHighLevel and will show in Conversations. The phone system is registered in GoHighLevel with its regulatory bundle (done, 8 December 2026).
 - Cancellation: 48 hours' notice. A patient who cancels later, or does not attend, is charged in full. The card is saved in Stripe, and after the appointment the team can charge it from the patient's record. The policy is shown wherever a patient books or is reminded. Built (3 December 2026): a late change or a missed appointment is listed for the admins, who charge or waive the fee; switched on once the clinic agrees the card wording and the fees.
 - Reminders before an appointment, for patients who need bloods: 6, 4, 2 and 1 weeks and 3 days before, and the clinic can change those times later. Reminders about a pending order are built (after 3 and 7 days). Built as blood test reminders at about 4, 2 and 1 weeks before, and an appointment reminder 3 days before (3 December 2026); switched on once the clinic agrees the wording and Semble stops sending its own.
-- Call transcripts: built. The transcript arrives on the patient's record as a draft note to check and sign, and the audio is kept in the clinic's own private store. It needs AssemblyAI's agreement signed.
+- Call transcripts: built. The transcript arrives on the patient's record as a draft note to check and sign, and the audio is kept in the clinic's own private store. Connected on the clinic's AssemblyAI account and tested end to end on 8 December 2026.
 - Clinical enquiries: when Conversations is in Clinic Hub, a patient's clinical message can be added to their notes. Built (4 December 2026), as "Add to notes".
 - Registration data and Semble: what moves over is the contacts, appointments, notes, documents and lists, and the registration form is only for new patients.
 - Fees and units: the £45 site fee and the £15 kit fee are the clinic's prices to the patient and are fixed. The clinic's markers, base units and ranges in UK units are confirmed.
