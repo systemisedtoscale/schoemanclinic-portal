@@ -17,11 +17,23 @@ export const dynamic = "force-dynamic";
  */
 export default async function BookPage({ searchParams }: { searchParams: Promise<{ type?: string; staff?: string }> }) {
   const query = await searchParams;
-  const [types, clinicians] = await Promise.all([getOnlineTypes(), getOnlineClinicians()]);
+  // If the appointments cannot be loaded (the reason is in the server log), the page says so
+  // plainly and points to the clinic, rather than showing an error.
+  const loaded = await Promise.all([getOnlineTypes(), getOnlineClinicians()]).catch(() => null);
+  if (!loaded) {
+    return (
+      <>
+        <PageHeader eyebrow="Book an appointment" title="Online booking is not " accent="available just now" />
+        <EmptyState>Please call or email the clinic to book.</EmptyState>
+      </>
+    );
+  }
+  const [types, clinicians] = loaded;
   const type = types.find((t) => t.id === query.type) ?? (types.length === 1 ? types[0] : undefined);
   const staff = query.staff === "any" ? "any" : clinicians.find((c) => c.staffId === query.staff)?.staffId;
   const chosen = staff === "any" ? clinicians : clinicians.filter((c) => c.staffId === staff);
-  const days = type && staff && chosen.length ? await getOnlineSlots(type, chosen) : null;
+  // A failure finding free times shows as no times, with the clinic's details, not an error page.
+  const days = type && staff && chosen.length ? await getOnlineSlots(type, chosen).catch(() => []) : null;
   const nameOf = new Map(clinicians.map((c) => [c.staffId, c.name]));
 
   if (types.length === 0 || clinicians.length === 0) {
