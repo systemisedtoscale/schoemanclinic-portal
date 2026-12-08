@@ -193,8 +193,8 @@ Each row says what it holds up, what has to happen, and what you do to clear it.
 | Which appointment types need bloods before the visit | Reminders before an appointment | The list reaches us | Reply with the list | C |
 | Which documents need a patient's signature | The electronic signature | The documents reach us | Reply with the documents | C |
 | The clinic's choice for GutMap, Nordic and Regenerus: ordered and paid in Clinic Hub, or only recorded as awaited | Showing outstanding results | The clinic chooses | Reply with the choice | C |
-| A phone system with a regulatory bundle in GoHighLevel | Conversations, and the text sent back after a missed call | The clinic adds the bundle | In GoHighLevel, open Settings, then Phone system, then Regulatory bundle, and add a bundle. The clinic holds the account | D |
-| AssemblyAI: the data processing agreement | Call recording and transcription | The agreement is signed | Ask AssemblyAI for its data processing agreement, sign it as the clinic (the data controller) and tell us it is done | E |
+| A phone system with a regulatory bundle in GoHighLevel | Conversations, and the text sent back after a missed call | **Done** (8 December) | Nothing more needed | D |
+| AssemblyAI: the data processing agreement | Call recording and transcription | **Done** (8 December): connected and tested | Nothing more needed | E |
 | Oura and WHOOP: an approved developer app for each | Wearables | Each app is approved | Register a developer app with each provider, in the clinic's name, and send us the keys. Only the clinic can, because each provider approves an organisation | F |
 | How long the photo ID, call audio and transcripts are kept | Data protection records | A period is decided in writing | Decide and reply | C |
 | CloudRx: sandbox access, then the live keys | Sending approved repeats to CloudRx | CloudRx approves the clinic's access | Request access in CloudRx's partner portal and share the keys with us through the password manager | H |
