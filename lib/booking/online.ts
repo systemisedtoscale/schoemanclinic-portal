@@ -24,14 +24,21 @@ export async function getOnlineTypes(): Promise<OnlineType[]> {
     .eq("active", true)
     .eq("bookable_online", true)
     .order("name");
-  if (error) throw new Error("Could not load the appointments.");
+  if (error) {
+    // The database's reason, for the server log only: no patient details are involved here.
+    console.error(`Online booking: appointment types not loaded (${error.code ?? "no code"}: ${error.message})`);
+    throw new Error("Could not load the appointments.");
+  }
   return data.map((t) => ({ id: t.id, name: t.name, durationMin: t.duration_min, locationKind: t.location_kind, description: t.description }));
 }
 
 export async function getOnlineClinicians(): Promise<OnlineClinician[]> {
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("online_booking_clinicians");
-  if (error) throw new Error("Could not load the clinicians.");
+  if (error) {
+    console.error(`Online booking: clinicians not loaded (${error.code ?? "no code"}: ${error.message})`);
+    throw new Error("Could not load the clinicians.");
+  }
   return data.map((c) => ({ staffId: c.staff_id, profileId: c.profile_id, name: c.full_name, jobTitle: c.job_title }));
 }
 
