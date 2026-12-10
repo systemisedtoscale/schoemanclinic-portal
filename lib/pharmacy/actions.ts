@@ -16,6 +16,7 @@ import { readSignature } from "@/lib/pdf/signature";
 import { UnprintableCharacter } from "@/lib/pdf/writer";
 import { prescriptionPdf, type PrescriptionItem } from "@/lib/pharmacy/pdf";
 import { createClient } from "@/lib/supabase/server";
+import { recordSentOrder } from "@/lib/supply-orders/record";
 
 export type PharmacyFormState = { error?: string; saved?: string };
 
@@ -36,7 +37,8 @@ const itemsSchema = z
   .max(10);
 
 /** Marks the request as gone to the pharmacy and tells the patient, naming no medicine. */
-async function requestSent(requestId: string, patientId: string) {
+async function requestSent(requestId: string, patientId: string, sent: { supplier: string; items: string[] }) {
+  await recordSentOrder({ patientId, requestId, ...sent });
   const supabase = await createClient();
   const { error } = await supabase.rpc("decide_repeat_request", { _request: requestId, _status: "sent_to_pharmacy", _note: "" });
   if (error) {
@@ -122,7 +124,7 @@ export async function sendPharmacyPrescription(_state: PharmacyFormState, formDa
   if (!sent.ok) return sent.refused ? giveUp("The email was refused.") : unknown();
   const finished = await supabase.rpc("finish_pharmacy_prescription", { _id: x.id, _sent: true });
   if (finished.error) return { error: "The email went, but Clinic Hub could not record it. Say below that it was sent." };
-  await requestSent(ids.data.requestId, x.patient_id);
+  await requestSent(ids.data.requestId, x.patient_id, { supplier: x.pharmacy_name, items: (x.items as PrescriptionItem[]).map((i) => i.name) });
   revalidatePath("/clinic/prescriptions", "layout");
   return { saved: `Sent to ${x.pharmacy_name}.` };
 }
@@ -135,11 +137,12 @@ export async function closePharmacyPrescription(_state: PharmacyFormState, formD
   if (!(await allowAuthAttempt("repeat-request", user.email))) return { error: TOO_MANY };
   const supabase = await createClient();
   // The request is the prescription's own, never one named by the form.
-  const row = await supabase.from("pharmacy_prescriptions").select("repeat_request_id, patient_id").eq("id", parsed.data.id).maybeSingle();
+  const row = await supabase.from("pharmacy_prescriptions").select("repeat_request_id, patient_id, pharmacy_name, items").eq("id", parsed.data.id).maybeSingle();
   if (row.error || !row.data) return { error: GENERIC_FAILURE };
   const { error } = await supabase.rpc("finish_pharmacy_prescription", { _id: parsed.data.id, _sent: parsed.data.sent === "yes" });
   if (error) return { error: friendly(error) };
-  if (parsed.data.sent === "yes") await requestSent(row.data.repeat_request_id, row.data.patient_id);
+  if (parsed.data.sent === "yes")
+    await requestSent(row.data.repeat_request_id, row.data.patient_id, { supplier: row.data.pharmacy_name, items: (row.data.items as PrescriptionItem[]).map((i) => i.name) });
   revalidatePath("/clinic/prescriptions", "layout");
   return { saved: "Saved." };
 }

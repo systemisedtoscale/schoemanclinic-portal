@@ -164,6 +164,43 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: Tables["patient_profiles"]["Relationships"];
       };
       appointment_actions: { Row: ActionRow; Insert: never; Update: never; Relationships: [] };
+      suppliers: {
+        Row: { id: string; name: string; kind: string; active: boolean; created_at: string };
+        Insert: { name: string; kind: string; active?: boolean };
+        Update: { name?: string; kind?: string; active?: boolean };
+        Relationships: [];
+      };
+      supply_orders: {
+        Row: {
+          id: string;
+          patient_id: string;
+          supplier: string;
+          kind: string;
+          items: string;
+          sent_on: string;
+          status: string;
+          tracking: string | null;
+          note: string | null;
+          repeat_request_id: string | null;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+          archived_at: string | null;
+        };
+        Insert: {
+          patient_id: string;
+          supplier: string;
+          kind: string;
+          items: string;
+          sent_on?: string;
+          status?: string;
+          tracking?: string | null;
+          note?: string | null;
+          repeat_request_id?: string | null;
+        };
+        Update: { status?: string; tracking?: string | null; note?: string | null; archived_at?: string | null };
+        Relationships: [];
+      };
       letter_deliveries: { Row: DeliveryRow; Insert: never; Update: never; Relationships: [] };
       document_signatures: { Row: SignatureRow; Insert: never; Update: never; Relationships: [] };
       cloudrx_orders: { Row: CloudRxOrderRow; Insert: never; Update: never; Relationships: [] };
