@@ -9,33 +9,44 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { archiveDocument, setDocumentShared, uploadDocument, type DocumentFormState } from "@/lib/documents/actions";
-import { DOCUMENT_KIND_LABELS, UPLOAD_KINDS } from "@/lib/documents/constants";
+import { DOCUMENT_KIND_LABELS, REPORT_TYPE_LABELS, REPORT_TYPES, UPLOAD_KINDS } from "@/lib/documents/constants";
 import { requestSignature, withdrawSignature, type SignatureFormState } from "@/lib/signatures/actions";
 
 const initial: DocumentFormState = {};
 
-export function UploadDocumentForm({ patientId }: { patientId: string }) {
+export function UploadDocumentForm({ patientId, mode = "document" }: { patientId: string; mode?: "document" | "report" }) {
   const [state, action, pending] = useActionState(uploadDocument, initial);
+  const p = mode === "report" ? "report" : "document";
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2" key={state.sentAt ?? "upload"}>
       <input type="hidden" name="patientId" value={patientId} />
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="document-title">Title</Label>
-        <Input id="document-title" name="title" maxLength={120} required />
+        <Label htmlFor={`${p}-title`}>Title</Label>
+        <Input id={`${p}-title`} name="title" maxLength={120} required placeholder={mode === "report" ? "GI-MAP, March 2026" : undefined} />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="document-kind">Kind</Label>
-        <Select id="document-kind" name="kind" defaultValue="letter">
-          {UPLOAD_KINDS.map((kind) => (
-            <option key={kind} value={kind}>
-              {DOCUMENT_KIND_LABELS[kind]}
-            </option>
-          ))}
-        </Select>
+        <Label htmlFor={`${p}-kind`}>{mode === "report" ? "Test" : "Kind"}</Label>
+        {mode === "report" ? (
+          <Select id={`${p}-kind`} name="kind" defaultValue="report:gut">
+            {REPORT_TYPES.map((type) => (
+              <option key={type} value={`report:${type}`}>
+                {REPORT_TYPE_LABELS[type]}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          <Select id={`${p}-kind`} name="kind" defaultValue="letter">
+            {UPLOAD_KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {DOCUMENT_KIND_LABELS[kind]}
+              </option>
+            ))}
+          </Select>
+        )}
       </div>
       <div className="flex flex-col gap-1.5 sm:col-span-2">
-        <Label htmlFor="document-file">File (PDF, JPEG or PNG, up to 10 MB)</Label>
-        <Input id="document-file" name="file" type="file" accept="application/pdf,image/jpeg,image/png" required />
+        <Label htmlFor={`${p}-file`}>File (PDF, JPEG or PNG, up to 10 MB)</Label>
+        <Input id={`${p}-file`} name="file" type="file" accept="application/pdf,image/jpeg,image/png" required />
       </div>
       <label className="type-body flex items-center gap-2 sm:col-span-2">
         <input type="checkbox" name="share" className="size-4 accent-secondary" />
@@ -46,7 +57,7 @@ export function UploadDocumentForm({ patientId }: { patientId: string }) {
       </div>
       <div>
         <Button type="submit" loading={pending}>
-          Add document
+          {mode === "report" ? "Add report" : "Add document"}
         </Button>
       </div>
     </form>

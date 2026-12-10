@@ -15,7 +15,7 @@ import { PatientContactForm } from "@/components/patients/contact-form";
 import { RemoveGuardianButton } from "@/components/patients/guardian-forms";
 import { FormList } from "@/components/forms/form-list";
 import { RecordQuickActions } from "@/components/record/quick-actions";
-import { ClinicalSummarySection, ConsentsSection, DocumentsSection, QuestionsSection, SafeguardingSection } from "@/components/record/record-sections";
+import { ClinicalSummarySection, ConsentsSection, DocumentsSection, QuestionsSection, SafeguardingSection, SpecialistReportsSection } from "@/components/record/record-sections";
 import { OrdersTable } from "@/components/orders/parts";
 import { ReadingsTable } from "@/components/wearables/readings-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -453,6 +453,8 @@ export default async function PatientRecordPage({
           </ul>
         )}
       </section>
+
+      <SpecialistReportsSection patientId={record.id} documents={documents} canManage={canManageDocuments} />
 
       {canOrder ? (
         <section aria-labelledby="bloods" className="mb-12 flex flex-col gap-4">

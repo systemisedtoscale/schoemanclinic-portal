@@ -1,13 +1,16 @@
 import "server-only";
 
 import { firstOpens, recordMyOpens } from "@/lib/data/opens";
-import type { DocumentKind } from "@/lib/documents/constants";
+import type { DocumentKind, ReportType } from "@/lib/documents/constants";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type DocumentRow = {
   id: string;
   title: string;
   kind: DocumentKind;
+  /** For a specialist test report (gut, DUTCH, OAT, DNA, toxins); null for every other document. */
+  reportType: ReportType | null;
   createdAt: string;
   sharedWithPatient: boolean;
   sharedAt: string | null;
@@ -21,10 +24,10 @@ export type DocumentRow = {
  * are left out either way.
  */
 export async function listDocuments(patientId: string, { sharedOnly }: { sharedOnly: boolean }): Promise<DocumentRow[]> {
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   let query = supabase
     .from("documents")
-    .select("id, title, kind, created_at, shared_with_patient, shared_at")
+    .select("id, title, kind, report_type, created_at, shared_with_patient, shared_at")
     .eq("patient_id", patientId)
     .is("archived_at", null)
     .order("created_at", { ascending: false })
@@ -37,6 +40,7 @@ export async function listDocuments(patientId: string, { sharedOnly }: { sharedO
     id: d.id,
     title: d.title,
     kind: d.kind,
+    reportType: (d.report_type as ReportType | null) ?? null,
     createdAt: d.created_at,
     sharedWithPatient: d.shared_with_patient,
     sharedAt: d.shared_at,
