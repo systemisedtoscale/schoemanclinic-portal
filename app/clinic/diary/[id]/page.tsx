@@ -35,6 +35,8 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
   const own = await supabase.from("appointments").select("starts_at, status, bloods_needed, type:appointment_types(needs_bloods)").eq("id", id).maybeSingle();
   let day = own.data ? londonParts(own.data.starts_at).day : isDay(date) ? date : null;
   const videoLink = (await videoLinksFor([id])).get(id) ?? null;
+  const isVideo = (await supabase.from("appointments").select("location:locations(kind), kind:appointment_types(location_kind)").eq("id", id).maybeSingle()).data;
+  const videoWithoutLink = !videoLink && (isVideo?.location?.kind === "video" || isVideo?.kind?.location_kind === "video");
   if (!day) notFound();
   if (own.data?.status === "cancelled") {
     return (
@@ -82,6 +84,16 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
           </a>
         ) : null}
       </PageHeader>
+
+      {videoWithoutLink && (entry.status === "booked" || entry.status === "confirmed") ? (
+        <div className="mb-6">
+          <Alert variant="warning">
+            <AlertDescription>
+              This is a video appointment with no Google Meet link. The clinician&apos;s Google Calendar may not be connected: connect it under Calendar, then move the booking to make a link, or send the patient a link yourself.
+            </AlertDescription>
+          </Alert>
+        </div>
+      ) : null}
 
       {noshow === "1" ? (
         <div className="mb-6">

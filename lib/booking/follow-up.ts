@@ -64,6 +64,7 @@ export async function afterChange(appointmentId: string, change: BookingChange |
             if (made.id) await admin.rpc("set_appointment_calendar_event", { _appointment: a.id, _event: made.id });
             if (isVideo) {
               videoLink = made.meetLink;
+              if (!made.meetLink) console.error("Video appointment booked without a Google Meet link.");
               await pendingAdmin(admin).rpc("set_appointment_video_link", { _appointment: a.id, _link: made.meetLink });
             }
           } else if (session && kind === "cancelled" && a.external_id) {
@@ -90,8 +91,8 @@ export async function afterChange(appointmentId: string, change: BookingChange |
         topic: "appointments",
         resendOnly: true,
         alwaysEmail: true,
-        email: onlineBookingEmail({ siteUrl, when, clinicianName }),
-        whatsapp: `Hello, your appointment with ${clinicianName} is booked for ${when}. The clinic will be in touch before your appointment.`,
+        email: onlineBookingEmail({ siteUrl, when, clinicianName, videoLink }),
+        whatsapp: `Hello, your appointment with ${clinicianName} is booked for ${when}.${videoLink ? ` It is a video call: join at the time from ${videoLink}.` : ""} The clinic will be in touch before your appointment.`,
       });
     }
 
