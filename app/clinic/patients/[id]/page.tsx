@@ -266,6 +266,9 @@ export default async function PatientRecordPage({
       <section aria-labelledby="over-time" className="flex flex-col gap-4">
         <SectionHeader id="over-time" title="Over " accent="time">
           <span className="flex items-center gap-4">
+            <Link href={`/clinic/patients/${record.id}/dashboard`} className="type-button-label text-content no-underline">
+              Summary dashboard
+            </Link>
             <Link href={`/clinic/patients/${record.id}/trends`} className="type-button-label text-content no-underline">
               All trends ({trends.length})
             </Link>
