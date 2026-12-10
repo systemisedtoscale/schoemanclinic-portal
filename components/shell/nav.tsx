@@ -12,6 +12,7 @@ import {
   Clock,
   FileText,
   Flag,
+  Gauge,
   FlaskConical,
   GraduationCap,
   Home,
@@ -136,6 +137,7 @@ const NAV: Record<PortalKind, NavGroup[]> = {
     {
       eyebrow: "Admin",
       items: [
+        { label: "Admin overview", icon: Gauge, href: "/clinic/overview", roles: ["pa", "admin"] },
         { label: "Team and settings", icon: Settings, href: "/clinic/team", roles: ["pa", "admin", "doctor"] },
         { label: "Booking settings", icon: Clock, href: "/clinic/booking", alsoCurrent: ["/clinic/calendar", "/clinic/late-fees"] },
         { label: "Panels and fees", icon: ListChecks, href: "/clinic/panels", roles: ["admin"] },

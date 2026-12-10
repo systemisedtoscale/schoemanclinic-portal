@@ -62,9 +62,9 @@ grant select on public.supply_orders to authenticated;
 grant insert (patient_id, supplier, kind, items, sent_on, status, tracking, note, repeat_request_id) on public.supply_orders to authenticated;
 grant update (status, tracking, note, archived_at) on public.supply_orders to authenticated;
 
-create policy "Staff read the supplier list" on public.suppliers
+create policy "Staff and admins read the supplier list" on public.suppliers
   for select to authenticated
-  using ((select private.is_clinical_staff()));
+  using ((select private.is_clinical_staff()) or (select private.has_role('admin')));
 create policy "Admins add suppliers" on public.suppliers
   for insert to authenticated
   with check ((select private.has_role('admin')));
