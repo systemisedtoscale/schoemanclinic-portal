@@ -18,6 +18,7 @@ import { createRepeatCheckout, refundRepeatPayment } from "@/lib/stripe/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { recordSentOrder } from "@/lib/supply-orders/record";
+import { listSuppliers } from "@/lib/data/supply-orders";
 
 export type PrescriptionFormState = { error?: string; saved?: string; sentAt?: number };
 
@@ -217,7 +218,8 @@ export async function decideRepeat(_state: PrescriptionFormState, formData: Form
     .eq("id", parsed.data.requestId)
     .maybeSingle();
   // Sent by hand (after prescribing in SignatureRx): where it went joins the patient's order tracking.
-  if (request.data && parsed.data.status === "sent_to_pharmacy" && parsed.data.pharmacy) {
+  const listed = parsed.data.pharmacy ? (await listSuppliers()).some((s) => s.name === parsed.data.pharmacy) : false;
+  if (request.data && parsed.data.status === "sent_to_pharmacy" && parsed.data.pharmacy && listed) {
     await recordSentOrder({
       patientId: request.data.patient_id,
       requestId: parsed.data.requestId,

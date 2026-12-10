@@ -102,6 +102,7 @@ export async function updateSupplyOrder(_state: SupplyFormState, formData: FormD
       archive: formData.get("archive") === "on",
     });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC };
+  if (!(await allowAuthAttempt("repeat-request", user.email))) return { error: "Too many at once. Please wait a while and try again." };
   const d = parsed.data;
   const client = await pendingClient();
   const before = await client.from("supply_orders").select("status").eq("id", d.id).eq("patient_id", d.patientId).maybeSingle();
@@ -114,7 +115,10 @@ export async function updateSupplyOrder(_state: SupplyFormState, formData: FormD
   if (error || !data?.length) return { error: GENERIC };
   revalidatePath(`/clinic/patients/${d.patientId}`);
   // The patient hears when an order is dispatched or delivered: never what it is or where from.
-  const movedOn = !d.archive && (d.status === "dispatched" || d.status === "delivered") && before.data?.status !== d.status;
+  // Only moving forward tells them, once: an order set back and forth does not message them each time.
+  const rank = { sent: 0, preparing: 1, dispatched: 2, delivered: 3, cancelled: -1 } as const;
+  const was = (before.data?.status ?? "sent") as keyof typeof rank;
+  const movedOn = !d.archive && (d.status === "dispatched" || d.status === "delivered") && rank[d.status] > rank[was];
   if (!movedOn) return { saved: d.archive ? "Archived." : "Saved.", sentAt: Date.now() };
   const told = await tellPatient(d.patientId, d.status === "delivered");
   return { saved: told ? "Saved. The patient has been told." : "Saved. The patient could not be told, so please let them know.", sentAt: Date.now() };
@@ -124,6 +128,7 @@ export async function updateSupplyOrder(_state: SupplyFormState, formData: FormD
 export async function addSupplier(_state: SupplyFormState, formData: FormData): Promise<SupplyFormState> {
   const user = await getCurrentUser();
   if (!user || user.isSuspended || !user.isAdmin) return { error: "Only admins keep the supplier list." };
+  if (!(await allowAuthAttempt("repeat-request", user.email))) return { error: "Too many at once. Please wait a while and try again." };
   const parsed = z
     .object({ name: z.string().trim().min(1, "Give the name.").max(120, "Use 120 characters or fewer."), kind: z.enum(["pharmacy", "supplements"]) })
     .safeParse({ name: formData.get("name"), kind: formData.get("kind") });
