@@ -256,6 +256,8 @@ export default async function PatientRecordPage({
         canAllergy={canWrite}
         canPrescribe={isDoctor}
         canDiagnose={isDoctor}
+        current={summary.medications.filter((m) => m.status === "active").map((m) => m.name)}
+        allergies={summary.allergies.map((a) => a.substance)}
       />
 
       <SafeguardingSection patientId={record.id} alerts={safeguarding} today={today} canEdit={isDoctor} />

@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 
+import { MedicineInfoBox } from "@/components/prescriptions/medicine-info-box";
 import { FormMessage } from "@/components/profile/form-message";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -123,19 +124,31 @@ export function AddMedicationForm({
   listNames,
   idPrefix = "",
   defaultKind = "prescription",
+  current = [],
+  allergies = [],
 }: {
   patientId: string;
   today: string;
   listNames: string[];
   idPrefix?: string;
   defaultKind?: "prescription" | "supplement";
+  /** The patient's current medicines and supplements, and allergies, shown in the information box. */
+  current?: string[];
+  allergies?: string[];
 }) {
   const [state, action, pending] = useActionState(addMedication, initial);
+  const [name, setName] = useState("");
+  // A saved medicine clears the form, and the name with it.
+  const [savedAt, setSavedAt] = useState(state.sentAt);
+  if (state.sentAt !== savedAt) {
+    setSavedAt(state.sentAt);
+    setName("");
+  }
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2" key={state.sentAt ?? "medication"}>
       <input type="hidden" name="patientId" value={patientId} />
       <Field id={`${idPrefix}med-name`} label="Medicine">
-        <Input id={`${idPrefix}med-name`} name="name" maxLength={200} list={`${idPrefix}clinic-medicine-list`} required />
+        <Input id={`${idPrefix}med-name`} name="name" maxLength={200} list={`${idPrefix}clinic-medicine-list`} required value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
         <datalist id={`${idPrefix}clinic-medicine-list`}>
           {listNames.map((n) => (
             <option key={n} value={n} />
@@ -160,6 +173,9 @@ export function AddMedicationForm({
       <Field id={`${idPrefix}med-days`} label="Supply lasts (days)">
         <Input id={`${idPrefix}med-days`} name="supplyDays" type="number" min={1} max={730} defaultValue={30} required />
       </Field>
+      <div className="sm:col-span-2">
+        <MedicineInfoBox name={name} current={current} allergies={allergies} />
+      </div>
       <div className="sm:col-span-2">
         <Field id={`${idPrefix}med-instructions`} label="Instructions (optional)">
           <Input id={`${idPrefix}med-instructions`} name="instructions" maxLength={500} />
