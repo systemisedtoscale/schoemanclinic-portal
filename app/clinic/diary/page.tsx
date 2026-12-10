@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { getCurrentUser } from "@/lib/auth/session";
 import { addDays, dayHeading, isDay, londonInstant, mondayOf, todayInLondon, weekHeading } from "@/lib/calendar/time";
-import { getDiary, getDiaryHours, getDiaryPeople } from "@/lib/data/diary";
+import { getDiary, getDiaryHours, getDiaryPeople, getGoogleBusy } from "@/lib/data/diary";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Diary · Clinic Hub" };
@@ -50,7 +50,14 @@ export default async function DiaryPage({ searchParams }: { searchParams: Promis
   const month = date.slice(0, 7);
   const [fromDay, toDay] =
     view === "day" ? [date, addDays(date, 1)] : view === "week" ? [mondayOf(date), addDays(mondayOf(date), 7)] : [mondayOf(`${month}-01`), addDays(mondayOf(`${month}-01`), 42)];
-  const [all, hours] = await Promise.all([getDiary(londonInstant(fromDay, "00:00"), londonInstant(toDay, "00:00")), view === "month" ? Promise.resolve([]) : getDiaryHours()]);
+  // Free time is drawn for the day view and for one clinician's week: their Google Calendar busy
+  // times are left out of it.
+  const freeFor = view === "day" ? clinicians.filter((c) => staff === "all" || c.staffId === staff) : view === "week" && staff !== "all" ? clinicians.filter((c) => c.staffId === staff) : [];
+  const [all, hours, googleBusy] = await Promise.all([
+    getDiary(londonInstant(fromDay, "00:00"), londonInstant(toDay, "00:00")),
+    view === "month" ? Promise.resolve([]) : getDiaryHours(),
+    getGoogleBusy(freeFor, londonInstant(fromDay, "00:00"), londonInstant(toDay, "00:00")),
+  ]);
   const entries = all.filter((e) => (staff === "all" || e.clinicianId === staff) && (location === "all" || e.locationId === location || e.locationId === null));
   const shown = staff === "all" ? clinicians : clinicians.filter((c) => c.staffId === staff);
   const legend = clinicians;
@@ -135,9 +142,9 @@ export default async function DiaryPage({ searchParams }: { searchParams: Promis
         <div className="flex flex-col gap-4">
           {staff === "all" && view !== "day" ? <DiaryLegend clinicians={clinicians} /> : null}
           {view === "day" ? (
-            <DayView day={date} entries={entries} clinicians={shown} hours={hours} />
+            <DayView day={date} entries={entries} clinicians={shown} hours={hours} busy={googleBusy} />
           ) : view === "week" ? (
-            <WeekView monday={mondayOf(date)} entries={entries} clinicians={legend} showClinician={staff === "all"} hours={hours} staffId={staff === "all" ? null : staff} />
+            <WeekView monday={mondayOf(date)} entries={entries} clinicians={legend} showClinician={staff === "all"} hours={hours} staffId={staff === "all" ? null : staff} busy={googleBusy} />
           ) : (
             <MonthView month={month} entries={entries} clinicians={legend} today={today} query={extra} />
           )}
