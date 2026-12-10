@@ -73,3 +73,17 @@ export async function getPossibleDuplicates(patientId: string): Promise<Possible
   if (error) return [];
   return data.map((d) => ({ patientId: d.patient_id, clinicRef: d.clinic_ref, reason: d.reason }));
 }
+
+export type DiaryHours = { staffId: string; weekday: number; startMin: number; endMin: number };
+
+/** Each clinician's working hours (ISO weekday, minutes from midnight), for showing free time in the diary. */
+export async function getDiaryHours(): Promise<DiaryHours[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("clinician_availability").select("staff_id, weekday, start_time, end_time").eq("active", true);
+  if (error) return [];
+  const minutes = (t: string) => {
+    const [h, m] = t.split(":").map(Number);
+    return h! * 60 + m!;
+  };
+  return data.map((r) => ({ staffId: r.staff_id, weekday: r.weekday, startMin: minutes(r.start_time), endMin: minutes(r.end_time) }));
+}

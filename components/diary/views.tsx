@@ -1,7 +1,12 @@
+"use client";
+
+import * as React from "react";
 import Link from "next/link";
 
+import { MoveDialog, type PendingMove } from "@/components/diary/move-dialog";
+
 import { addDays, dayHeading, isoWeekday, londonParts } from "@/lib/calendar/time";
-import type { DiaryClinician, DiaryEntry } from "@/lib/data/diary";
+import type { DiaryClinician, DiaryEntry, DiaryHours } from "@/lib/data/diary";
 import { cn } from "@/lib/utils";
 
 /** One colour per clinician, from the design tokens, so their bookings read at a glance. */
@@ -108,6 +113,7 @@ function Booking({
   showClinician: boolean;
   lane: { lane: number; of: number };
 }) {
+  const movable = entry.canOpen && (entry.status === "booked" || entry.status === "confirmed");
   const top = ((minutesOfDay(entry.startsAt) - firstHour * 60) / 60) * HOUR_REM;
   const height = Math.max((entry.durationMin / 60) * HOUR_REM, 1.5);
   const clinician = clinicians.find((c) => c.staffId === entry.clinicianId);
@@ -118,9 +124,15 @@ function Booking({
     <Link
       href={entryHref(entry)}
       aria-label={label}
-      title={label}
+      title={movable ? `${label}. Drag to move.` : label}
+      draggable={movable}
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", entry.id);
+        e.dataTransfer.effectAllowed = "move";
+      }}
       className={cn(
-        "absolute overflow-hidden border border-l-4 border-surface-border bg-surface-raised px-2 py-1 text-content no-underline hover:border-secondary-border",
+        "absolute z-[1] overflow-hidden border border-l-4 border-surface-border bg-surface-raised px-2 py-1 text-content no-underline hover:border-secondary-border",
+        movable && "cursor-grab active:cursor-grabbing",
         swatchFor(entry.clinicianId, clinicians),
         entry.status === "no_show" && "opacity-60",
       )}
@@ -152,14 +164,88 @@ function HourLabels({ firstHour, lastHour }: { firstHour: number; lastHour: numb
   );
 }
 
-function Column({ label, entries, clinicians, firstHour, lastHour, showClinician }: { label: React.ReactNode; entries: DiaryEntry[]; clinicians: DiaryClinician[]; firstHour: number; lastHour: number; showClinician: boolean }) {
+const SNAP = 15;
+const clock = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+
+/** Working hours not taken by a booking, at least 15 minutes long. */
+function freeWindows(hours: { startMin: number; endMin: number }[], entries: DiaryEntry[]): { from: number; to: number }[] {
+  const taken = entries.map((e) => [minutesOfDay(e.startsAt), minutesOfDay(e.startsAt) + e.durationMin] as const).sort((a, b) => a[0] - b[0]);
+  const out: { from: number; to: number }[] = [];
+  for (const h of [...hours].sort((a, b) => a.startMin - b.startMin)) {
+    let cursor = h.startMin;
+    for (const [from, to] of taken) {
+      if (to <= cursor || from >= h.endMin) continue;
+      if (from > cursor) out.push({ from: cursor, to: Math.min(from, h.endMin) });
+      cursor = Math.max(cursor, to);
+    }
+    if (cursor < h.endMin) out.push({ from: cursor, to: h.endMin });
+  }
+  return out.filter((w) => w.to - w.from >= SNAP);
+}
+
+type DropTarget = { staffId: string | null; day: string };
+
+function Column({
+  label,
+  entries,
+  clinicians,
+  firstHour,
+  lastHour,
+  showClinician,
+  hours = [],
+  target,
+  onDropEntry,
+}: {
+  label: React.ReactNode;
+  entries: DiaryEntry[];
+  clinicians: DiaryClinician[];
+  firstHour: number;
+  lastHour: number;
+  showClinician: boolean;
+  hours?: { startMin: number; endMin: number }[];
+  target: DropTarget;
+  onDropEntry: (entryId: string, target: DropTarget, minute: number) => void;
+}) {
   const placed = lanes(entries);
+  const [over, setOver] = React.useState(false);
+  const free = freeWindows(hours, entries);
   return (
     <div className="flex min-w-40 flex-1 flex-col">
       <div className="type-small sticky top-0 z-10 border-b border-surface-border bg-surface px-2 py-2 font-medium">{label}</div>
-      <div className="relative border-l border-surface-border" style={{ height: `${(lastHour - firstHour) * HOUR_REM}rem` }}>
+      <div
+        className={cn("relative border-l border-surface-border", over && "bg-surface-selected")}
+        style={{ height: `${(lastHour - firstHour) * HOUR_REM}rem` }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          const id = e.dataTransfer.getData("text/plain");
+          if (!id) return;
+          const box = e.currentTarget.getBoundingClientRect();
+          const minute = firstHour * 60 + ((e.clientY - box.top) / box.height) * (lastHour - firstHour) * 60;
+          onDropEntry(id, target, Math.max(0, Math.min(24 * 60 - SNAP, Math.round(minute / SNAP) * SNAP)));
+        }}
+      >
         {Array.from({ length: lastHour - firstHour }, (_, i) => (
           <div key={i} className="absolute inset-x-0 border-t border-surface-border" style={{ top: `${i * HOUR_REM}rem` }} aria-hidden />
+        ))}
+        {free.map((w) => (
+          <Link
+            key={w.from}
+            href="/clinic/diary/book"
+            title={`Free ${clock(w.from)} to ${clock(w.to)}: book a patient`}
+            className="type-small absolute inset-x-1 flex items-start border border-dashed border-status-success bg-status-success-bg px-2 py-0.5 text-status-success no-underline opacity-70 hover:opacity-100"
+            style={{ top: `${((w.from - firstHour * 60) / 60) * HOUR_REM}rem`, height: `${((w.to - w.from) / 60) * HOUR_REM}rem` }}
+          >
+            <span className="truncate">
+              Free {clock(w.from)}–{clock(w.to)}
+            </span>
+          </Link>
         ))}
         <ol className="contents">
           {entries.map((entry) => (
@@ -173,64 +259,98 @@ function Column({ label, entries, clinicians, firstHour, lastHour, showClinician
   );
 }
 
-/** One day: a column for each clinician, as in Semble. */
-export function DayView({ entries, clinicians }: { entries: DiaryEntry[]; clinicians: DiaryClinician[] }) {
+/** Keeps the booking being dropped and asks before moving it. */
+function useMove(entries: DiaryEntry[], clinicians: DiaryClinician[]) {
+  const [move, setMove] = React.useState<PendingMove | null>(null);
+  const onDropEntry = (entryId: string, target: DropTarget, minute: number) => {
+    const entry = entries.find((e) => e.id === entryId);
+    const staffId = target.staffId ?? entry?.clinicianId ?? null;
+    const staff = clinicians.find((c) => c.staffId === staffId);
+    if (!entry || !staff) return;
+    const time = clock(minute);
+    if (londonParts(entry.startsAt).day === target.day && londonParts(entry.startsAt).time === time && entry.clinicianId === staffId) return;
+    setMove({ appointmentId: entry.id, patientName: entry.patientName, staffId: staff.staffId, staffName: staff.name, day: target.day, time });
+  };
+  return { move, onDropEntry, dialog: <MoveDialog key={move ? `${move.appointmentId}-${move.day}-${move.time}` : "none"} move={move} onClose={() => setMove(null)} /> };
+}
+
+const hoursFor = (hours: DiaryHours[], staffId: string, day: string) => hours.filter((h) => h.staffId === staffId && h.weekday === isoWeekday(day));
+
+/** One day: a column for each clinician, as in Semble, with their free time shown and bookings that can be dragged to move. */
+export function DayView({ day, entries, clinicians, hours = [] }: { day: string; entries: DiaryEntry[]; clinicians: DiaryClinician[]; hours?: DiaryHours[] }) {
   const [firstHour, lastHour] = hourRange(entries);
+  const { onDropEntry, dialog } = useMove(entries, clinicians);
   return (
-    <div className="flex overflow-x-auto border border-surface-border bg-surface">
-      <div className="flex flex-col">
-        <div className="type-small border-b border-surface-border py-2" aria-hidden>
-          &nbsp;
+    <>
+      <p className="type-small text-content-muted">Drag a booking to another time or clinician to move it. Free time is shown in green; choose it to book.</p>
+      <div className="flex overflow-x-auto border border-surface-border bg-surface">
+        <div className="flex flex-col">
+          <div className="type-small border-b border-surface-border py-2" aria-hidden>
+            &nbsp;
+          </div>
+          <HourLabels firstHour={firstHour} lastHour={lastHour} />
         </div>
-        <HourLabels firstHour={firstHour} lastHour={lastHour} />
+        {clinicians.map((c) => (
+          <Column
+            key={c.staffId}
+            label={<span className={cn("border-l-4 pl-2", swatchFor(c.staffId, clinicians))}>{c.name}</span>}
+            entries={entries.filter((e) => e.clinicianId === c.staffId)}
+            clinicians={clinicians}
+            firstHour={firstHour}
+            lastHour={lastHour}
+            showClinician={false}
+            hours={hoursFor(hours, c.staffId, day)}
+            target={{ staffId: c.staffId, day }}
+            onDropEntry={onDropEntry}
+          />
+        ))}
       </div>
-      {clinicians.map((c) => (
-        <Column
-          key={c.staffId}
-          label={<span className={cn("border-l-4 pl-2", swatchFor(c.staffId, clinicians))}>{c.name}</span>}
-          entries={entries.filter((e) => e.clinicianId === c.staffId)}
-          clinicians={clinicians}
-          firstHour={firstHour}
-          lastHour={lastHour}
-          showClinician={false}
-        />
-      ))}
-    </div>
+      {dialog}
+    </>
   );
 }
 
-/** A week: a column for each day, with every clinician shown or only the one chosen. */
-export function WeekView({ monday, entries, clinicians, showClinician }: { monday: string; entries: DiaryEntry[]; clinicians: DiaryClinician[]; showClinician: boolean }) {
+/** A week: a column for each day, with every clinician shown or only the one chosen (then with their free time). */
+export function WeekView({ monday, entries, clinicians, showClinician, hours = [], staffId = null }: { monday: string; entries: DiaryEntry[]; clinicians: DiaryClinician[]; showClinician: boolean; hours?: DiaryHours[]; staffId?: string | null }) {
   const [firstHour, lastHour] = hourRange(entries);
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const { onDropEntry, dialog } = useMove(entries, clinicians);
   return (
-    <div className="flex overflow-x-auto border border-surface-border bg-surface">
-      <div className="flex flex-col">
-        <div className="type-small border-b border-surface-border py-2" aria-hidden>
-          &nbsp;
+    <>
+      <p className="type-small text-content-muted">
+        Drag a booking to another day or time to move it.{staffId ? " Free time is shown in green; choose it to book." : " Choose one clinician to see their free time."}
+      </p>
+      <div className="flex overflow-x-auto border border-surface-border bg-surface">
+        <div className="flex flex-col">
+          <div className="type-small border-b border-surface-border py-2" aria-hidden>
+            &nbsp;
+          </div>
+          <HourLabels firstHour={firstHour} lastHour={lastHour} />
         </div>
-        <HourLabels firstHour={firstHour} lastHour={lastHour} />
+        {days.map((day) => (
+          <Column
+            key={day}
+            label={
+              <Link href={`/clinic/diary?view=day&date=${day}`} className="text-content no-underline hover:underline">
+                {dayHeading(day).replace(/ [A-Za-z]+$/, "")}
+              </Link>
+            }
+            entries={entries.filter((e) => londonParts(e.startsAt).day === day)}
+            clinicians={clinicians}
+            firstHour={firstHour}
+            lastHour={lastHour}
+            showClinician={showClinician}
+            hours={staffId ? hoursFor(hours, staffId, day) : []}
+            target={{ staffId, day }}
+            onDropEntry={onDropEntry}
+          />
+        ))}
       </div>
-      {days.map((day) => (
-        <Column
-          key={day}
-          label={
-            <Link href={`/clinic/diary?view=day&date=${day}`} className="text-content no-underline hover:underline">
-              {dayHeading(day).replace(/ [A-Za-z]+$/, "")}
-            </Link>
-          }
-          entries={entries.filter((e) => londonParts(e.startsAt).day === day)}
-          clinicians={clinicians}
-          firstHour={firstHour}
-          lastHour={lastHour}
-          showClinician={showClinician}
-        />
-      ))}
-    </div>
+      {dialog}
+    </>
   );
 }
 
-/** A month: each day with its first bookings, and how many more. */
 export function MonthView({ month, entries, clinicians, today, query }: { month: string; entries: DiaryEntry[]; clinicians: DiaryClinician[]; today: string; query: string }) {
   const first = `${month}-01`;
   const start = addDays(first, -(isoWeekday(first) - 1));

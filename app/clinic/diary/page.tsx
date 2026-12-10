@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { getCurrentUser } from "@/lib/auth/session";
 import { addDays, dayHeading, isDay, londonInstant, mondayOf, todayInLondon, weekHeading } from "@/lib/calendar/time";
-import { getDiary, getDiaryPeople } from "@/lib/data/diary";
+import { getDiary, getDiaryHours, getDiaryPeople } from "@/lib/data/diary";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Diary · Clinic Hub" };
@@ -50,7 +50,7 @@ export default async function DiaryPage({ searchParams }: { searchParams: Promis
   const month = date.slice(0, 7);
   const [fromDay, toDay] =
     view === "day" ? [date, addDays(date, 1)] : view === "week" ? [mondayOf(date), addDays(mondayOf(date), 7)] : [mondayOf(`${month}-01`), addDays(mondayOf(`${month}-01`), 42)];
-  const all = await getDiary(londonInstant(fromDay, "00:00"), londonInstant(toDay, "00:00"));
+  const [all, hours] = await Promise.all([getDiary(londonInstant(fromDay, "00:00"), londonInstant(toDay, "00:00")), view === "month" ? Promise.resolve([]) : getDiaryHours()]);
   const entries = all.filter((e) => (staff === "all" || e.clinicianId === staff) && (location === "all" || e.locationId === location || e.locationId === null));
   const shown = staff === "all" ? clinicians : clinicians.filter((c) => c.staffId === staff);
   const legend = clinicians;
@@ -135,9 +135,9 @@ export default async function DiaryPage({ searchParams }: { searchParams: Promis
         <div className="flex flex-col gap-4">
           {staff === "all" && view !== "day" ? <DiaryLegend clinicians={clinicians} /> : null}
           {view === "day" ? (
-            <DayView entries={entries} clinicians={shown} />
+            <DayView day={date} entries={entries} clinicians={shown} hours={hours} />
           ) : view === "week" ? (
-            <WeekView monday={mondayOf(date)} entries={entries} clinicians={legend} showClinician={staff === "all"} />
+            <WeekView monday={mondayOf(date)} entries={entries} clinicians={legend} showClinician={staff === "all"} hours={hours} staffId={staff === "all" ? null : staff} />
           ) : (
             <MonthView month={month} entries={entries} clinicians={legend} today={today} query={extra} />
           )}
