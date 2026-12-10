@@ -180,7 +180,9 @@ export default async function PatientRecordPage({
   const editsContact = user.roles.includes("pa");
   const contact = editsContact ? await getPatientContact(record.id) : null;
   const guardians = managesGuardians ? await getGuardians(record.id) : [];
-  const [supplyOrders, suppliers] = await Promise.all([canOrder ? listSupplyOrders(record.id) : Promise.resolve([]), canOrder ? listSuppliers() : Promise.resolve([])]);
+  // Doctors, PAs and admins track orders sent (admins too, as the admin overview links here).
+  const canTrack = canOrder || user.roles.includes("admin");
+  const [supplyOrders, suppliers] = await Promise.all([canTrack ? listSupplyOrders(record.id) : Promise.resolve([]), canTrack ? listSuppliers() : Promise.resolve([])]);
   const [timeline, signatures, environmentRows, trends, review, recordFlags] = await Promise.all([
     getPatientTimeline(record.id),
     listSignatures(record.id),
@@ -448,7 +450,9 @@ export default async function PatientRecordPage({
                   {isDoctor && (report.signed || report.releasedAt) ? (
                     <>
                       {" · "}
-                      <a href={`/clinic/patients/${record.id}/results-pdf?report=${report.id}`}>PDF</a>
+                      <a href={`/clinic/patients/${record.id}/results-pdf?report=${report.id}`} aria-label={`Export results from ${report.sampleDate ? formatDate(report.sampleDate) : "this report"} as PDF`}>
+                        PDF
+                      </a>
                     </>
                   ) : null}
                 </span>
@@ -476,7 +480,7 @@ export default async function PatientRecordPage({
         </section>
       ) : null}
 
-      {canOrder ? (
+      {canTrack ? (
         <section aria-labelledby="orders-sent" className="mb-12 flex flex-col gap-4">
           <SectionHeader id="orders-sent" title="Prescriptions and supplements " accent="sent" />
           <p className="type-small text-content-muted">Where each order went and how it is getting on. The patient sees this on their prescriptions page. Orders emailed to a pharmacy or sent to CloudRx are added by themselves.</p>

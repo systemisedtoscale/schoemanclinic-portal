@@ -24,7 +24,7 @@ export function MoveDialog({ move, onClose }: { move: PendingMove | null; onClos
             <DialogHeader>
               <DialogTitle>Move {move.patientName}?</DialogTitle>
               <DialogDescription>
-                To {dayHeading(move.day)} at {move.time} with {move.staffName}. The patient is told, and the clinician&apos;s calendar is updated.
+                To {dayHeading(move.day)} at {move.time} with {move.staffName}. The patient is told where their settings allow, and the clinician&apos;s calendar is updated.
               </DialogDescription>
             </DialogHeader>
             <input type="hidden" name="appointmentId" value={move.appointmentId} />

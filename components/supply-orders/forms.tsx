@@ -21,7 +21,7 @@ export function RecordOrderForm({ patientId, suppliers, today }: { patientId: st
       <Field id="order-supplier" label="Sent to">
         <Select id="order-supplier" name="supplier" defaultValue="" required>
           <option value="" disabled>
-            Choose
+            Choose where it went
           </option>
           <optgroup label="Pharmacies">
             {suppliers
@@ -109,7 +109,7 @@ export function UpdateOrderForm({ patientId, order }: { patientId: string; order
       </div>
       <div>
         <Button type="submit" size="sm" variant="outline" loading={pending}>
-          Save
+          Save changes
         </Button>
       </div>
     </form>

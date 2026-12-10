@@ -54,9 +54,13 @@ function minutesOfDay(iso: string): number {
 }
 
 /** The hours to draw: 07:00 to 20:00, widened to fit any booking outside them. */
-function hourRange(entries: DiaryEntry[]): [number, number] {
+function hourRange(entries: DiaryEntry[], hours: { startMin: number; endMin: number }[] = []): [number, number] {
   let first = 7;
   let last = 20;
+  for (const h of hours) {
+    first = Math.min(first, Math.floor(h.startMin / 60));
+    last = Math.max(last, Math.ceil(h.endMin / 60));
+  }
   for (const e of entries) {
     first = Math.min(first, Math.floor(minutesOfDay(e.startsAt) / 60));
     last = Math.max(last, Math.ceil((minutesOfDay(e.startsAt) + e.durationMin) / 60));
@@ -131,7 +135,7 @@ function Booking({
         e.dataTransfer.effectAllowed = "move";
       }}
       className={cn(
-        "absolute z-[1] overflow-hidden border border-l-4 border-surface-border bg-surface-raised px-2 py-1 text-content no-underline hover:border-secondary-border",
+        "absolute overflow-hidden border border-l-4 border-surface-border bg-surface-raised px-2 py-1 text-content no-underline hover:border-secondary-border",
         movable && "cursor-grab active:cursor-grabbing",
         swatchFor(entry.clinicianId, clinicians),
         entry.status === "no_show" && "opacity-60",
@@ -208,7 +212,10 @@ function Column({
 }) {
   const placed = lanes(entries);
   const [over, setOver] = React.useState(false);
-  const free = freeWindows(hours, entries);
+  // Free time already gone is not offered: none on past days, and today's only from now.
+  const now = londonParts(new Date().toISOString());
+  const nowMin = now.time ? Number(now.time.slice(0, 2)) * 60 + Number(now.time.slice(3, 5)) : 0;
+  const free = target.day < now.day ? [] : freeWindows(hours, entries).flatMap((w) => (target.day > now.day ? [w] : w.to <= nowMin ? [] : [{ from: Math.max(w.from, Math.ceil(nowMin / SNAP) * SNAP), to: w.to }])).filter((w) => w.to - w.from >= SNAP);
   return (
     <div className="flex min-w-40 flex-1 flex-col">
       <div className="type-small sticky top-0 z-10 border-b border-surface-border bg-surface px-2 py-2 font-medium">{label}</div>
@@ -239,7 +246,7 @@ function Column({
             key={w.from}
             href="/clinic/diary/book"
             title={`Free ${clock(w.from)} to ${clock(w.to)}: book a patient`}
-            className="type-small absolute inset-x-1 flex items-start border border-dashed border-status-success bg-status-success-bg px-2 py-0.5 text-status-success no-underline opacity-70 hover:opacity-100"
+            className="type-small absolute inset-x-1 flex items-start border border-dashed border-surface-border bg-surface-sunken px-2 py-0.5 text-content-muted no-underline hover:border-secondary-border hover:text-content"
             style={{ top: `${((w.from - firstHour * 60) / 60) * HOUR_REM}rem`, height: `${((w.to - w.from) / 60) * HOUR_REM}rem` }}
           >
             <span className="truncate">
@@ -278,11 +285,11 @@ const hoursFor = (hours: DiaryHours[], staffId: string, day: string) => hours.fi
 
 /** One day: a column for each clinician, as in Semble, with their free time shown and bookings that can be dragged to move. */
 export function DayView({ day, entries, clinicians, hours = [] }: { day: string; entries: DiaryEntry[]; clinicians: DiaryClinician[]; hours?: DiaryHours[] }) {
-  const [firstHour, lastHour] = hourRange(entries);
+  const [firstHour, lastHour] = hourRange(entries, clinicians.flatMap((c) => hoursFor(hours, c.staffId, day)));
   const { onDropEntry, dialog } = useMove(entries, clinicians);
   return (
     <>
-      <p className="type-small text-content-muted">Drag a booking to another time or clinician to move it. Free time is shown in green; choose it to book.</p>
+      <p className="type-small text-content-muted">Drag a booking to another time or clinician to move it, or open it to move it from its page. Free time shows as a dashed box; choose it to book.</p>
       <div className="flex overflow-x-auto border border-surface-border bg-surface">
         <div className="flex flex-col">
           <div className="type-small border-b border-surface-border py-2" aria-hidden>
@@ -312,13 +319,13 @@ export function DayView({ day, entries, clinicians, hours = [] }: { day: string;
 
 /** A week: a column for each day, with every clinician shown or only the one chosen (then with their free time). */
 export function WeekView({ monday, entries, clinicians, showClinician, hours = [], staffId = null }: { monday: string; entries: DiaryEntry[]; clinicians: DiaryClinician[]; showClinician: boolean; hours?: DiaryHours[]; staffId?: string | null }) {
-  const [firstHour, lastHour] = hourRange(entries);
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const [firstHour, lastHour] = hourRange(entries, staffId ? days.flatMap((d) => hoursFor(hours, staffId, d)) : []);
   const { onDropEntry, dialog } = useMove(entries, clinicians);
   return (
     <>
       <p className="type-small text-content-muted">
-        Drag a booking to another day or time to move it.{staffId ? " Free time is shown in green; choose it to book." : " Choose one clinician to see their free time."}
+        Drag a booking to another day or time to move it, or open it to move it from its page.{staffId ? " Free time shows as a dashed box; choose it to book." : " Choose one clinician to see their free time."}
       </p>
       <div className="flex overflow-x-auto border border-surface-border bg-surface">
         <div className="flex flex-col">

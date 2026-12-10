@@ -18,7 +18,7 @@ const SHEETS: Record<Kind, { title: string; description: string }> = {
 };
 
 const itemClass =
-  "flex items-center gap-2 border border-surface-border bg-surface-raised px-3 py-2 text-content no-underline transition-colors duration-150 ease-out hover:border-secondary-border hover:bg-surface-selected xl:flex-col xl:gap-1 xl:px-2 xl:py-3";
+  "flex items-center gap-2 rounded-control border border-surface-border bg-surface-raised px-3 py-2 text-content no-underline transition-colors duration-150 ease-out hover:border-secondary-border hover:bg-surface-selected xl:flex-col xl:gap-1 xl:px-2 xl:py-3";
 
 /**
  * Adding to the record without scrolling: a note, an allergy, a medicine, a supplement or a

@@ -1,11 +1,17 @@
-import { Truck } from "lucide-react";
+import { CircleCheck, CircleX, Package, Send, Truck } from "lucide-react";
 
 import { StatusPill } from "@/components/ui/status-pill";
 import type { SupplyOrder } from "@/lib/data/supply-orders";
 import { formatDate } from "@/lib/format";
 import { SUPPLY_STATUS_LABELS } from "@/lib/supply-orders/constants";
 
-const TONE = { sent: "neutral", preparing: "neutral", dispatched: "info", delivered: "success", cancelled: "danger" } as const;
+const STATUS = {
+  sent: { tone: "neutral", icon: Send },
+  preparing: { tone: "warning", icon: Package },
+  dispatched: { tone: "info", icon: Truck },
+  delivered: { tone: "success", icon: CircleCheck },
+  cancelled: { tone: "danger", icon: CircleX },
+} as const;
 
 /**
  * Orders grouped by where they went: each with the date, what was sent and its status. The same list
@@ -31,7 +37,7 @@ export function SupplyOrderList({ orders, renderControls }: { orders: SupplyOrde
                         · {o.kind === "supplement" ? "supplements" : "prescription"} · sent {formatDate(o.sentOn)}
                       </span>
                     </span>
-                    <StatusPill tone={TONE[o.status]} icon={Truck} label={SUPPLY_STATUS_LABELS[o.status]} />
+                    <StatusPill tone={STATUS[o.status].tone} icon={STATUS[o.status].icon} label={SUPPLY_STATUS_LABELS[o.status]} />
                   </div>
                   {o.tracking || o.note ? (
                     <p className="type-small text-content-muted">

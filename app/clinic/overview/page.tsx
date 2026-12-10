@@ -11,6 +11,7 @@ import { listClinicOrders } from "@/lib/data/orders";
 import { listRepeatRequests } from "@/lib/data/prescriptions";
 import { getResultsQueue } from "@/lib/data/results";
 import { listOpenSupplyOrders, type OpenSupplyOrder } from "@/lib/data/supply-orders";
+import { todayInLondon } from "@/lib/calendar/time";
 import { isGhlConfigured } from "@/lib/env";
 import { formatDate, formatMoney } from "@/lib/format";
 import { openTasks, unpaidInvoices, type GhlInvoice, type GhlTask } from "@/lib/ghl/client";
@@ -95,7 +96,7 @@ export default async function AdminOverviewPage() {
   const unpaidRepeats = requests.filter((r) => r.stage === "unpaid");
   const prescriptions = supply.filter((o) => o.kind === "prescription");
   const supplements = supply.filter((o) => o.kind === "supplement");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInLondon();
   const overdueTasks = tasks.rows.filter((t) => t.dueDate && t.dueDate.slice(0, 10) < today).length;
 
   return (
@@ -103,10 +104,10 @@ export default async function AdminOverviewPage() {
       <PageHeader eyebrow="Admin" title="The office " accent="at a glance" description="Everything waiting across all patients: tasks, money owed, prescriptions and supplements on their way, and results waiting for a doctor." />
 
       <div className="mb-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Open tasks" value={tasks.note ? "–" : `${tasks.rows.length}${overdueTasks ? ` (${overdueTasks} overdue)` : ""}`} />
-        <StatCard label="Unpaid" value={String(invoices.rows.length + unpaidBloods.length + unpaidRepeats.length)} />
-        <StatCard label="Orders on their way" value={String(supply.length)} />
-        <StatCard label="Results for sign-off" value={String(results.awaiting.length)} />
+        <StatCard label="Open tasks" value={tasks.note ? "Not shown" : String(tasks.rows.length)} context={overdueTasks ? `${overdueTasks} overdue` : undefined} urgent={overdueTasks > 0} href="#tasks" />
+        <StatCard label="Unpaid" value={String(invoices.rows.length + unpaidBloods.length + unpaidRepeats.length)} href="#unpaid" />
+        <StatCard label="Orders on their way" value={String(supply.length)} href="#prescriptions-sent" />
+        <StatCard label="Results for sign-off" value={String(results.awaiting.length)} href="#signoff" />
       </div>
 
       <section aria-labelledby="tasks" className="mb-12 flex flex-col gap-4">
@@ -136,7 +137,7 @@ export default async function AdminOverviewPage() {
                       {t.dueDate ? formatDate(t.dueDate) : "No date"}
                       {t.dueDate && t.dueDate.slice(0, 10) < today ? " · overdue" : ""}
                     </TableCell>
-                    <TableCell>{t.contact ?? ""}</TableCell>
+                    <TableCell>{t.contact ?? "None"}</TableCell>
                   </TableRow>
                 ))}
             </TableBody>
@@ -171,7 +172,7 @@ export default async function AdminOverviewPage() {
                     </TableCell>
                     <TableCell>{i.contact ?? ""}</TableCell>
                     <TableCell className="tabular-nums">
-                      {i.currency === "GBP" ? `£${i.amountDue.toFixed(2)}` : `${i.amountDue.toFixed(2)} ${i.currency}`}
+                      {i.currency === "GBP" ? formatMoney(Math.round(i.amountDue * 100)) : `${i.amountDue.toFixed(2)} ${i.currency}`}
                     </TableCell>
                     <TableCell className="tabular-nums">{i.dueDate ? formatDate(i.dueDate) : ""}</TableCell>
                   </TableRow>
@@ -189,7 +190,7 @@ export default async function AdminOverviewPage() {
               <ul className="flex flex-col divide-y divide-surface-border border border-surface-border">
                 {unpaidBloods.map((o) => (
                   <li key={o.id} className="px-4 py-2">
-                    <Link href={`/clinic/orders/${o.id}`}>{o.patientName}</Link>
+                    <Link href={`/clinic/patients/${o.patientId}#bloods`}>{o.patientName}</Link>
                     <span className="type-small text-content-muted">
                       {" "}
                       · {o.panelName} · {formatMoney(o.pricePence)} · ordered {formatDate(o.createdAt)}

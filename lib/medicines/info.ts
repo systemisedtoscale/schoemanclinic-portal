@@ -15,6 +15,8 @@ export type MedicineInfo = {
   name: string;
   nhsUrl: string;
   bnfUrl: string;
+  /** The NHS website was asked (the key is set and it answered). */
+  checked: boolean;
   /** The NHS website's page was found and read. */
   found: boolean;
   sections: MedicineSection[];
@@ -75,6 +77,7 @@ export async function getMedicineInfo(rawName: string): Promise<MedicineInfo> {
     name,
     nhsUrl: slug ? `https://www.nhs.uk/medicines/${slug}/` : `https://www.nhs.uk/search/results?q=${query}`,
     bnfUrl: `https://bnf.nice.org.uk/search/?q=${query}`,
+    checked: false,
     found: false,
     sections: [],
   };
@@ -90,6 +93,7 @@ export async function getMedicineInfo(rawName: string): Promise<MedicineInfo> {
       // The NHS pages change rarely: keep each for a day.
       next: { revalidate: 86_400 },
     });
+    if (response.status === 404) return { ...base, checked: true, nhsUrl: `https://www.nhs.uk/search/results?q=${query}` };
     if (!response.ok) return { ...base, nhsUrl: `https://www.nhs.uk/search/results?q=${query}` };
     const page = (await response.json()) as Record<string, unknown>;
     const sections: MedicineSection[] = [];
@@ -99,7 +103,7 @@ export async function getMedicineInfo(rawName: string): Promise<MedicineInfo> {
       .map((s) => ({ heading: s.heading, text: s.text.length > MAX_TEXT ? `${s.text.slice(0, MAX_TEXT).trimEnd()}…` : s.text }))
       .slice(0, 6);
     const url = typeof page.url === "string" && page.url.startsWith("https://www.nhs.uk/") ? page.url : base.nhsUrl;
-    return { ...base, nhsUrl: url, found: true, sections: kept };
+    return { ...base, nhsUrl: url, checked: true, found: true, sections: kept };
   } catch {
     return base;
   }

@@ -19,6 +19,7 @@ import type { QuestionSummary } from "@/lib/data/questions";
 import { DOCUMENT_KIND_LABELS, REPORT_TYPE_LABELS, REPORT_TYPES, UPLOAD_KINDS } from "@/lib/documents/constants";
 import { addDays, formatDate } from "@/lib/format";
 import { DIAGNOSIS_STATUS_LABELS, SEVERITY_LABELS } from "@/lib/record/constants";
+import { cn } from "@/lib/utils";
 
 const listClass = "flex flex-col divide-y divide-surface-border border border-surface-border";
 
@@ -33,11 +34,19 @@ export function SafeguardingSection({ patientId, alerts, today, canEdit }: { pat
   if (active.length === 0 && !canEdit) return null;
   return (
     <section aria-labelledby="safeguarding" className="mb-8">
-      <details className={active.length ? "rounded-card border border-status-warning bg-surface-raised" : "rounded-card border border-surface-border bg-surface-raised"}>
+      <h2 id="safeguarding" className="sr-only">
+        Safeguarding
+      </h2>
+      <details
+        className={cn(
+          "rounded-card border bg-surface-raised",
+          top?.severity === "high" ? "border-status-danger" : active.length ? "border-status-warning" : "border-surface-border",
+        )}
+      >
         <summary className="flex cursor-pointer flex-wrap items-center gap-3 px-4 py-3">
-          <h2 id="safeguarding" className="type-card-title">
+          <span className="type-card-title" aria-hidden>
             Safeguarding
-          </h2>
+          </span>
           {top ? (
             <>
               <StatusPill tone={top.severity === "high" ? "danger" : "warning"} icon={ShieldAlert} label={SEVERITY_LABELS[top.severity]} />
@@ -49,7 +58,6 @@ export function SafeguardingSection({ patientId, alerts, today, canEdit }: { pat
           ) : (
             <span className="type-small text-content-muted">No active alerts</span>
           )}
-          <span className="type-small ml-auto text-content-muted">Show</span>
         </summary>
         <div className="flex flex-col gap-4 border-t border-surface-border p-4">
           {active.length === 0 ? null : (

@@ -22,7 +22,7 @@ export function UploadDocumentForm({ patientId, mode = "document" }: { patientId
       <input type="hidden" name="patientId" value={patientId} />
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${p}-title`}>Title</Label>
-        <Input id={`${p}-title`} name="title" maxLength={120} required placeholder={mode === "report" ? "GI-MAP, March 2026" : undefined} />
+        <Input id={`${p}-title`} name="title" maxLength={120} required placeholder={mode === "report" ? "GutMap, March 2026" : undefined} />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${p}-kind`}>{mode === "report" ? "Test" : "Kind"}</Label>

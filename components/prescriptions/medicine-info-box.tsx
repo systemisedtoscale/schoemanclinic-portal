@@ -39,7 +39,7 @@ export function MedicineInfoBox({ name, current, allergies }: { name: string; cu
   if (term.length < 3) return null;
 
   return (
-    <aside aria-label={`About ${term}`} aria-live="polite" className="flex flex-col gap-3 rounded-card border border-secondary-border bg-surface-raised p-4">
+    <aside aria-label={`About ${term}`} className="flex flex-col gap-3 rounded-card border border-secondary-border bg-surface-raised p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="type-card-title">Before you add {term}</h3>
         {info ? (
@@ -77,7 +77,9 @@ export function MedicineInfoBox({ name, current, allergies }: { name: string; cu
         <p className="type-small text-content-muted">No other medicines, supplements or allergies are recorded.</p>
       )}
 
-      {loading ? <p className="type-small text-content-muted">Looking it up on the NHS website…</p> : null}
+      <p className="type-small text-content-muted" aria-live="polite">
+        {loading ? "Looking it up on the NHS website…" : result && !result.info ? "The NHS website could not be reached. Check the BNF before adding it." : ""}
+      </p>
 
       {info?.found && info.sections.length > 0 ? (
         <div className="flex flex-col gap-2 border-t border-surface-border pt-3">
@@ -88,10 +90,16 @@ export function MedicineInfoBox({ name, current, allergies }: { name: string; cu
             </details>
           ))}
           <p className="type-small text-content-muted">
-            From the <a href={info.nhsUrl} target="_blank" rel="noopener noreferrer">NHS website</a>. Check the BNF for interactions between specific medicines.
+            From the{" "}
+            <a href={info.nhsUrl} target="_blank" rel="noopener noreferrer">
+              NHS website<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+            . Check the BNF for interactions between specific medicines.
           </p>
         </div>
-      ) : info && !loading ? (
+      ) : info?.found ? (
+        <p className="type-small text-content-muted">The NHS website&apos;s page has nothing on other medicines, pregnancy or side effects. Check the BNF before adding it.</p>
+      ) : info?.checked ? (
         <p className="type-small text-content-muted">The NHS website has no page under this name. Check the BNF before adding it.</p>
       ) : null}
     </aside>

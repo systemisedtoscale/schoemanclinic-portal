@@ -11,7 +11,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getContactInbox, getPatientInbox } from "@/lib/data/patient-messages";
 import { listQuestions } from "@/lib/data/questions";
-import { QUESTION_STATUS_LABELS } from "@/lib/questions/constants";
+import { QuestionStatusPill } from "@/components/questions/question-parts";
+import type { QuestionStatus } from "@/lib/questions/constants";
 import { isGhlConfigured } from "@/lib/env";
 import { importProgress } from "@/lib/patient-messages/sync";
 import { formatDate, formatTime, londonDate } from "@/lib/format";
@@ -23,7 +24,7 @@ export const metadata: Metadata = { title: "Patient inbox · The Schoeman Clinic
 const FILTERS = [
   { key: "all", label: "All" },
   { key: "unread", label: "Unread and waiting" },
-  { key: "messages", label: "WhatsApp and email" },
+  { key: "messages", label: "Messages" },
   { key: "questions", label: "Portal questions" },
   { key: "contacts", label: "Other contacts" },
 ] as const;
@@ -48,8 +49,8 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
     listQuestions({ open: !withClosed }),
   ]);
   const all = [
-    ...patients.map((r) => ({ key: r.patientId, kind: "message" as const, href: `/clinic/patient-messages/${r.patientId}`, name: r.patientName, detail: r.clinicRef, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, waiting: null as string | null })),
-    ...contacts.map((r) => ({ key: r.contactId, kind: "contact" as const, href: `/clinic/patient-messages/contact/${r.contactId}`, name: r.label, detail: null, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, waiting: null as string | null })),
+    ...patients.map((r) => ({ key: r.patientId, kind: "message" as const, href: `/clinic/patient-messages/${r.patientId}`, name: r.patientName, detail: r.clinicRef, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, questionStatus: null as QuestionStatus | null })),
+    ...contacts.map((r) => ({ key: r.contactId, kind: "contact" as const, href: `/clinic/patient-messages/contact/${r.contactId}`, name: r.label, detail: null, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, questionStatus: null as QuestionStatus | null })),
     ...questions.map((q) => ({
       key: q.id,
       kind: "question" as const,
@@ -61,7 +62,7 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
       outbound: false,
       preview: q.urgency === "important" ? `Important: ${q.subject}` : q.subject,
       unread: q.status === "awaiting_reply" ? 1 : 0,
-      waiting: q.status === "awaiting_reply" ? "Waiting" : QUESTION_STATUS_LABELS[q.status],
+      questionStatus: q.status as QuestionStatus | null,
     })),
   ].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
   const unreadCount = all.filter((r) => r.unread > 0).length;
@@ -123,7 +124,7 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
                   className="flex items-center gap-4 px-5 py-4 text-content no-underline transition-colors duration-150 ease-out hover:bg-surface-sunken"
                 >
                   <Icon aria-hidden className="size-5 shrink-0 text-content-muted" />
-                  <span className="sr-only">{row.channel ? CHANNEL_LABELS[row.channel] : "Portal question"}: </span>
+                  <span className="sr-only">{row.channel ? `${CHANNEL_LABELS[row.channel]}: ` : ""}</span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className={cn("type-value", row.unread > 0 && "font-semibold")}>{row.name}</span>
@@ -140,7 +141,7 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
                     {londonDate(new Date(row.lastAt)) === today ? formatTime(row.lastAt) : formatDate(row.lastAt)}
                   </time>
                   {row.kind === "question" ? (
-                    row.waiting ? <Badge variant={row.unread > 0 ? "count" : "outline"}>{row.waiting}</Badge> : null
+                    row.questionStatus ? <QuestionStatusPill status={row.questionStatus} /> : null
                   ) : row.unread > 0 ? (
                     <Badge>
                       {row.unread}
