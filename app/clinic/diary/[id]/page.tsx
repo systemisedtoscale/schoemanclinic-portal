@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, CalendarDays, Clock, MapPin, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarDays, Clock, MapPin, UserRound, Video } from "lucide-react";
 import { z } from "zod";
 
 import { CancelAppointmentButton, NoShowButton, UndoNoShowButton } from "@/components/booking/book-slot";
@@ -9,6 +9,7 @@ import { AppointmentBloodsButton } from "@/components/booking/settings-forms";
 import { MoveAppointmentForm } from "@/components/diary/forms";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { videoLinksFor } from "@/lib/data/appointments";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -79,9 +80,12 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
       </Link>
       <PageHeader eyebrow={entry.type} title={`${entry.patientName} `} description={`${entry.clinicRef}${entry.status === "no_show" ? ". Did not attend." : entry.status === "completed" ? ". Completed." : "."}`}>
         {videoLink && (entry.status === "booked" || entry.status === "confirmed") ? (
-          <a href={videoLink} target="_blank" rel="noopener noreferrer" className="type-button-label text-content no-underline">
-            Join the video call<span className="sr-only"> (Google Meet, opens in a new tab)</span>
-          </a>
+          <Button asChild variant="outline" size="sm">
+            <a href={videoLink} target="_blank" rel="noopener noreferrer">
+              <Video className="size-3.5" aria-hidden />
+              Join the video call<span className="sr-only"> (Google Meet, opens in a new tab)</span>
+            </a>
+          </Button>
         ) : null}
       </PageHeader>
 

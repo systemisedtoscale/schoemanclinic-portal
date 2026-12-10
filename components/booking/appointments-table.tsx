@@ -38,7 +38,7 @@ export function AppointmentsTable({ rows, action }: { rows: AppointmentRow[]; ac
                 <>
                   {" · "}
                   <a href={row.videoLink} target="_blank" rel="noopener noreferrer">
-                    Join the video call<span className="sr-only"> (Google Meet, opens in a new tab)</span>
+                    Join the video call<span className="sr-only"> on {formatDayDate(row.startsAt)}, Google Meet, opens in a new tab</span>
                   </a>
                 </>
               ) : null}

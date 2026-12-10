@@ -38,6 +38,15 @@ export async function afterChange(appointmentId: string, change: BookingChange |
     let videoLink: string | null = null;
 
     if (a.source === "clinic_hub") {
+      // A move or cancellation ends the old call with the old event: its link is cleared at once (also
+      // when the booking is no longer a video one), and a move gets a new one below where it can.
+      if (kind !== "booked") {
+        try {
+          await pendingAdmin(admin).rpc("set_appointment_video_link", { _appointment: a.id, _link: null });
+        } catch {
+          console.error("Old video link not cleared.");
+        }
+      }
       // A moved booking leaves the old clinician's calendar first.
       if (kind === "moved" && previous?.clinicianUserId && previous.eventId) {
         try {

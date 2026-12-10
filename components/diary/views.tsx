@@ -225,8 +225,8 @@ function Booking({
       }}
       className={cn(
         "absolute overflow-hidden border border-l-4 border-surface-border bg-surface-raised px-2 py-1 text-content no-underline hover:border-secondary-border",
-        movable && "cursor-grab select-none [-webkit-touch-callout:none] active:cursor-grabbing",
-        ghost && "border-secondary-border opacity-60",
+        movable && "cursor-grab select-none touch-callout-none active:cursor-grabbing",
+        ghost && "border-secondary-border bg-surface-selected",
         swatchFor(entry.clinicianId, clinicians),
         entry.status === "no_show" && "opacity-60",
       )}
@@ -245,9 +245,9 @@ function Booking({
     </Link>
     {ghost ? (
       <div
-        aria-live="polite"
+        aria-hidden
         className="type-small pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full border border-secondary-border bg-surface-raised px-3 py-1.5 text-content"
-        style={{ left: ghost.x, top: ghost.y - 12 }}
+        style={{ left: ghost.x, top: ghost.y < 80 ? ghost.y + 64 : ghost.y - 12 }}
       >
         {entry.patientName} to {ghost.label}
       </div>
@@ -400,7 +400,7 @@ export function DayView({ day, entries, clinicians, hours = [], busy = [] }: { d
   const { onDropEntry, dialog } = useMove(entries, clinicians);
   return (
     <>
-      <p className="type-small text-content-muted">Drag a booking to another time or clinician to move it (on a touch screen, press and hold it first), or open it to move it from its page. Free time, which leaves out their Google Calendar, shows as a dashed box; choose it to book.</p>
+      <p className="type-small text-content-muted">Drag a booking to another time or clinician to move it (on a touch screen, press and hold it first), or open it to move it from its page. Free time shows as a dashed box; choose it to book. It leaves out anything in the clinician&apos;s Google Calendar, when connected.</p>
       <div className="flex overflow-x-auto border border-surface-border bg-surface">
         <div className="flex flex-col">
           <div className="type-small border-b border-surface-border py-2" aria-hidden>
@@ -437,7 +437,7 @@ export function WeekView({ monday, entries, clinicians, showClinician, hours = [
   return (
     <>
       <p className="type-small text-content-muted">
-        Drag a booking to another day or time to move it (on a touch screen, press and hold it first), or open it to move it from its page.{staffId ? " Free time, which leaves out their Google Calendar, shows as a dashed box; choose it to book." : " Choose one clinician to see their free time."}
+        Drag a booking to another day or time to move it (on a touch screen, press and hold it first), or open it to move it from its page.{staffId ? " Free time shows as a dashed box; choose it to book. It leaves out anything in the clinician’s Google Calendar, when connected." : " Choose one clinician to see their free time."}
       </p>
       <div className="flex overflow-x-auto border border-surface-border bg-surface">
         <div className="flex flex-col">

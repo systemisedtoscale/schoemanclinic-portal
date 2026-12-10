@@ -158,7 +158,7 @@ export function appointmentEmail({
   bookedOnline = false,
   videoLink = null,
 }: Base & { firstName?: string; when: string; clinicianName: string; cancelled: boolean; moved?: boolean; portalUrl: string | null; bookedOnline?: boolean; videoLink?: string | null }): EmailContent {
-  const video = !cancelled && videoLink ? `It is a video call. Join it at the time from this link: ${videoLink}` : null;
+  const video = !cancelled && videoLink ? `It is a video call. Join it with Google Meet at the time of your appointment: ${videoLink}` : null;
   const hello = firstName ? `Dear ${firstName},` : "Hello,";
   const line = cancelled
     ? `Your appointment with ${clinicianName} on ${when} has been cancelled.`
@@ -184,7 +184,7 @@ export function appointmentEmail({
       body:
         paragraph(escapeHtml(hello)) +
         paragraph(escapeHtml(line)) +
-        (video && videoLink ? paragraph("It is a video call. Join it at the time with Google Meet.") + button("Join the video call", videoLink) : "") +
+        (video && videoLink ? paragraph("It is a video call. Join it with Google Meet at the time of your appointment.") + button("Join the video call", videoLink) + linkFallback(videoLink) : "") +
         paragraph(escapeHtml(policy)) +
         (check ? paragraph(escapeHtml(check)) : "") +
         (portalUrl ? button("View your appointments", portalUrl) : "") +
@@ -495,7 +495,7 @@ export function onlineBookingEmail({
       body:
         paragraph(escapeHtml(hello)) +
         paragraph(escapeHtml(line)) +
-        (videoLink ? paragraph("It is a video call. Join it at the time with Google Meet.") + button("Join the video call", videoLink) : "") +
+        (videoLink ? paragraph("It is a video call. Join it with Google Meet at the time of your appointment.") + button("Join the video call", videoLink) + linkFallback(videoLink) : "") +
         paragraph(escapeHtml(next)) +
         paragraph(escapeHtml(policy)) +
         paragraph(escapeHtml(NOT_YOU)) +

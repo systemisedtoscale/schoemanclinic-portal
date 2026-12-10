@@ -78,8 +78,8 @@ export function BookingPicker({
             ))}
           </Select>
         </div>
-        {options.locations.length > 1 ? (
-          <div className="flex min-w-48 flex-col gap-1.5">
+        {options.locations.filter((l) => !type || l.kind === type.locationKind).length > 1 ? (
+          <div className="flex min-w-56 flex-col gap-1.5">
             <Label htmlFor="book-location">Where</Label>
             <Select id="book-location" name="location" defaultValue={locationId ?? ""}>
               <option value="">Anywhere they work</option>
@@ -124,7 +124,7 @@ export function BookingPicker({
                           back={back}
                           label={time}
                           ariaLabel={`${time}, ${dayHeading(d.day)}`}
-                          confirmText={`Book ${type.name} with ${clinician.name} on ${dayHeading(d.day)} at ${time}${place ? `, ${place.kind === "video" ? "by video call" : `at ${place.name}`}` : ""}?${type.locationKind === "video" ? " A Google Meet link is made for the call." : ""}`}
+                          confirmText={`Book ${type.name} with ${clinician.name} on ${dayHeading(d.day)} at ${time}${place ? `, ${place.kind === "video" ? "by video call" : `at ${place.name}`}` : ""}?${type.locationKind === "video" ? " A Google Meet link is made where the clinician's Google Calendar is connected." : ""}`}
                         />
                       );
                     })}

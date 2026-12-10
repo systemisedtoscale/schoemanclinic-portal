@@ -215,6 +215,8 @@ type GoogleEvent = {
   recurringEventId?: string;
   start?: GoogleTime;
   end?: GoogleTime;
+  /** "transparent" when the event is marked as free. */
+  transparency?: string;
 };
 
 export type CalendarEvent = {
@@ -226,6 +228,8 @@ export type CalendarEvent = {
   allDay: boolean;
   /** One occurrence of a repeating event: a change here touches that occurrence only. */
   repeating: boolean;
+  /** Marked "free" in Google: it does not take up the time. */
+  free: boolean;
   /** ISO date-time with offset, or a date for all-day events. */
   start: string;
   end: string;
@@ -255,6 +259,7 @@ function toEvent(item: GoogleEvent): CalendarEvent | null {
     link: item.htmlLink?.startsWith("https://www.google.com/calendar/") ? item.htmlLink : null,
     allDay: !item.start?.dateTime,
     repeating: Boolean(item.recurringEventId),
+    free: item.transparency === "transparent",
     start,
     end,
   };

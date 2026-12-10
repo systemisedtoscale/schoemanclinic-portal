@@ -103,7 +103,7 @@ export async function getGoogleBusy(clinicians: DiaryClinician[], fromIso: strin
         const session = await googleSessionFor(c.profileId);
         if (!session) return [];
         const events = await listEvents(session, fromIso, toIso);
-        return events.filter((e) => !e.allDay).map((e) => ({ staffId: c.staffId, startsAt: new Date(e.start).toISOString(), endsAt: new Date(e.end).toISOString() }));
+        return events.filter((e) => !e.allDay && !e.free).map((e) => ({ staffId: c.staffId, startsAt: new Date(e.start).toISOString(), endsAt: new Date(e.end).toISOString() }));
       } catch {
         return [];
       }
