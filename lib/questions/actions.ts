@@ -71,6 +71,7 @@ export async function askQuestion(_state: QuestionFormState, formData: FormData)
 
   revalidatePath("/portal/questions");
   revalidatePath("/clinic/questions");
+  revalidatePath("/clinic/patient-messages");
   redirect(`/portal/questions/${data.id}?sent=1`);
 }
 

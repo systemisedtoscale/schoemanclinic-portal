@@ -12,7 +12,7 @@ import { unlinkPatientContact } from "@/lib/patient-messages/actions";
 import { whatsappAllowed } from "@/lib/patient-messages/sync";
 import { isGhlConfigured } from "@/lib/env";
 
-export const metadata: Metadata = { title: "Patient messages · The Schoeman Clinic" };
+export const metadata: Metadata = { title: "Patient inbox · The Schoeman Clinic" };
 
 /** One patient's emails and WhatsApps with the clinic, and the box to reply in. */
 export default async function PatientConversationPage({ params }: { params: Promise<{ patientId: string }> }) {
@@ -34,7 +34,7 @@ export default async function PatientConversationPage({ params }: { params: Prom
         <div className="min-w-0">
           <Link href="/clinic/patient-messages" prefetch={false} className="type-small mb-1 inline-flex items-center gap-1">
             <ChevronLeft aria-hidden className="size-4" />
-            Patient messages
+            Patient inbox
           </Link>
           <h1 className="type-section-title">{patient.name}</h1>
           <p className="type-small mt-1 text-content-muted">

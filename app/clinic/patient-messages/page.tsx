@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { MessageSquare } from "lucide-react";
 
 import { CHANNEL_ICONS } from "@/components/patient-messages/channel-icons";
 import { Badge } from "@/components/ui/badge";
@@ -9,36 +10,75 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getContactInbox, getPatientInbox } from "@/lib/data/patient-messages";
+import { listQuestions } from "@/lib/data/questions";
+import { QUESTION_STATUS_LABELS } from "@/lib/questions/constants";
 import { isGhlConfigured } from "@/lib/env";
 import { importProgress } from "@/lib/patient-messages/sync";
 import { formatDate, formatTime, londonDate } from "@/lib/format";
 import { CHANNEL_LABELS } from "@/lib/patient-messages/channels";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Patient messages · The Schoeman Clinic" };
+export const metadata: Metadata = { title: "Patient inbox · The Schoeman Clinic" };
 
-/** Every conversation the clinic has in GoHighLevel, newest first: patients, and for PAs and admins everyone else too. */
-export default async function PatientMessagesPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
-  const { show } = await searchParams;
-  const onlyUnread = show === "unread";
+const FILTERS = [
+  { key: "all", label: "All" },
+  { key: "unread", label: "Unread and waiting" },
+  { key: "messages", label: "WhatsApp and email" },
+  { key: "questions", label: "Portal questions" },
+  { key: "contacts", label: "Other contacts" },
+] as const;
+type Filter = (typeof FILTERS)[number]["key"];
+
+/**
+ * One inbox for everything patients send: GoHighLevel conversations on every channel, and questions
+ * from the portal's "Ask the clinic" (Dr Schoeman, 9 December 2026). PAs and admins also see everyone
+ * in GoHighLevel who is not linked to a patient, such as leads. Filters narrow it by kind.
+ */
+export default async function PatientMessagesPage({ searchParams }: { searchParams: Promise<{ show?: string; closed?: string }> }) {
+  const { show: rawShow, closed } = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (user.isSuspended || !user.isStaff) redirect("/clinic");
-  // PAs and admins also see everyone in GoHighLevel who is not linked to a patient, such as leads.
   const seesContacts = user.roles.some((r) => r === "pa" || r === "admin");
-  const [patients, contacts] = await Promise.all([getPatientInbox(), seesContacts ? getContactInbox() : Promise.resolve([])]);
+  const show: Filter = FILTERS.some((f) => f.key === rawShow) && (rawShow !== "contacts" || seesContacts) ? (rawShow as Filter) : "all";
+  const withClosed = show === "questions" && closed === "1";
+  const [patients, contacts, questions] = await Promise.all([
+    getPatientInbox(),
+    seesContacts ? getContactInbox() : Promise.resolve([]),
+    listQuestions({ open: !withClosed }),
+  ]);
   const all = [
-    ...patients.map((r) => ({ key: r.patientId, href: `/clinic/patient-messages/${r.patientId}`, name: r.patientName, detail: r.clinicRef, contact: false, lastAt: r.lastAt, lastChannel: r.lastChannel, lastDirection: r.lastDirection, preview: r.preview, unread: r.unread })),
-    ...contacts.map((r) => ({ key: r.contactId, href: `/clinic/patient-messages/contact/${r.contactId}`, name: r.label, detail: null, contact: true, lastAt: r.lastAt, lastChannel: r.lastChannel, lastDirection: r.lastDirection, preview: r.preview, unread: r.unread })),
+    ...patients.map((r) => ({ key: r.patientId, kind: "message" as const, href: `/clinic/patient-messages/${r.patientId}`, name: r.patientName, detail: r.clinicRef, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, waiting: null as string | null })),
+    ...contacts.map((r) => ({ key: r.contactId, kind: "contact" as const, href: `/clinic/patient-messages/contact/${r.contactId}`, name: r.label, detail: null, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, waiting: null as string | null })),
+    ...questions.map((q) => ({
+      key: q.id,
+      kind: "question" as const,
+      href: `/clinic/questions/${q.id}`,
+      name: q.patientName,
+      detail: q.clinicRef,
+      lastAt: q.createdAt,
+      channel: null,
+      outbound: false,
+      preview: q.urgency === "important" ? `Important: ${q.subject}` : q.subject,
+      unread: q.status === "awaiting_reply" ? 1 : 0,
+      waiting: q.status === "awaiting_reply" ? "Waiting" : QUESTION_STATUS_LABELS[q.status],
+    })),
   ].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
   const unreadCount = all.filter((r) => r.unread > 0).length;
-  const inbox = onlyUnread ? all.filter((r) => r.unread > 0) : all;
+  const inbox = all.filter((r) =>
+    show === "unread" ? r.unread > 0 : show === "messages" ? r.kind === "message" : show === "questions" ? r.kind === "question" : show === "contacts" ? r.kind === "contact" : true,
+  );
   const progress = user.isAdmin ? await importProgress() : null;
   const today = londonDate();
 
   return (
     <>
-      <PageHeader eyebrow="Inbox" title="Patient messages" description={seesContacts ? "Every conversation in GoHighLevel, patients and other contacts, on every channel, kept in step both ways. Open anyone to read and reply by email or WhatsApp; other channels are answered in GoHighLevel." : "Every conversation with patients in GoHighLevel, on every channel, kept in step both ways. Reply here by email or WhatsApp; other channels are answered in GoHighLevel."}>
+      <PageHeader
+        eyebrow="Inbox"
+        title="Patient "
+        accent="inbox"
+        description="Everything patients send, in one place: WhatsApp, email and other GoHighLevel channels, kept in step both ways, and questions from the portal. Anyone on the team can answer. Reply here by email, WhatsApp or in the question; other channels are answered in GoHighLevel."
+      >
         {seesContacts ? (
           <Button asChild variant="ghost" size="sm">
             <Link href="/clinic/patient-messages/unmatched">See dismissed contacts</Link>
@@ -52,24 +92,29 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
           {progress.reachedMs ? `, back to ${formatDate(new Date(progress.reachedMs).toISOString())} so far` : ""}. This note goes once they are all here.
         </p>
       ) : null}
-      <nav aria-label="Show" className="mb-4 flex gap-1">
-        <Button asChild size="sm" variant={onlyUnread ? "outline" : "primary"}>
-          <Link href="/clinic/patient-messages" aria-current={onlyUnread ? undefined : "page"}>
-            All
-          </Link>
-        </Button>
-        <Button asChild size="sm" variant={onlyUnread ? "primary" : "outline"}>
-          <Link href="/clinic/patient-messages?show=unread" aria-current={onlyUnread ? "page" : undefined}>
-            Unread{unreadCount > 0 ? ` (${unreadCount})` : ""}
-          </Link>
-        </Button>
+      <nav aria-label="Show" className="mb-4 flex flex-wrap gap-1">
+        {FILTERS.filter((f) => f.key !== "contacts" || seesContacts).map((f) => (
+          <Button key={f.key} asChild size="sm" variant={show === f.key ? "primary" : "outline"}>
+            <Link href={f.key === "all" ? "/clinic/patient-messages" : `/clinic/patient-messages?show=${f.key}`} aria-current={show === f.key ? "page" : undefined}>
+              {f.label}
+              {f.key === "unread" && unreadCount > 0 ? ` (${unreadCount})` : ""}
+            </Link>
+          </Button>
+        ))}
       </nav>
+      {show === "questions" ? (
+        <p className="type-small mb-4">
+          <Link href={withClosed ? "/clinic/patient-messages?show=questions" : "/clinic/patient-messages?show=questions&closed=1"}>
+            {withClosed ? "Open questions only" : "Include closed questions"}
+          </Link>
+        </p>
+      ) : null}
       {inbox.length === 0 ? (
-        <EmptyState>{onlyUnread ? "Nothing unread. You are up to date." : "No messages yet. They appear here as people reply, and when you open a patient's messages."}</EmptyState>
+        <EmptyState>{show === "unread" ? "Nothing unread or waiting. You are up to date." : "Nothing here yet. Messages and questions appear as patients send them."}</EmptyState>
       ) : (
         <ul className="flex flex-col divide-y divide-surface-border overflow-hidden rounded-card border border-surface-border bg-surface-raised">
           {inbox.map((row) => {
-            const Icon = CHANNEL_ICONS[row.lastChannel];
+            const Icon = row.channel ? CHANNEL_ICONS[row.channel] : MessageSquare;
             return (
               <li key={row.key}>
                 <Link
@@ -78,22 +123,25 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
                   className="flex items-center gap-4 px-5 py-4 text-content no-underline transition-colors duration-150 ease-out hover:bg-surface-sunken"
                 >
                   <Icon aria-hidden className="size-5 shrink-0 text-content-muted" />
-                  <span className="sr-only">{CHANNEL_LABELS[row.lastChannel]}: </span>
+                  <span className="sr-only">{row.channel ? CHANNEL_LABELS[row.channel] : "Portal question"}: </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className={cn("type-value", row.unread > 0 && "font-semibold")}>{row.name}</span>
                       {row.detail ? <span className="type-small text-content-muted">{row.detail}</span> : null}
-                      {row.contact ? <Badge variant="outline">Contact</Badge> : null}
+                      {row.kind === "contact" ? <Badge variant="outline">Contact</Badge> : null}
+                      {row.kind === "question" ? <Badge variant="outline">Portal question</Badge> : null}
                     </div>
                     <p className="type-small truncate text-content-muted">
-                      {row.lastDirection === "outbound" ? "Clinic: " : ""}
+                      {row.outbound ? "Clinic: " : ""}
                       {row.preview || "(no text)"}
                     </p>
                   </div>
                   <time dateTime={row.lastAt} className="type-small shrink-0 text-content-muted">
                     {londonDate(new Date(row.lastAt)) === today ? formatTime(row.lastAt) : formatDate(row.lastAt)}
                   </time>
-                  {row.unread > 0 ? (
+                  {row.kind === "question" ? (
+                    row.waiting ? <Badge variant={row.unread > 0 ? "count" : "outline"}>{row.waiting}</Badge> : null
+                  ) : row.unread > 0 ? (
                     <Badge>
                       {row.unread}
                       <span className="sr-only"> unread</span>

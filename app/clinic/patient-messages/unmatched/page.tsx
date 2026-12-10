@@ -24,10 +24,10 @@ export default async function DismissedContactsPage() {
     <>
       <Link href="/clinic/patient-messages" prefetch={false} className="type-small mb-3 inline-flex items-center gap-1">
         <ChevronLeft aria-hidden className="size-4" />
-        Patient messages
+        Patient inbox
       </Link>
       <PageHeader
-        eyebrow="Patient messages"
+        eyebrow="Patient inbox"
         title="Dismissed contacts"
         description="Contacts taken out of the inbox, such as marketing contacts. Their messages are kept, and new ones stay here too. Restore someone to bring them back."
       />

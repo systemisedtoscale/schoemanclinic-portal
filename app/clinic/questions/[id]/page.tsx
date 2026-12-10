@@ -24,9 +24,9 @@ export default async function ClinicQuestionPage({ params }: { params: Promise<{
 
   return (
     <>
-      <Link href="/clinic/questions" className="type-small mb-4 inline-flex items-center gap-1.5 text-content-muted no-underline">
+      <Link href="/clinic/patient-messages?show=questions" className="type-small mb-4 inline-flex items-center gap-1.5 text-content-muted no-underline">
         <ArrowLeft className="size-4" aria-hidden />
-        All questions
+        Patient inbox
       </Link>
       <PageHeader
         eyebrow={thread.urgency === "important" ? "Important question" : "Question"}
