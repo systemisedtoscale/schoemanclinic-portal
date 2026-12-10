@@ -31,6 +31,9 @@ This is the one list of what we need from you, in order of priority. Everything 
 | 16 | **Supplements for your letters.** The supplements spreadsheet, your discount codes and the Healf storefront link | So each letter can end with a summary of supplements and where to buy them | Send the three items |
 | 17 | **Moving from Semble.** What must come across: historical PDFs, notes, contacts, and who checks them | Nothing moves until we know what Semble can export | Reply |
 | 18 | **Your domain.** Who manages the clinic's domain, and when it can move to the new site and portal | Going live means swapping the portal and website to your domain | Tell us when you are ready |
+| 22 | **NHS website key** for the medicine information box. Register the clinic on the NHS England developer hub (digital.nhs.uk/developer), create an application for the **NHS Website Content API** (free), confirm its terms on showing the NHS name and keeping copies, and send us the key through the password manager. Please also tell us the exact name of the clinic's BNF account, so we can ask whether it can include a licence for software (needed for automatic interaction checks) | As a doctor types a medicine, the box shows the NHS website's words on other medicines, pregnancy, breastfeeding and side effects. It is built; until the key is in, it shows only the patient's current medicines, allergies and links to the BNF and NHS website | We can do it together on a call |
+| 23 | **The clinical notes prototype** mentioned in Dr Schoeman's review, so the structured notes can copy its sections | Structured notes capture data for research as well as layout | Send the file |
+| 24 | **Natural Dispensary and Amrita.** How supplement orders are placed with each (an online account, email or an ordering system) and whether they send updates on dispatch | Decides how supplement orders and their status show in the patient portal | Reply |
 
 ## After go-live
 
