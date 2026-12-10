@@ -19,7 +19,7 @@ export default async function BookForPatientPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ type?: string; staff?: string }>;
+  searchParams: Promise<{ type?: string; staff?: string; from?: string }>;
 }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
@@ -32,7 +32,9 @@ export default async function BookForPatientPage({
   const options = await getBookingOptions(record.id, false);
   const type = options.types.find((t) => t.id === query.type);
   const clinician = options.clinicians.find((c) => c.staffId === query.staff);
-  const days = type && clinician ? await freeSlots({ staffId: clinician.staffId, clinicianUserId: clinician.profileId, durationMin: type.durationMin }) : null;
+  // Free time chosen in the diary carries its day: times are offered from then.
+  const fromDay = query.from && /^\d{4}-\d{2}-\d{2}$/.test(query.from) ? query.from : undefined;
+  const days = type && clinician ? await freeSlots({ staffId: clinician.staffId, clinicianUserId: clinician.profileId, durationMin: type.durationMin, fromDay }) : null;
 
   return (
     <>
@@ -41,7 +43,7 @@ export default async function BookForPatientPage({
         Back to {record.name}
       </Link>
       <PageHeader eyebrow={record.clinicRef} title="Book for " accent={record.name} description="Free times follow the clinician's hours, their bookings and their Google Calendar if connected." />
-      <BookingPicker action={`/clinic/patients/${record.id}/book`} patientId={record.id} back="clinic" options={options} typeId={type?.id} staffId={clinician?.staffId} days={days} />
+      <BookingPicker action={`/clinic/patients/${record.id}/book`} patientId={record.id} back="clinic" options={options} typeId={type?.id} staffId={clinician?.staffId} days={days} fromDay={fromDay} />
     </>
   );
 }

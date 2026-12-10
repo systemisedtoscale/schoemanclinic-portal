@@ -3,7 +3,6 @@
 import * as React from "react";
 import { ExternalLink } from "lucide-react";
 
-import { lookUpMedicine } from "@/lib/medicines/actions";
 import type { MedicineInfo } from "@/lib/medicines/info";
 
 /**
@@ -18,8 +17,10 @@ export function MedicineInfoBox({ name, current, allergies }: { name: string; cu
   React.useEffect(() => {
     if (term.length < 3) return;
     let live = true;
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      lookUpMedicine(term)
+      fetch(`/api/clinic/medicine-info?${new URLSearchParams({ name: term })}`, { signal: controller.signal, cache: "no-store" })
+        .then((response) => (response.ok ? (response.json() as Promise<MedicineInfo | null>) : null))
         .then((info) => {
           if (live) setResult({ term, info });
         })
@@ -29,6 +30,7 @@ export function MedicineInfoBox({ name, current, allergies }: { name: string; cu
     }, 600);
     return () => {
       live = false;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [term]);

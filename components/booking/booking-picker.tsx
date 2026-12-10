@@ -19,6 +19,7 @@ export function BookingPicker({
   typeId,
   staffId,
   days,
+  fromDay,
 }: {
   action: string;
   patientId: string;
@@ -27,6 +28,8 @@ export function BookingPicker({
   typeId?: string;
   staffId?: string;
   days: DaySlots[] | null;
+  /** The first day to offer, carried from free time chosen in the diary. */
+  fromDay?: string;
 }) {
   const type = options.types.find((t) => t.id === typeId);
   const clinician = options.clinicians.find((c) => c.staffId === staffId);
@@ -42,6 +45,7 @@ export function BookingPicker({
   return (
     <div className="flex flex-col gap-8">
       <form method="get" action={action} className="flex flex-wrap items-end gap-4">
+        {fromDay ? <input type="hidden" name="from" value={fromDay} /> : null}
         <div className="flex min-w-56 flex-col gap-1.5">
           <Label htmlFor="book-type">Appointment</Label>
           <Select id="book-type" name="type" defaultValue={type?.id ?? ""} required>

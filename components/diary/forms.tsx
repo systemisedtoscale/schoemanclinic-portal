@@ -64,7 +64,8 @@ export function MoveAppointmentForm({
 }
 
 /** Finds a patient for a new booking. Results link to the booking screen for that patient. */
-export function PatientSearch() {
+export function PatientSearch({ staffId, day }: { staffId?: string; day?: string } = {}) {
+  const carry = new URLSearchParams({ ...(staffId ? { staff: staffId } : {}), ...(day ? { from: day } : {}) }).toString();
   const [state, action, pending] = useActionState(searchPatients, {} as PatientSearchState);
   return (
     <div className="flex max-w-xl flex-col gap-6">
@@ -93,7 +94,7 @@ export function PatientSearch() {
                   </span>
                 </span>
                 <Button variant="secondary" size="sm" asChild>
-                  <Link href={`/clinic/patients/${p.id}/book`} aria-label={`Book for ${p.name}`}>
+                  <Link href={`/clinic/patients/${p.id}/book${carry ? `?${carry}` : ""}`} aria-label={`Book for ${p.name}`}>
                     Book
                   </Link>
                 </Button>
