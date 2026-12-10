@@ -14,7 +14,7 @@ import { getContact } from "@/lib/ghl/client";
 import { dismissUnmatchedSender, restoreDismissedSender } from "@/lib/patient-messages/actions";
 import { createClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Patient messages · The Schoeman Clinic" };
+export const metadata: Metadata = { title: "Patient inbox · The Schoeman Clinic" };
 
 /**
  * The conversation with a GoHighLevel contact who is not linked to a patient (a lead, say), for PAs
@@ -45,7 +45,7 @@ export default async function ContactConversationPage({ params }: { params: Prom
         <div className="min-w-0">
           <Link href="/clinic/patient-messages" prefetch={false} className="type-small mb-1 inline-flex items-center gap-1">
             <ChevronLeft aria-hidden className="size-4" />
-            Patient messages
+            Patient inbox
           </Link>
           <h1 className="type-section-title">{name}</h1>
           <p className="type-small mt-1 text-content-muted">

@@ -115,9 +115,9 @@ const NAV: Record<PortalKind, NavGroup[]> = {
     {
       eyebrow: "Inbox",
       items: [
-        { label: "Patient messages", icon: Mail, href: "/clinic/patient-messages", countKeys: ["patientMessages"] },
+        // One inbox for GoHighLevel messages and portal questions (Dr Schoeman, 9 December 2026).
+        { label: "Patient inbox", icon: Mail, href: "/clinic/patient-messages", countKeys: ["patientMessages", "questions"], alsoCurrent: ["/clinic/questions"] },
         { label: "Team messages", icon: MessagesSquare, href: "/clinic/messages", countKeys: ["messages"] },
-        { label: "Questions", icon: MessageSquare, href: "/clinic/questions", countKeys: ["questions"] },
       ],
     },
     {
