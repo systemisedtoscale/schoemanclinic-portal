@@ -144,7 +144,13 @@ type ChatFunctions = {
 
 export type PendingDatabase = Omit<Database, "public"> & {
   public: Omit<Pub, "Tables" | "Functions"> & {
-    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents"> & ChatTables & {
+    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments"> & ChatTables & {
+      appointments: {
+        Row: Tables["appointments"]["Row"] & { video_link: string | null };
+        Insert: Tables["appointments"]["Insert"];
+        Update: Tables["appointments"]["Update"];
+        Relationships: Tables["appointments"]["Relationships"];
+      };
       documents: {
         Row: Tables["documents"]["Row"] & { report_type: string | null };
         Insert: Tables["documents"]["Insert"] & { report_type?: string | null };
@@ -243,6 +249,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
       set_record_flag_status: { Args: { _flag: string; _status: string }; Returns: undefined };
       log_results_export: { Args: { _patient: string; _reports: string[] }; Returns: undefined };
       log_admin_overview_view: { Args: Record<string, never>; Returns: undefined };
+      set_appointment_video_link: { Args: { _appointment: string; _link: string | null }; Returns: undefined };
       save_rule_flags: { Args: { _patient: string; _flags: Json }; Returns: undefined };
       save_overnight_review: { Args: { _patient: string; _model: string; _items: Json }; Returns: string };
       save_note_digest: { Args: { _week: string; _notes: number; _model: string; _items: Json }; Returns: undefined };

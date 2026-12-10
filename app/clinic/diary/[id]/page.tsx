@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, CalendarDays, Clock, MapPin, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarDays, Clock, MapPin, UserRound, Video } from "lucide-react";
 import { z } from "zod";
 
 import { CancelAppointmentButton, NoShowButton, UndoNoShowButton } from "@/components/booking/book-slot";
@@ -9,7 +9,9 @@ import { AppointmentBloodsButton } from "@/components/booking/settings-forms";
 import { MoveAppointmentForm } from "@/components/diary/forms";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { videoLinksFor } from "@/lib/data/appointments";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getMyStaffId } from "@/lib/data/patient-record";
 import { addDays, dayHeading, hasPassed, isDay, londonInstant, londonParts, todayInLondon } from "@/lib/calendar/time";
@@ -33,6 +35,9 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
   // has just been moved or cancelled is still found.
   const own = await supabase.from("appointments").select("starts_at, status, bloods_needed, type:appointment_types(needs_bloods)").eq("id", id).maybeSingle();
   let day = own.data ? londonParts(own.data.starts_at).day : isDay(date) ? date : null;
+  const videoLink = (await videoLinksFor([id])).get(id) ?? null;
+  const isVideo = (await supabase.from("appointments").select("location:locations(kind), kind:appointment_types(location_kind)").eq("id", id).maybeSingle()).data;
+  const videoWithoutLink = !videoLink && (isVideo?.location?.kind === "video" || isVideo?.kind?.location_kind === "video");
   if (!day) notFound();
   if (own.data?.status === "cancelled") {
     return (
@@ -73,7 +78,26 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
         <ArrowLeft className="size-4" aria-hidden />
         Diary
       </Link>
-      <PageHeader eyebrow={entry.type} title={`${entry.patientName} `} description={`${entry.clinicRef}${entry.status === "no_show" ? ". Did not attend." : entry.status === "completed" ? ". Completed." : "."}`} />
+      <PageHeader eyebrow={entry.type} title={`${entry.patientName} `} description={`${entry.clinicRef}${entry.status === "no_show" ? ". Did not attend." : entry.status === "completed" ? ". Completed." : "."}`}>
+        {videoLink && (entry.status === "booked" || entry.status === "confirmed") ? (
+          <Button asChild variant="outline" size="sm">
+            <a href={videoLink} target="_blank" rel="noopener noreferrer">
+              <Video className="size-3.5" aria-hidden />
+              Join the video call<span className="sr-only"> (Google Meet, opens in a new tab)</span>
+            </a>
+          </Button>
+        ) : null}
+      </PageHeader>
+
+      {videoWithoutLink && (entry.status === "booked" || entry.status === "confirmed") ? (
+        <div className="mb-6">
+          <Alert variant="warning">
+            <AlertDescription>
+              This is a video appointment with no Google Meet link. The clinician&apos;s Google Calendar may not be connected: connect it under Calendar, then move the booking to make a link, or send the patient a link yourself.
+            </AlertDescription>
+          </Alert>
+        </div>
+      ) : null}
 
       {noshow === "1" ? (
         <div className="mb-6">

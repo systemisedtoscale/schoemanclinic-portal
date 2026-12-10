@@ -1,5 +1,6 @@
 import "server-only";
 
+import { googleSessionFor, listEvents } from "@/lib/calendar/google";
 import { createClient } from "@/lib/supabase/server";
 
 export type DiaryEntry = {
@@ -86,4 +87,27 @@ export async function getDiaryHours(): Promise<DiaryHours[]> {
     return h! * 60 + m!;
   };
   return data.map((r) => ({ staffId: r.staff_id, weekday: r.weekday, startMin: minutes(r.start_time), endMin: minutes(r.end_time) }));
+}
+
+export type GoogleBusy = { staffId: string; startsAt: string; endsAt: string };
+
+/**
+ * Times each clinician is busy in their own Google Calendar, so the diary's free time leaves them
+ * out. Only start and end are kept: no title or detail. A calendar that is not connected, or cannot
+ * be read, adds nothing.
+ */
+export async function getGoogleBusy(clinicians: DiaryClinician[], fromIso: string, toIso: string): Promise<GoogleBusy[]> {
+  const lists = await Promise.all(
+    clinicians.map(async (c) => {
+      try {
+        const session = await googleSessionFor(c.profileId);
+        if (!session) return [];
+        const events = await listEvents(session, fromIso, toIso);
+        return events.filter((e) => !e.allDay && !e.free).map((e) => ({ staffId: c.staffId, startsAt: new Date(e.start).toISOString(), endsAt: new Date(e.end).toISOString() }));
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return lists.flat();
 }

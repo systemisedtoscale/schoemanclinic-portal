@@ -306,3 +306,8 @@
     }
   }
 }
+
+/* No long-press menu on a draggable booking (iOS). */
+@utility touch-callout-none {
+  -webkit-touch-callout: none;
+}

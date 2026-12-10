@@ -45,7 +45,7 @@ export async function freeSlots(params: { staffId: string; clinicianUserId: stri
     const session = await googleSessionFor(params.clinicianUserId);
     if (session) {
       for (const event of await listEvents(session, fromIso, toIso)) {
-        if (!event.allDay) blocked.push([Date.parse(event.start), Date.parse(event.end)]);
+        if (!event.allDay && !event.free) blocked.push([Date.parse(event.start), Date.parse(event.end)]);
       }
     }
   } catch (error) {

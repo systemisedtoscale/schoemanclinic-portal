@@ -32,7 +32,17 @@ export function AppointmentsTable({ rows, action }: { rows: AppointmentRow[]; ac
               {row.type} <span className="type-small text-content-muted">({row.durationMin} min)</span>
             </TableCell>
             <TableCell>{row.clinicianName ?? "-"}</TableCell>
-            <TableCell className="text-content-muted">{row.locationName ?? "-"}</TableCell>
+            <TableCell className="text-content-muted">
+              {row.locationName ?? "-"}
+              {row.videoLink && (row.status === "booked" || row.status === "confirmed") ? (
+                <>
+                  {" · "}
+                  <a href={row.videoLink} target="_blank" rel="noopener noreferrer">
+                    Join the video call<span className="sr-only"> on {formatDayDate(row.startsAt)}, Google Meet, opens in a new tab</span>
+                  </a>
+                </>
+              ) : null}
+            </TableCell>
             <TableCell>{STATUS[row.status] ?? row.status}</TableCell>
             {action ? <TableCell>{action(row)}</TableCell> : null}
           </TableRow>

@@ -20,7 +20,7 @@ export default async function BookForPatientPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ type?: string; staff?: string; from?: string }>;
+  searchParams: Promise<{ type?: string; staff?: string; from?: string; location?: string }>;
 }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
@@ -44,7 +44,7 @@ export default async function BookForPatientPage({
         Back to {record.name}
       </Link>
       <PageHeader eyebrow={record.clinicRef} title="Book for " accent={record.name} description="Free times follow the clinician's hours, their bookings and their Google Calendar if connected." />
-      <BookingPicker action={`/clinic/patients/${record.id}/book`} patientId={record.id} back="clinic" options={options} typeId={type?.id} staffId={clinician?.staffId} days={days} fromDay={fromDay} />
+      <BookingPicker action={`/clinic/patients/${record.id}/book`} patientId={record.id} back="clinic" options={options} typeId={type?.id} staffId={clinician?.staffId} days={days} fromDay={fromDay} locationId={options.locations.find((l) => l.id === query.location && (!type || l.kind === type.locationKind))?.id} />
     </>
   );
 }

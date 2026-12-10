@@ -14,7 +14,7 @@ import { isCardSavingOn } from "@/lib/env";
 export const metadata: Metadata = { title: "Appointments · The Schoeman Clinic" };
 
 /** The patient's appointments, and booking with the clinicians who look after them. No cancel or move: the team does that. */
-export default async function PortalAppointmentsPage({ searchParams }: { searchParams: Promise<{ type?: string; staff?: string; booked?: string }> }) {
+export default async function PortalAppointmentsPage({ searchParams }: { searchParams: Promise<{ type?: string; staff?: string; booked?: string; location?: string }> }) {
   const params = await searchParams;
   const patient = await getPortalPatientId();
   if (!patient) return <EmptyState>Your record is not ready yet.</EmptyState>;
@@ -54,7 +54,7 @@ export default async function PortalAppointmentsPage({ searchParams }: { searchP
       {options ? (
         <section aria-labelledby="book" className="flex flex-col gap-4">
           <SectionHeader id="book" title="Book an " accent="appointment" />
-          <BookingPicker action="/portal/appointments" patientId={patient.id} back="portal" options={options} typeId={type?.id} staffId={clinician?.staffId} days={days} />
+          <BookingPicker action="/portal/appointments" patientId={patient.id} back="portal" options={options} typeId={type?.id} staffId={clinician?.staffId} days={days} locationId={options.locations.find((l) => l.id === params.location && (!type || l.kind === type.locationKind))?.id} />
         </section>
       ) : null}
     </>
