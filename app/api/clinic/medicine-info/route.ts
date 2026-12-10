@@ -21,6 +21,6 @@ export async function POST(request: NextRequest) {
   const parsed = nameSchema.safeParse(body?.name ?? "");
   if (!parsed.success) return json(null);
   // A limit per account, so one session cannot use up the clinic's NHS quota for everyone.
-  if (!(await allowAuthAttempt("medicine-info", user.email))) return json(null);
+  if (!(await allowAuthAttempt("medicine-info", user.email))) return json({ error: "Too many look-ups." }, 429);
   return json(await getMedicineInfo(parsed.data));
 }

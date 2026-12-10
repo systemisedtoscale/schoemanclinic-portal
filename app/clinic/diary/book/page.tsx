@@ -33,7 +33,7 @@ export default async function DiaryBookPage({ searchParams }: { searchParams: Pr
         accent="booking"
         description={
           day && time
-            ? `Find the patient, then choose the appointment. Times are offered from ${formatDate(day)}; the free time you chose starts at ${time}.`
+            ? `Find the patient, then choose the appointment. Times are offered from ${formatDate(day)}; look for ${time}.`
             : "Find the patient, then choose the appointment, the clinician and a free time."
         }
       />

@@ -385,12 +385,12 @@ export function orderUpdateEmail({ siteUrl, firstName, portalUrl, delivered }: B
     html: renderEmail({
       siteUrl,
       preheader: line,
-      eyebrow: "Orders",
+      eyebrow: "Prescriptions",
       title: { before: "Your order: ", accent: delivered ? "delivered" : "on its way" },
-      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + button("See where it is", portalUrl) + paragraph(SIGN_OFF_HTML),
+      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + button("View your order", portalUrl) + paragraph(SIGN_OFF_HTML),
       reason,
     }),
-    text: `${hello}\n\n${line}\n\nSee where it is: ${portalUrl}\n\n${textFooter(reason)}`,
+    text: `${hello}\n\n${line}\n\nView your order: ${portalUrl}\n\n${textFooter(reason)}`,
   };
 }
 

@@ -11,7 +11,7 @@ import type { MedicineInfo } from "@/lib/medicines/info";
  * against, and the BNF one click away. It informs the doctor's check; it does not make it.
  */
 export function MedicineInfoBox({ name, current, allergies }: { name: string; current: string[]; allergies: string[] }) {
-  const [result, setResult] = React.useState<{ term: string; info: MedicineInfo | null } | null>(null);
+  const [result, setResult] = React.useState<{ term: string; info: MedicineInfo | null; busy?: boolean } | null>(null);
   const term = name.trim();
 
   React.useEffect(() => {
@@ -20,9 +20,9 @@ export function MedicineInfoBox({ name, current, allergies }: { name: string; cu
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       fetch("/api/clinic/medicine-info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: term }), signal: controller.signal, cache: "no-store" })
-        .then((response) => (response.ok ? (response.json() as Promise<MedicineInfo | null>) : null))
+        .then(async (response): Promise<MedicineInfo | null | "busy"> => (response.status === 429 ? "busy" : response.ok ? ((await response.json()) as MedicineInfo | null) : null))
         .then((info) => {
-          if (live) setResult({ term, info });
+          if (live) setResult(info === "busy" ? { term, info: null, busy: true } : { term, info });
         })
         .catch(() => {
           if (live) setResult({ term, info: null });
@@ -80,7 +80,7 @@ export function MedicineInfoBox({ name, current, allergies }: { name: string; cu
       )}
 
       <p className="type-small text-content-muted" aria-live="polite">
-        {loading ? "Looking it up on the NHS website…" : result && !result.info ? "The NHS website could not be reached. Check the BNF before adding it." : ""}
+        {loading ? "Looking it up on the NHS website…" : result?.busy ? "Too many look-ups just now. Check the BNF before adding it." : result && !result.info ? "The NHS website could not be reached. Check the BNF before adding it." : ""}
       </p>
 
       {info?.found && info.sections.length > 0 ? (

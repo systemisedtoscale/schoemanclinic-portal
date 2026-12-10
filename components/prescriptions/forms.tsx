@@ -105,7 +105,7 @@ export function DecisionForm({ requestId, status, paid, pharmacies = [] }: { req
         </Select>
       </Field>
       {pharmacies.length > 0 ? (
-        <Field id="decision-pharmacy" label="Sent to (when marking it sent)">
+        <Field id="decision-pharmacy" label="Pharmacy (only when marking it sent to the pharmacy)">
           <Select id="decision-pharmacy" name="pharmacy" defaultValue="">
             <option value="">Not recorded</option>
             {pharmacies.map((p) => (

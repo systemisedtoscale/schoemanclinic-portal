@@ -68,7 +68,7 @@ export default async function ClinicPrescriptionsPage() {
       </section>
 
       {user.isAdmin ? (
-        <section aria-labelledby="pharmacies" className="flex flex-col gap-4">
+        <section aria-labelledby="pharmacies" className="mb-12 flex flex-col gap-4">
           <SectionHeader id="pharmacies" title="Pharmacies by " accent="email">
             <span className="type-small text-content-muted">{isPharmacyEmailOn() ? "Doctors can email a prescription to those with an address" : "Emailing prescriptions is not switched on yet"}</span>
           </SectionHeader>
@@ -80,10 +80,11 @@ export default async function ClinicPrescriptionsPage() {
       ) : null}
 
       {user.isAdmin ? (
-        <section aria-labelledby="suppliers" className="mt-12 flex flex-col gap-4">
+        <section aria-labelledby="suppliers" className="flex flex-col gap-4">
           <SectionHeader id="suppliers" title="Where orders " accent="go" />
-          <p className="type-small text-content-muted">The pharmacies and supplement suppliers the team can choose when recording an order sent. Patients see the name on their prescriptions page.</p>
-          <ul className="flex flex-col divide-y divide-surface-border border border-surface-border">
+          <p className="type-small text-content-muted">The pharmacies and supplement suppliers the team can choose when recording an order sent. Patients see the name on their prescriptions page. This list is separate from the email addresses above.</p>
+          {suppliers.length === 0 ? <EmptyState>None yet. Add the first below.</EmptyState> : null}
+          <ul className="flex flex-col divide-y divide-surface-border overflow-hidden rounded-card border border-surface-border bg-surface-raised empty:hidden">
             {suppliers.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
                 <span>
