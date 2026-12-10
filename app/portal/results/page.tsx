@@ -23,7 +23,15 @@ export default async function MyResultsPage() {
         title="Your "
         accent="results"
         description="Results appear here once a doctor has reviewed them. Choose a marker to see how it has changed."
-      />
+      >
+        {data && data.markers.length > 0 ? (
+          // A file download from a route handler, not a page: a plain link, so the browser saves it.
+          // eslint-disable-next-line @next/next/no-html-link-for-pages
+          <a href="/portal/results/pdf" className="type-button-label text-content no-underline">
+            Download as PDF
+          </a>
+        ) : null}
+      </PageHeader>
       {!data || data.markers.length === 0 ? (
         <EmptyState>No results yet. When a doctor has reviewed your next set, it will appear here.</EmptyState>
       ) : (

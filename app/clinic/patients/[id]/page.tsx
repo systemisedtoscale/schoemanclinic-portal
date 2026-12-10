@@ -417,7 +417,13 @@ export default async function PatientRecordPage({
       <QuestionsSection questions={questions} />
 
       <section aria-labelledby="lab-results" className="mb-12 flex flex-col gap-4">
-        <SectionHeader id="lab-results" title="Lab " accent="results" />
+        <SectionHeader id="lab-results" title="Lab " accent="results">
+          {isDoctor && reports.some((r) => r.signed || r.releasedAt) ? (
+            <a href={`/clinic/patients/${record.id}/results-pdf`} className="type-button-label text-content no-underline">
+              Export all as PDF
+            </a>
+          ) : null}
+        </SectionHeader>
         {reports.length === 0 ? (
           <EmptyState>No lab results yet.</EmptyState>
         ) : (
@@ -432,6 +438,12 @@ export default async function PatientRecordPage({
                   {report.outOfRangeCount > 0 ? ` · ${report.outOfRangeCount} out of range` : ""}
                   {" · "}
                   {report.releasedAt ? `Released ${formatDate(report.releasedAt)}` : report.signed ? "Signed off, not released" : "Awaiting review"}
+                  {isDoctor && (report.signed || report.releasedAt) ? (
+                    <>
+                      {" · "}
+                      <a href={`/clinic/patients/${record.id}/results-pdf?report=${report.id}`}>PDF</a>
+                    </>
+                  ) : null}
                 </span>
               </li>
             ))}
