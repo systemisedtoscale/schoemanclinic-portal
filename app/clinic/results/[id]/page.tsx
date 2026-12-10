@@ -64,6 +64,12 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             Open the lab&apos;s file
           </a>
         ) : null}
+        {isDoctor && (signed || released) ? (
+          <a href={`/clinic/patients/${report.patientId}/results-pdf?report=${report.id}`} className="type-button-label inline-flex items-center gap-2 text-content no-underline">
+            <FileText className="size-4" aria-hidden />
+            Export as PDF
+          </a>
+        ) : null}
       </PageHeader>
 
       <Table>

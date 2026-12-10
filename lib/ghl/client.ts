@@ -187,3 +187,54 @@ export async function listConversations(options: { limit?: number; before?: numb
     .map((c) => ({ id: c.id, contactId: c.contactId, lastMessageDate: typeof c.lastMessageDate === "string" ? Date.parse(c.lastMessageDate) : (c.lastMessageDate ?? 0) }))
     .filter((c): c is ConversationSummary => typeof c.id === "string" && typeof c.contactId === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(c.contactId));
 }
+
+export type GhlTask = { id: string; title: string; dueDate: string | null; owner: string | null; contact: string | null; contactId: string | null };
+export type GhlInvoice = { id: string; number: string | null; name: string; contact: string | null; amountDue: number; currency: string; dueDate: string | null; status: string };
+
+const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null);
+const fullName = (v: unknown) => {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  return text([o.firstName, o.lastName].filter((x) => typeof x === "string").join(" ")) ?? text(o.name);
+};
+
+/**
+ * Open tasks across the clinic's GoHighLevel account, for the admin overview: title, who owns it, its
+ * due date and the contact. Needs the token's tasks read access; throws a GhlError if it is missing.
+ */
+export async function openTasks(): Promise<GhlTask[]> {
+  const env = getGhlEnv();
+  const result = await call<{ tasks?: Record<string, unknown>[] }>(`/locations/${env.GHL_LOCATION_ID}/tasks/search`, { completed: false, limit: 100 });
+  return (result.tasks ?? [])
+    .map((t) => ({
+      id: text(t.id) ?? text(t._id) ?? "",
+      title: text(t.title) ?? "Task",
+      dueDate: text(t.dueDate),
+      owner: fullName(t.assignedToUserDetails) ?? null,
+      contact: fullName(t.contactDetails) ?? null,
+      contactId: text(t.contactId),
+    }))
+    .filter((t) => t.id);
+}
+
+/**
+ * Invoices still owed across the clinic's GoHighLevel account, for the admin overview. Needs the
+ * token's invoices read access; throws a GhlError if it is missing.
+ */
+export async function unpaidInvoices(): Promise<GhlInvoice[]> {
+  const env = getGhlEnv();
+  const query = new URLSearchParams({ altId: env.GHL_LOCATION_ID, altType: "location", limit: "100", offset: "0" });
+  const result = await call<{ invoices?: Record<string, unknown>[] }>(`/invoices/?${query}`, undefined, { method: "GET" });
+  return (result.invoices ?? [])
+    .map((i) => ({
+      id: text(i._id) ?? text(i.id) ?? "",
+      number: text(i.invoiceNumber),
+      name: text(i.name) ?? "Invoice",
+      contact: fullName(i.contactDetails),
+      amountDue: typeof i.amountDue === "number" ? i.amountDue : Number(i.amountDue ?? i.total ?? 0) || 0,
+      currency: text(i.currency) ?? "GBP",
+      dueDate: text(i.dueDate),
+      status: text(i.status) ?? "",
+    }))
+    .filter((i) => i.id && i.amountDue > 0 && !["paid", "void", "draft"].includes(i.status));
+}

@@ -144,7 +144,13 @@ type ChatFunctions = {
 
 export type PendingDatabase = Omit<Database, "public"> & {
   public: Omit<Pub, "Tables" | "Functions"> & {
-    Tables: Omit<Tables, "letters" | "patient_profiles"> & ChatTables & {
+    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents"> & ChatTables & {
+      documents: {
+        Row: Tables["documents"]["Row"] & { report_type: string | null };
+        Insert: Tables["documents"]["Insert"] & { report_type?: string | null };
+        Update: Tables["documents"]["Update"];
+        Relationships: Tables["documents"]["Relationships"];
+      };
       letters: {
         Row: Tables["letters"]["Row"] & { appointment_id: string | null };
         Insert: Tables["letters"]["Insert"] & { appointment_id?: string | null };
@@ -158,6 +164,43 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: Tables["patient_profiles"]["Relationships"];
       };
       appointment_actions: { Row: ActionRow; Insert: never; Update: never; Relationships: [] };
+      suppliers: {
+        Row: { id: string; name: string; kind: string; active: boolean; created_at: string };
+        Insert: { name: string; kind: string; active?: boolean };
+        Update: { name?: string; kind?: string; active?: boolean };
+        Relationships: [];
+      };
+      supply_orders: {
+        Row: {
+          id: string;
+          patient_id: string;
+          supplier: string;
+          kind: string;
+          items: string;
+          sent_on: string;
+          status: string;
+          tracking: string | null;
+          note: string | null;
+          repeat_request_id: string | null;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+          archived_at: string | null;
+        };
+        Insert: {
+          patient_id: string;
+          supplier: string;
+          kind: string;
+          items: string;
+          sent_on?: string;
+          status?: string;
+          tracking?: string | null;
+          note?: string | null;
+          repeat_request_id?: string | null;
+        };
+        Update: { status?: string; tracking?: string | null; note?: string | null; archived_at?: string | null };
+        Relationships: [];
+      };
       letter_deliveries: { Row: DeliveryRow; Insert: never; Update: never; Relationships: [] };
       document_signatures: { Row: SignatureRow; Insert: never; Update: never; Relationships: [] };
       cloudrx_orders: { Row: CloudRxOrderRow; Insert: never; Update: never; Relationships: [] };
@@ -198,6 +241,8 @@ export type PendingDatabase = Omit<Database, "public"> & {
       log_letter_draft: { Args: { _letter: string; _model: string }; Returns: undefined };
       save_record_review: { Args: { _patient: string; _model: string; _items: Json }; Returns: string };
       set_record_flag_status: { Args: { _flag: string; _status: string }; Returns: undefined };
+      log_results_export: { Args: { _patient: string; _reports: string[] }; Returns: undefined };
+      log_admin_overview_view: { Args: Record<string, never>; Returns: undefined };
       save_rule_flags: { Args: { _patient: string; _flags: Json }; Returns: undefined };
       save_overnight_review: { Args: { _patient: string; _model: string; _items: Json }; Returns: string };
       save_note_digest: { Args: { _week: string; _notes: number; _model: string; _items: Json }; Returns: undefined };

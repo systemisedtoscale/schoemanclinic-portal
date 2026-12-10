@@ -16,9 +16,10 @@ import type { DocumentRow } from "@/lib/data/documents";
 import type { SignatureState } from "@/lib/data/signatures";
 import type { AllergyRow, DiagnosisRow, MedicationRow, SafeguardingRow } from "@/lib/data/patient-record";
 import type { QuestionSummary } from "@/lib/data/questions";
-import { DOCUMENT_KIND_LABELS, UPLOAD_KINDS } from "@/lib/documents/constants";
+import { DOCUMENT_KIND_LABELS, REPORT_TYPE_LABELS, REPORT_TYPES, UPLOAD_KINDS } from "@/lib/documents/constants";
 import { addDays, formatDate } from "@/lib/format";
 import { DIAGNOSIS_STATUS_LABELS, SEVERITY_LABELS } from "@/lib/record/constants";
+import { cn } from "@/lib/utils";
 
 const listClass = "flex flex-col divide-y divide-surface-border border border-surface-border";
 
@@ -33,11 +34,19 @@ export function SafeguardingSection({ patientId, alerts, today, canEdit }: { pat
   if (active.length === 0 && !canEdit) return null;
   return (
     <section aria-labelledby="safeguarding" className="mb-8">
-      <details className={active.length ? "rounded-card border border-status-warning bg-surface-raised" : "rounded-card border border-surface-border bg-surface-raised"}>
+      <h2 id="safeguarding" className="sr-only">
+        Safeguarding
+      </h2>
+      <details
+        className={cn(
+          "rounded-card border bg-surface-raised",
+          top?.severity === "high" ? "border-status-danger" : active.length ? "border-status-warning" : "border-surface-border",
+        )}
+      >
         <summary className="flex cursor-pointer flex-wrap items-center gap-3 px-4 py-3">
-          <h2 id="safeguarding" className="type-card-title">
+          <span className="type-card-title" aria-hidden>
             Safeguarding
-          </h2>
+          </span>
           {top ? (
             <>
               <StatusPill tone={top.severity === "high" ? "danger" : "warning"} icon={ShieldAlert} label={SEVERITY_LABELS[top.severity]} />
@@ -49,7 +58,6 @@ export function SafeguardingSection({ patientId, alerts, today, canEdit }: { pat
           ) : (
             <span className="type-small text-content-muted">No active alerts</span>
           )}
-          <span className="type-small ml-auto text-content-muted">Show</span>
         </summary>
         <div className="flex flex-col gap-4 border-t border-surface-border p-4">
           {active.length === 0 ? null : (
@@ -239,11 +247,11 @@ export function DocumentsSection({
   return (
     <section aria-labelledby="documents" className="mb-12 flex flex-col gap-4">
       <SectionHeader id="documents" title="Letters and " accent="documents" />
-      {documents.length === 0 ? (
+      {documents.filter((d) => !d.reportType).length === 0 ? (
         <EmptyState>No documents yet.</EmptyState>
       ) : (
         <ul className={listClass}>
-          {documents.map((d) => {
+          {documents.filter((d) => !d.reportType).map((d) => {
             const manageable = canManage && (UPLOAD_KINDS as readonly string[]).includes(d.kind);
             // The latest request on this document: waiting, signed or withdrawn.
             const signature = signatures.find((s) => s.documentId === d.id) ?? null;
@@ -287,6 +295,63 @@ export function DocumentsSection({
             <UploadDocumentForm patientId={patientId} />
           </CardContent>
         </Card>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * Specialist test reports (gut, DUTCH, OAT, DNA, toxins and others) in one place, grouped by test, so
+ * they can be read side by side and protocols written against them (Dr Schoeman's review, 9 December 2026).
+ */
+export function SpecialistReportsSection({ patientId, documents, canManage }: { patientId: string; documents: DocumentRow[]; canManage: boolean }) {
+  const reports = documents.filter((d) => d.reportType);
+  if (reports.length === 0 && !canManage) return null;
+  return (
+    <section aria-labelledby="test-reports" className="mb-12 flex flex-col gap-4">
+      <SectionHeader id="test-reports" title="Specialist test " accent="reports" />
+      {reports.length === 0 ? (
+        <EmptyState>No specialist test reports yet. Add gut, DUTCH, OAT, DNA or toxin reports here.</EmptyState>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {REPORT_TYPES.filter((type) => reports.some((d) => d.reportType === type)).map((type) => (
+            <div key={type} className="flex flex-col gap-2">
+              <h3 className="type-card-title">{REPORT_TYPE_LABELS[type]}</h3>
+              <ul className={listClass}>
+                {reports
+                  .filter((d) => d.reportType === type)
+                  .map((d) => (
+                    <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+                      <span>
+                        <a href={`/clinic/documents/${d.id}`} target="_blank" rel="noopener noreferrer" className="text-content">
+                          {d.title}
+                          <span className="sr-only"> (opens in a new tab)</span>
+                        </a>
+                        <span className="type-small text-content-muted">
+                          {" "}
+                          · added {formatDate(d.createdAt)} · {d.sharedWithPatient ? "shared with the patient" : "not shared"}
+                        </span>
+                      </span>
+                      {canManage ? (
+                        <div className="flex items-start gap-2">
+                          <ShareDocumentButton documentId={d.id} patientId={patientId} shared={d.sharedWithPatient} title={d.title} />
+                          <ArchiveDocumentButton documentId={d.id} patientId={patientId} title={d.title} />
+                        </div>
+                      ) : null}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+      {canManage ? (
+        <details className="rounded-card border border-surface-border bg-surface-raised">
+          <summary className="type-body cursor-pointer px-4 py-3">Add a test report</summary>
+          <div className="border-t border-surface-border p-4">
+            <UploadDocumentForm patientId={patientId} mode="report" />
+          </div>
+        </details>
       ) : null}
     </section>
   );

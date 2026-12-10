@@ -9,6 +9,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader, SectionHeader } from "@/components/ui/page-header";
 import { getPortalPatientId } from "@/lib/data/education";
 import { getCurrentMedicines, listRepeatRequests } from "@/lib/data/prescriptions";
+import { listSupplyOrders } from "@/lib/data/supply-orders";
+import { SupplyOrderList } from "@/components/supply-orders/order-list";
 import { formatDate } from "@/lib/format";
 import { RUN_OUT_WARNING_DAYS } from "@/lib/prescriptions/constants";
 
@@ -18,7 +20,7 @@ export const metadata: Metadata = { title: "Prescriptions · The Schoeman Clinic
 export default async function PrescriptionsPage() {
   const patient = await getPortalPatientId();
   if (!patient) return <EmptyState>Your record is not ready yet.</EmptyState>;
-  const [medicines, requests] = await Promise.all([getCurrentMedicines(patient.id), listRepeatRequests({ patientId: patient.id })]);
+  const [medicines, requests, orders] = await Promise.all([getCurrentMedicines(patient.id), listRepeatRequests({ patientId: patient.id }), listSupplyOrders(patient.id)]);
   const runningLow = medicines.filter((m) => m.kind === "prescription" && m.daysLeft <= RUN_OUT_WARNING_DAYS).sort((a, b) => a.daysLeft - b.daysLeft);
 
   return (
@@ -63,6 +65,15 @@ export default async function PrescriptionsPage() {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="orders" className="mb-12 flex flex-col gap-4">
+        <SectionHeader id="orders" title="Where your orders " accent="went" />
+        {orders.length === 0 ? (
+          <EmptyState>Nothing sent yet. When the clinic sends a prescription or supplements to a pharmacy or supplier, you will see where it went and how it is getting on here.</EmptyState>
+        ) : (
+          <SupplyOrderList orders={orders} />
         )}
       </section>
 

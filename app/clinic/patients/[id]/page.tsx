@@ -15,8 +15,11 @@ import { PatientContactForm } from "@/components/patients/contact-form";
 import { RemoveGuardianButton } from "@/components/patients/guardian-forms";
 import { FormList } from "@/components/forms/form-list";
 import { RecordQuickActions } from "@/components/record/quick-actions";
-import { ClinicalSummarySection, ConsentsSection, DocumentsSection, QuestionsSection, SafeguardingSection } from "@/components/record/record-sections";
+import { ClinicalSummarySection, ConsentsSection, DocumentsSection, QuestionsSection, SafeguardingSection, SpecialistReportsSection } from "@/components/record/record-sections";
 import { OrdersTable } from "@/components/orders/parts";
+import { RecordOrderForm, UpdateOrderForm } from "@/components/supply-orders/forms";
+import { SupplyOrderList } from "@/components/supply-orders/order-list";
+import { listSupplyOrders, listSuppliers } from "@/lib/data/supply-orders";
 import { ReadingsTable } from "@/components/wearables/readings-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -177,6 +180,9 @@ export default async function PatientRecordPage({
   const editsContact = user.roles.includes("pa");
   const contact = editsContact ? await getPatientContact(record.id) : null;
   const guardians = managesGuardians ? await getGuardians(record.id) : [];
+  // Doctors, PAs and admins track orders sent (admins too, as the admin overview links here).
+  const canTrack = canOrder || user.roles.includes("admin");
+  const [supplyOrders, suppliers] = await Promise.all([canTrack ? listSupplyOrders(record.id) : Promise.resolve([]), canTrack ? listSuppliers() : Promise.resolve([])]);
   const [timeline, signatures, environmentRows, trends, review, recordFlags] = await Promise.all([
     getPatientTimeline(record.id),
     listSignatures(record.id),
@@ -266,6 +272,9 @@ export default async function PatientRecordPage({
       <section aria-labelledby="over-time" className="flex flex-col gap-4">
         <SectionHeader id="over-time" title="Over " accent="time">
           <span className="flex items-center gap-4">
+            <Link href={`/clinic/patients/${record.id}/dashboard`} className="type-button-label text-content no-underline">
+              Summary dashboard
+            </Link>
             <Link href={`/clinic/patients/${record.id}/trends`} className="type-button-label text-content no-underline">
               All trends ({trends.length})
             </Link>
@@ -417,7 +426,13 @@ export default async function PatientRecordPage({
       <QuestionsSection questions={questions} />
 
       <section aria-labelledby="lab-results" className="mb-12 flex flex-col gap-4">
-        <SectionHeader id="lab-results" title="Lab " accent="results" />
+        <SectionHeader id="lab-results" title="Lab " accent="results">
+          {isDoctor && reports.some((r) => r.signed || r.releasedAt) ? (
+            <a href={`/clinic/patients/${record.id}/results-pdf`} className="type-button-label text-content no-underline">
+              Export all as PDF
+            </a>
+          ) : null}
+        </SectionHeader>
         {reports.length === 0 ? (
           <EmptyState>No lab results yet.</EmptyState>
         ) : (
@@ -432,12 +447,22 @@ export default async function PatientRecordPage({
                   {report.outOfRangeCount > 0 ? ` · ${report.outOfRangeCount} out of range` : ""}
                   {" · "}
                   {report.releasedAt ? `Released ${formatDate(report.releasedAt)}` : report.signed ? "Signed off, not released" : "Awaiting review"}
+                  {isDoctor && (report.signed || report.releasedAt) ? (
+                    <>
+                      {" · "}
+                      <a href={`/clinic/patients/${record.id}/results-pdf?report=${report.id}`} aria-label={`Export results from ${report.sampleDate ? formatDate(report.sampleDate) : "this report"} as PDF`}>
+                        PDF
+                      </a>
+                    </>
+                  ) : null}
                 </span>
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      <SpecialistReportsSection patientId={record.id} documents={documents} canManage={canManageDocuments} />
 
       {canOrder ? (
         <section aria-labelledby="bloods" className="mb-12 flex flex-col gap-4">
@@ -452,6 +477,36 @@ export default async function PatientRecordPage({
             </span>
           </SectionHeader>
           {orders.length === 0 ? <EmptyState>No blood tests ordered.</EmptyState> : <OrdersTable rows={orders} showPatient={false} />}
+        </section>
+      ) : null}
+
+      {canTrack ? (
+        <section aria-labelledby="orders-sent" className="mb-12 flex flex-col gap-4">
+          <SectionHeader id="orders-sent" title="Prescriptions and supplements " accent="sent" />
+          <p className="type-small text-content-muted">Where each order went and how it is getting on. The patient sees this on their prescriptions page. Orders emailed to a pharmacy or sent to CloudRx are added by themselves.</p>
+          {supplyOrders.length === 0 ? (
+            <EmptyState>No orders recorded yet.</EmptyState>
+          ) : (
+            <SupplyOrderList
+              orders={supplyOrders}
+              renderControls={(o) => (
+                <details>
+                  <summary className="type-small cursor-pointer text-content-muted">
+                    Update<span className="sr-only"> {o.items}</span>
+                  </summary>
+                  <div className="pt-3">
+                    <UpdateOrderForm patientId={record.id} order={o} />
+                  </div>
+                </details>
+              )}
+            />
+          )}
+          <details className="rounded-card border border-surface-border bg-surface-raised">
+            <summary className="type-body cursor-pointer px-4 py-3">Add an order sent</summary>
+            <div className="border-t border-surface-border p-4">
+              <RecordOrderForm patientId={record.id} suppliers={suppliers} today={today} />
+            </div>
+          </details>
         </section>
       ) : null}
 

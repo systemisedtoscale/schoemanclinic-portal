@@ -13,6 +13,7 @@ import { notifyPatient } from "@/lib/notify/patient";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pendingAdmin, pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
+import { recordSentOrder } from "@/lib/supply-orders/record";
 
 export type CloudRxFormState = { error?: string; saved?: string };
 
@@ -35,13 +36,15 @@ const sendSchema = z.object({
 });
 
 /** Moves the request on and tells the patient, naming no medicine. */
-async function requestSent(requestId: string, patientId: string) {
+async function requestSent(requestId: string, patientId: string, items: string[]) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("decide_repeat_request", { _request: requestId, _status: "sent_to_pharmacy", _note: "" });
   if (error) {
     console.error("CloudRx order sent but the request was not moved on.");
     return;
   }
+  // Only once the request has moved on, so a failed step never shows the patient an order as sent.
+  await recordSentOrder({ patientId, requestId, supplier: "CloudRx", items });
   try {
     const siteUrl = getSiteUrl();
     const link = `/portal/prescriptions/${requestId}`;
@@ -154,7 +157,7 @@ export async function sendToCloudRx(_state: CloudRxFormState, formData: FormData
     console.error("A CloudRx order was created but not recorded.");
     return { error: `CloudRx created order ${orderId}, but Clinic Hub could not record it. Do not send it again.` };
   }
-  await requestSent(request.data.id, request.data.patient_id);
+  await requestSent(request.data.id, request.data.patient_id, input.items.map((i) => i.medication));
   revalidatePath(`/clinic/prescriptions/${request.data.id}`);
   const sandbox = env.CLOUDRX_ENVIRONMENT === "sandbox" ? " This was CloudRx's test system: nothing will be dispensed." : "";
   return { saved: `Sent to CloudRx: order ${orderId} (our reference ${row.clinic_order_id}).${sandbox}` };

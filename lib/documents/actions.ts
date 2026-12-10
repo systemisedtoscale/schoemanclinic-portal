@@ -8,13 +8,14 @@ import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { allowAuthAttempt } from "@/lib/auth/throttle";
-import { UPLOAD_KINDS } from "@/lib/documents/constants";
+import { REPORT_TYPES, UPLOAD_KINDS, type ReportType } from "@/lib/documents/constants";
 import { documentSharedEmail } from "@/lib/email/templates/app";
 import { getSiteUrl } from "@/lib/env";
 import { extensionFor, fileKind, MAX_FILE_BYTES } from "@/lib/files";
 import { notifyPatient, type Delivery } from "@/lib/notify/patient";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { pendingClient } from "@/lib/supabase/pending";
 
 export type DocumentFormState = { error?: string; saved?: string; sentAt?: number };
 
@@ -58,7 +59,7 @@ export async function uploadDocument(_state: DocumentFormState, formData: FormDa
     .object({
       patientId: z.uuid(),
       title: z.string().trim().min(1, "Give the document a title.").max(120, "Use 120 characters or fewer for the title."),
-      kind: z.enum(UPLOAD_KINDS, "Choose what kind of document it is."),
+      kind: z.enum([...UPLOAD_KINDS, ...REPORT_TYPES.map((t) => `report:${t}` as const)], "Choose what kind of document it is."),
       share: z.boolean(),
     })
     .safeParse({
@@ -77,13 +78,17 @@ export async function uploadDocument(_state: DocumentFormState, formData: FormDa
   if (!type) return { error: "Send a PDF, JPEG or PNG file." };
 
   const supabase = await createClient();
-  const { patientId, title, kind, share } = parsed.data;
+  const { patientId, title, share } = parsed.data;
+  // A specialist test report is a document of kind "other" with its type.
+  const reportType = parsed.data.kind.startsWith("report:") ? (parsed.data.kind.slice(7) as ReportType) : null;
+  const kind = reportType ? "other" : (parsed.data.kind as (typeof UPLOAD_KINDS)[number]);
   const path = `${patientId}/${randomUUID()}.${extensionFor(type)}`;
   const upload = await supabase.storage.from("documents").upload(path, bytes, { contentType: type, upsert: false });
   if (upload.error) return { error: "The file could not be saved. Please try again." };
-  const { error } = await supabase.from("documents").insert({
+  const { error } = await (await pendingClient()).from("documents").insert({
     patient_id: patientId,
     kind,
+    report_type: reportType,
     title,
     storage_path: path,
     source: "staff_upload",
