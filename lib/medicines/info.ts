@@ -85,6 +85,8 @@ export async function getMedicineInfo(rawName: string): Promise<MedicineInfo> {
     const response = await fetch(`${API}${slug}/?modules=true`, {
       headers: { apikey: key, accept: "application/json" },
       signal: AbortSignal.timeout(6000),
+      // The key goes only to the NHS: a redirect elsewhere is refused, not followed.
+      redirect: "error",
       // The NHS pages change rarely: keep each for a day.
       next: { revalidate: 86_400 },
     });
