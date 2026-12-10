@@ -117,40 +117,52 @@ export function DecisionForm({ requestId, status, paid }: { requestId: string; s
   );
 }
 
-export function AddMedicationForm({ patientId, today, listNames }: { patientId: string; today: string; listNames: string[] }) {
+export function AddMedicationForm({
+  patientId,
+  today,
+  listNames,
+  idPrefix = "",
+  defaultKind = "prescription",
+}: {
+  patientId: string;
+  today: string;
+  listNames: string[];
+  idPrefix?: string;
+  defaultKind?: "prescription" | "supplement";
+}) {
   const [state, action, pending] = useActionState(addMedication, initial);
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2" key={state.sentAt ?? "medication"}>
       <input type="hidden" name="patientId" value={patientId} />
-      <Field id="med-name" label="Medicine">
-        <Input id="med-name" name="name" maxLength={200} list="clinic-medicine-list" required />
-        <datalist id="clinic-medicine-list">
+      <Field id={`${idPrefix}med-name`} label="Medicine">
+        <Input id={`${idPrefix}med-name`} name="name" maxLength={200} list={`${idPrefix}clinic-medicine-list`} required />
+        <datalist id={`${idPrefix}clinic-medicine-list`}>
           {listNames.map((n) => (
             <option key={n} value={n} />
           ))}
         </datalist>
       </Field>
-      <Field id="med-dose" label="Dose (optional)">
-        <Input id="med-dose" name="dose" maxLength={120} />
+      <Field id={`${idPrefix}med-dose`} label="Dose (optional)">
+        <Input id={`${idPrefix}med-dose`} name="dose" maxLength={120} />
       </Field>
-      <Field id="med-kind" label="Type">
-        <Select id="med-kind" name="kind" defaultValue="prescription">
+      <Field id={`${idPrefix}med-kind`} label="Type">
+        <Select id={`${idPrefix}med-kind`} name="kind" defaultValue={defaultKind}>
           <option value="prescription">Prescription</option>
           <option value="supplement">Supplement</option>
         </Select>
       </Field>
-      <Field id="med-pharmacy" label="Pharmacy (optional)">
-        <Input id="med-pharmacy" name="pharmacy" maxLength={200} />
+      <Field id={`${idPrefix}med-pharmacy`} label="Pharmacy (optional)">
+        <Input id={`${idPrefix}med-pharmacy`} name="pharmacy" maxLength={200} />
       </Field>
-      <Field id="med-start" label="Supply starts">
-        <Input id="med-start" name="startDate" type="date" defaultValue={today} required />
+      <Field id={`${idPrefix}med-start`} label="Supply starts">
+        <Input id={`${idPrefix}med-start`} name="startDate" type="date" defaultValue={today} required />
       </Field>
-      <Field id="med-days" label="Supply lasts (days)">
-        <Input id="med-days" name="supplyDays" type="number" min={1} max={730} defaultValue={30} required />
+      <Field id={`${idPrefix}med-days`} label="Supply lasts (days)">
+        <Input id={`${idPrefix}med-days`} name="supplyDays" type="number" min={1} max={730} defaultValue={30} required />
       </Field>
       <div className="sm:col-span-2">
-        <Field id="med-instructions" label="Instructions (optional)">
-          <Input id="med-instructions" name="instructions" maxLength={500} />
+        <Field id={`${idPrefix}med-instructions`} label="Instructions (optional)">
+          <Input id={`${idPrefix}med-instructions`} name="instructions" maxLength={500} />
         </Field>
       </div>
       <div className="sm:col-span-2">

@@ -14,6 +14,7 @@ import { RELATIONSHIP_LABELS } from "@/lib/patients/care-team-labels";
 import { PatientContactForm } from "@/components/patients/contact-form";
 import { RemoveGuardianButton } from "@/components/patients/guardian-forms";
 import { FormList } from "@/components/forms/form-list";
+import { RecordQuickActions } from "@/components/record/quick-actions";
 import { ClinicalSummarySection, ConsentsSection, DocumentsSection, QuestionsSection, SafeguardingSection } from "@/components/record/record-sections";
 import { OrdersTable } from "@/components/orders/parts";
 import { ReadingsTable } from "@/components/wearables/readings-table";
@@ -57,6 +58,8 @@ import { RELATIONSHIP_LABELS as GUARDIAN_LABELS } from "@/lib/invitations/consta
 import { formatDate, formatTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
+type SignedNoteRow = NonNullable<Awaited<ReturnType<typeof getPatientRecord>>>["notes"][number];
+
 export const metadata: Metadata = { title: "Patient · The Schoeman Clinic" };
 
 function dateTime(value: string): string {
@@ -85,6 +88,30 @@ function NoteOptions({ options }: { options: TreatmentOptions }) {
       </ul>
       {options.optionsOffered ? <p className="type-small mt-2 whitespace-pre-wrap">Options offered: {options.optionsOffered}</p> : null}
     </div>
+  );
+}
+
+/** A signed note, final and read only. */
+function SignedNote({ note }: { note: SignedNoteRow }) {
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle>{note.title}</CardTitle>
+          <Badge variant="neutral">
+            <Lock className="size-3" aria-hidden /> Signed, final
+          </Badge>
+          {note.source === "recording" ? <Badge variant="neutral">From a recording</Badge> : null}
+        </div>
+        <div className="type-small text-content-muted">
+          {note.authorName} · signed {note.signedAt ? dateTime(note.signedAt) : ""}
+        </div>
+      </CardHeader>
+      <CardContent>
+        <p className="type-body whitespace-pre-wrap">{note.body}</p>
+        <NoteOptions options={note.options} />
+      </CardContent>
+    </Card>
   );
 }
 
@@ -221,9 +248,20 @@ export default async function PatientRecordPage({
         </div>
       ) : null}
 
+      <RecordQuickActions
+        patientId={record.id}
+        today={today}
+        listNames={medicineList.map((m) => m.name)}
+        canNote={canWrite && Boolean(myStaffId)}
+        canAllergy={canWrite}
+        canPrescribe={isDoctor}
+        canDiagnose={isDoctor}
+      />
+
       <SafeguardingSection patientId={record.id} alerts={safeguarding} today={today} canEdit={isDoctor} />
 
-      <section aria-labelledby="over-time" className="mb-12 flex flex-col gap-4">
+      <div className="mb-12 grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <section aria-labelledby="over-time" className="flex flex-col gap-4">
         <SectionHeader id="over-time" title="Over " accent="time">
           <span className="flex items-center gap-4">
             <Link href={`/clinic/patients/${record.id}/trends`} className="type-button-label text-content no-underline">
@@ -273,8 +311,94 @@ export default async function PatientRecordPage({
           </div>
         ) : null}
       </section>
+        <section aria-labelledby="wearables" className="flex flex-col gap-4">
+          <SectionHeader id="wearables" title="Wearable " accent="readings" />
+          {readings.length === 0 ? <EmptyState>The patient has not added any readings.</EmptyState> : <ReadingsTable readings={readings} />}
+        </section>
+      </div>
 
-      <RegistrationSummary registration={registration} />
+      <section aria-labelledby="notes" className="mb-12 flex flex-col gap-6">
+        <SectionHeader id="notes" title="Clinical " accent="notes" />
+
+        {canRecord ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Record a call</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Recorder patientId={record.id} />
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {recordings.some((r) => r.status !== "transcribed") ? (
+          <ul className="flex flex-col divide-y divide-surface-border border border-surface-border">
+            {recordings
+              .filter((r) => r.status !== "transcribed")
+              .map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+                  <span>
+                    Call recorded {dateTime(r.createdAt)}
+                    <span className="type-small text-content-muted"> · {RECORDING_STATUS[r.status]}</span>
+                  </span>
+                  {r.recordedBy === myStaffId && r.status !== "uploading" ? (
+                    <CheckRecordingButton recordingId={r.id} patientId={record.id} failed={r.status === "failed"} />
+                  ) : null}
+                </li>
+              ))}
+          </ul>
+        ) : null}
+
+        {canWrite && myStaffId ? (
+          <Card id="write-note" className="scroll-mt-6">
+            <CardHeader>
+              <CardTitle>New note</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <NewNoteForm patientId={record.id} />
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {drafts.map((note) => (
+          <Card key={note.id}>
+            <CardHeader>
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle>{note.title}</CardTitle>
+                <Badge variant="outline">Draft</Badge>
+                {note.source === "recording" ? <Badge variant="neutral">From a recording</Badge> : null}
+              </div>
+              <div className="type-small text-content-muted">
+                {note.authorName} · last saved {dateTime(note.updatedAt)}
+              </div>
+            </CardHeader>
+            <CardContent>
+              {note.authorId === myStaffId ? (
+                <DraftForm patientId={record.id} noteId={note.id} title={note.title} body={note.body} options={note.options} />
+              ) : (
+                <p className="type-body whitespace-pre-wrap">{note.body}</p>
+              )}
+            </CardContent>
+          </Card>
+        ))}
+
+        {signed.length === 0 && drafts.length === 0 ? <EmptyState>No notes yet.</EmptyState> : null}
+
+        {signed.slice(0, 3).map((note) => (
+          <SignedNote key={note.id} note={note} />
+        ))}
+        {signed.length > 3 ? (
+          <details className="rounded-card border border-surface-border bg-surface-raised">
+            <summary className="type-body cursor-pointer px-4 py-3">Earlier notes ({signed.length - 3})</summary>
+            <div className="flex flex-col gap-6 border-t border-surface-border p-4">
+              {signed.slice(3).map((note) => (
+                <SignedNote key={note.id} note={note} />
+              ))}
+            </div>
+          </details>
+        ) : null}
+      </section>
+
 
       <ClinicalSummarySection
         patientId={record.id}
@@ -289,19 +413,6 @@ export default async function PatientRecordPage({
       />
 
       <QuestionsSection questions={questions} />
-
-      <RegistrationPanel patientId={record.id} registration={registration} required={record.registrationRequired} canCheckIdentity={canCheckIdentity} checkedBy={identityChecker} />
-
-      <section aria-labelledby="forms" className="mb-12 flex flex-col gap-4">
-        <SectionHeader id="forms" title="Submitted " accent="forms" />
-        {forms.length === 0 ? (
-          <EmptyState>No forms yet. Repeat requests, questions and feedback appear here as they are sent.</EmptyState>
-        ) : (
-          <FormList forms={forms} submitterName={(form) => formSubmitters.get(form.submittedBy) ?? null} />
-        )}
-      </section>
-
-      <ConsentsSection consents={consents} />
 
       <section aria-labelledby="lab-results" className="mb-12 flex flex-col gap-4">
         <SectionHeader id="lab-results" title="Lab " accent="results" />
@@ -362,37 +473,31 @@ export default async function PatientRecordPage({
         )}
       </section>
 
-      <div className="mb-12 grid gap-6 lg:grid-cols-2">
-        <section aria-labelledby="education" className="flex flex-col gap-4">
-          <SectionHeader id="education" title="Education " accent="courses" />
-          {assignments.length === 0 ? (
-            <EmptyState>No courses on their portal yet.</EmptyState>
-          ) : (
-            <ul className="flex flex-col divide-y divide-surface-border border border-surface-border">
-              {assignments.map((a) => (
-                <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                  <span>
-                    {a.title}
-                    {a.published ? null : <span className="type-small text-content-muted"> · draft, not visible yet</span>}
-                    {a.published && a.total > 0 ? (
-                      <span className="type-small text-content-muted tabular-nums">
-                        {" "}
-                        · {a.completed} of {a.total} {a.total === 1 ? "lesson" : "lessons"} complete
-                      </span>
-                    ) : null}
-                  </span>
-                  <UnassignButton patientId={record.id} assignmentId={a.id} title={a.title} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <AssignCourseForm patientId={record.id} courses={assignable.map((c) => ({ id: c.id, title: c.title }))} />
-        </section>
-        <section aria-labelledby="wearables" className="flex flex-col gap-4">
-          <SectionHeader id="wearables" title="Wearable " accent="readings" />
-          {readings.length === 0 ? <EmptyState>The patient has not added any readings.</EmptyState> : <ReadingsTable readings={readings} />}
-        </section>
-      </div>
+      <section aria-labelledby="education" className="mb-12 flex flex-col gap-4">
+        <SectionHeader id="education" title="Education " accent="courses" />
+        {assignments.length === 0 ? (
+          <EmptyState>No courses on their portal yet.</EmptyState>
+        ) : (
+          <ul className="flex flex-col divide-y divide-surface-border border border-surface-border">
+            {assignments.map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-2">
+                <span>
+                  {a.title}
+                  {a.published ? null : <span className="type-small text-content-muted"> · draft, not visible yet</span>}
+                  {a.published && a.total > 0 ? (
+                    <span className="type-small text-content-muted tabular-nums">
+                      {" "}
+                      · {a.completed} of {a.total} {a.total === 1 ? "lesson" : "lessons"} complete
+                    </span>
+                  ) : null}
+                </span>
+                <UnassignButton patientId={record.id} assignmentId={a.id} title={a.title} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <AssignCourseForm patientId={record.id} courses={assignable.map((c) => ({ id: c.id, title: c.title }))} />
+      </section>
 
       {isAssistantOn() && canWrite ? (
         <section aria-labelledby="ask" className="mb-12 flex flex-col gap-4">
@@ -499,94 +604,22 @@ export default async function PatientRecordPage({
         </section>
       ) : null}
 
-      <section aria-labelledby="notes" className="flex flex-col gap-6">
-        <SectionHeader id="notes" title="Clinical " accent="notes" />
 
-        {canRecord ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>Record a call</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Recorder patientId={record.id} />
-            </CardContent>
-          </Card>
-        ) : null}
+      <RegistrationSummary registration={registration} />
 
-        {recordings.some((r) => r.status !== "transcribed") ? (
-          <ul className="flex flex-col divide-y divide-surface-border border border-surface-border">
-            {recordings
-              .filter((r) => r.status !== "transcribed")
-              .map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
-                  <span>
-                    Call recorded {dateTime(r.createdAt)}
-                    <span className="type-small text-content-muted"> · {RECORDING_STATUS[r.status]}</span>
-                  </span>
-                  {r.recordedBy === myStaffId && r.status !== "uploading" ? (
-                    <CheckRecordingButton recordingId={r.id} patientId={record.id} failed={r.status === "failed"} />
-                  ) : null}
-                </li>
-              ))}
-          </ul>
-        ) : null}
+      <RegistrationPanel patientId={record.id} registration={registration} required={record.registrationRequired} canCheckIdentity={canCheckIdentity} checkedBy={identityChecker} />
 
-        {canWrite && myStaffId ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>New note</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <NewNoteForm patientId={record.id} />
-            </CardContent>
-          </Card>
-        ) : null}
-
-        {drafts.map((note) => (
-          <Card key={note.id}>
-            <CardHeader>
-              <div className="flex flex-wrap items-center gap-2">
-                <CardTitle>{note.title}</CardTitle>
-                <Badge variant="outline">Draft</Badge>
-                {note.source === "recording" ? <Badge variant="neutral">From a recording</Badge> : null}
-              </div>
-              <div className="type-small text-content-muted">
-                {note.authorName} · last saved {dateTime(note.updatedAt)}
-              </div>
-            </CardHeader>
-            <CardContent>
-              {note.authorId === myStaffId ? (
-                <DraftForm patientId={record.id} noteId={note.id} title={note.title} body={note.body} options={note.options} />
-              ) : (
-                <p className="type-body whitespace-pre-wrap">{note.body}</p>
-              )}
-            </CardContent>
-          </Card>
-        ))}
-
-        {signed.length === 0 && drafts.length === 0 ? <EmptyState>No notes yet.</EmptyState> : null}
-
-        {signed.map((note) => (
-          <Card key={note.id}>
-            <CardHeader>
-              <div className="flex flex-wrap items-center gap-2">
-                <CardTitle>{note.title}</CardTitle>
-                <Badge variant="neutral">
-                  <Lock className="size-3" aria-hidden /> Signed, final
-                </Badge>
-                {note.source === "recording" ? <Badge variant="neutral">From a recording</Badge> : null}
-              </div>
-              <div className="type-small text-content-muted">
-                {note.authorName} · signed {note.signedAt ? dateTime(note.signedAt) : ""}
-              </div>
-            </CardHeader>
-            <CardContent>
-              <p className="type-body whitespace-pre-wrap">{note.body}</p>
-              <NoteOptions options={note.options} />
-            </CardContent>
-          </Card>
-        ))}
+      <section aria-labelledby="forms" className="mb-12 flex flex-col gap-4">
+        <SectionHeader id="forms" title="Submitted " accent="forms" />
+        {forms.length === 0 ? (
+          <EmptyState>No forms yet. Repeat requests, questions and feedback appear here as they are sent.</EmptyState>
+        ) : (
+          <FormList forms={forms} submitterName={(form) => formSubmitters.get(form.submittedBy) ?? null} />
+        )}
       </section>
+
+      <ConsentsSection consents={consents} />
+
     </>
   );
 }
