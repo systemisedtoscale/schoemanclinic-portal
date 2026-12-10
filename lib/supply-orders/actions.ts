@@ -92,3 +92,29 @@ export async function updateSupplyOrder(_state: SupplyFormState, formData: FormD
   revalidatePath(`/clinic/patients/${d.patientId}`);
   return { saved: d.archive ? "Archived." : "Saved.", sentAt: Date.now() };
 }
+
+/** An admin adds a pharmacy or supplier to the list orders can go to. */
+export async function addSupplier(_state: SupplyFormState, formData: FormData): Promise<SupplyFormState> {
+  const user = await getCurrentUser();
+  if (!user || user.isSuspended || !user.isAdmin) return { error: "Only admins keep the supplier list." };
+  const parsed = z
+    .object({ name: z.string().trim().min(1, "Give the name.").max(120, "Use 120 characters or fewer."), kind: z.enum(["pharmacy", "supplements"]) })
+    .safeParse({ name: formData.get("name"), kind: formData.get("kind") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC };
+  const { error } = await (await pendingClient()).from("suppliers").insert({ name: parsed.data.name, kind: parsed.data.kind });
+  if (error) return { error: error.code === "23505" ? "That name is already on the list." : GENERIC };
+  revalidatePath("/clinic/prescriptions");
+  return { saved: `${parsed.data.name} added.`, sentAt: Date.now() };
+}
+
+/** An admin takes a supplier off the list, or puts it back. Orders already sent keep its name. */
+export async function setSupplierActive(_state: SupplyFormState, formData: FormData): Promise<SupplyFormState> {
+  const user = await getCurrentUser();
+  if (!user || user.isSuspended || !user.isAdmin) return { error: "Only admins keep the supplier list." };
+  const parsed = z.object({ id: z.uuid(), active: z.enum(["yes", "no"]) }).safeParse({ id: formData.get("id"), active: formData.get("active") });
+  if (!parsed.success) return { error: GENERIC };
+  const { data, error } = await (await pendingClient()).from("suppliers").update({ active: parsed.data.active === "yes" }).eq("id", parsed.data.id).select("id");
+  if (error || !data?.length) return { error: GENERIC };
+  revalidatePath("/clinic/prescriptions");
+  return { saved: "Saved.", sentAt: Date.now() };
+}

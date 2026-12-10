@@ -41,9 +41,14 @@ export async function listSupplyOrders(patientId: string): Promise<SupplyOrder[]
 
 /** The pharmacies and suppliers the team can choose from. */
 export async function listSuppliers(): Promise<Supplier[]> {
-  const { data, error } = await (await pendingClient()).from("suppliers").select("id, name, kind").eq("active", true).order("name");
+  return (await listAllSuppliers()).filter((s) => s.active);
+}
+
+/** Every supplier, in use or not, for the admin who keeps the list. */
+export async function listAllSuppliers(): Promise<(Supplier & { active: boolean })[]> {
+  const { data, error } = await (await pendingClient()).from("suppliers").select("id, name, kind, active").order("name");
   if (error) return [];
-  return data.map((s) => ({ id: s.id, name: s.name, kind: s.kind as Supplier["kind"] }));
+  return data.map((s) => ({ id: s.id, name: s.name, kind: s.kind as Supplier["kind"], active: s.active }));
 }
 
 export type OpenSupplyOrder = SupplyOrder & { patientId: string; patientName: string };
