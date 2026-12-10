@@ -19,7 +19,7 @@ export function MedicineInfoBox({ name, current, allergies }: { name: string; cu
     let live = true;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      fetch(`/api/clinic/medicine-info?${new URLSearchParams({ name: term })}`, { signal: controller.signal, cache: "no-store" })
+      fetch("/api/clinic/medicine-info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: term }), signal: controller.signal, cache: "no-store" })
         .then((response) => (response.ok ? (response.json() as Promise<MedicineInfo | null>) : null))
         .then((info) => {
           if (live) setResult({ term, info });

@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { PatientSearch } from "@/components/diary/forms";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
+import { isDay } from "@/lib/calendar/time";
 import { formatDate } from "@/lib/format";
 
 export const metadata: Metadata = { title: "New booking · Clinic Hub" };
@@ -18,7 +19,7 @@ export default async function DiaryBookPage({ searchParams }: { searchParams: Pr
   // Free time chosen in the diary: the clinician and day go on to the booking.
   const query = await searchParams;
   const staffId = query.staff && /^[0-9a-f-]{36}$/i.test(query.staff) ? query.staff : undefined;
-  const day = query.date && /^\d{4}-\d{2}-\d{2}$/.test(query.date) ? query.date : undefined;
+  const day = isDay(query.date) ? query.date : undefined;
   const time = query.time && /^([01]\d|2[0-3]):[0-5]\d$/.test(query.time) ? query.time : undefined;
   return (
     <>

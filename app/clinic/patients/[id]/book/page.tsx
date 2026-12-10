@@ -8,6 +8,7 @@ import { BookingPicker } from "@/components/booking/booking-picker";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { freeSlots } from "@/lib/booking/slots";
+import { isDay } from "@/lib/calendar/time";
 import { getBookingOptions } from "@/lib/data/appointments";
 import { getPatientRecord } from "@/lib/data/patient-record";
 
@@ -33,7 +34,7 @@ export default async function BookForPatientPage({
   const type = options.types.find((t) => t.id === query.type);
   const clinician = options.clinicians.find((c) => c.staffId === query.staff);
   // Free time chosen in the diary carries its day: times are offered from then.
-  const fromDay = query.from && /^\d{4}-\d{2}-\d{2}$/.test(query.from) ? query.from : undefined;
+  const fromDay = isDay(query.from) ? query.from : undefined;
   const days = type && clinician ? await freeSlots({ staffId: clinician.staffId, clinicianUserId: clinician.profileId, durationMin: type.durationMin, fromDay }) : null;
 
   return (
