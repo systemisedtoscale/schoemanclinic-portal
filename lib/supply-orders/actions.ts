@@ -7,11 +7,32 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { SUPPLY_STATUSES } from "@/lib/supply-orders/constants";
 import { isDay } from "@/lib/calendar/time";
+import { orderUpdateEmail } from "@/lib/email/templates/app";
+import { getSiteUrl } from "@/lib/env";
+import { notifyPatient } from "@/lib/notify/patient";
 import { pendingClient } from "@/lib/supabase/pending";
 
 export type SupplyFormState = { error?: string; saved?: string; sentAt?: number };
 
 const GENERIC = "That could not be saved. Please try again.";
+
+/** A content-free update: the order moved on. Returns whether any message reached them. */
+async function tellPatient(patientId: string, delivered: boolean): Promise<boolean> {
+  try {
+    const siteUrl = getSiteUrl();
+    const link = "/portal/prescriptions#orders";
+    const first = (await (await pendingClient()).from("patient_profiles").select("first_name").eq("id", patientId).maybeSingle()).data?.first_name;
+    const delivery = await notifyPatient(patientId, {
+      topic: "messages",
+      notice: { title: delivered ? "Order delivered" : "Order on its way", body: "See where it is on your prescriptions page.", link },
+      email: orderUpdateEmail({ siteUrl, firstName: first, portalUrl: `${siteUrl}${link}`, delivered }),
+      whatsapp: `${first ? `Hello ${first}` : "Hello"}, there is an update on an order the clinic sent for you. Please sign in to your portal to see it.`,
+    });
+    return delivery.email === "sent" || delivery.whatsapp === "sent";
+  } catch {
+    return false;
+  }
+}
 
 async function requireTeam() {
   const user = await getCurrentUser();
@@ -82,7 +103,9 @@ export async function updateSupplyOrder(_state: SupplyFormState, formData: FormD
     });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC };
   const d = parsed.data;
-  const { data, error } = await (await pendingClient())
+  const client = await pendingClient();
+  const before = await client.from("supply_orders").select("status").eq("id", d.id).eq("patient_id", d.patientId).maybeSingle();
+  const { data, error } = await client
     .from("supply_orders")
     .update({ status: d.status, tracking: d.tracking || null, note: d.note || null, archived_at: d.archive ? new Date().toISOString() : null })
     .eq("id", d.id)
@@ -90,7 +113,11 @@ export async function updateSupplyOrder(_state: SupplyFormState, formData: FormD
     .select("id");
   if (error || !data?.length) return { error: GENERIC };
   revalidatePath(`/clinic/patients/${d.patientId}`);
-  return { saved: d.archive ? "Archived." : "Saved.", sentAt: Date.now() };
+  // The patient hears when an order is dispatched or delivered: never what it is or where from.
+  const movedOn = !d.archive && (d.status === "dispatched" || d.status === "delivered") && before.data?.status !== d.status;
+  if (!movedOn) return { saved: d.archive ? "Archived." : "Saved.", sentAt: Date.now() };
+  const told = await tellPatient(d.patientId, d.status === "delivered");
+  return { saved: told ? "Saved. The patient has been told." : "Saved. The patient could not be told, so please let them know.", sentAt: Date.now() };
 }
 
 /** An admin adds a pharmacy or supplier to the list orders can go to. */

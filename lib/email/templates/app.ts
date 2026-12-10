@@ -375,6 +375,25 @@ export function repeatUpdateEmail({
   };
 }
 
+/** An order the clinic sent has moved on (dispatched or delivered). Never what, or where from. */
+export function orderUpdateEmail({ siteUrl, firstName, portalUrl, delivered }: Base & { firstName?: string; portalUrl: string; delivered: boolean }): EmailContent {
+  const hello = firstName ? `Dear ${firstName},` : "Hello,";
+  const line = delivered ? "An order the clinic sent for you is marked as delivered." : "An order the clinic sent for you is on its way.";
+  const reason = "You are receiving this email because the clinic sent an order for you.";
+  return {
+    subject: delivered ? "Your order has been delivered" : "Your order is on its way",
+    html: renderEmail({
+      siteUrl,
+      preheader: line,
+      eyebrow: "Orders",
+      title: { before: "Your order: ", accent: delivered ? "delivered" : "on its way" },
+      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + button("See where it is", portalUrl) + paragraph(SIGN_OFF_HTML),
+      reason,
+    }),
+    text: `${hello}\n\n${line}\n\nSee where it is: ${portalUrl}\n\n${textFooter(reason)}`,
+  };
+}
+
 /** A patient is reminded, three weeks ahead, that a prescription will run out. Never which one. */
 export function runOutReminderEmail({
   siteUrl,
