@@ -22,19 +22,19 @@ import { ALLERGY_SEVERITIES, DIAGNOSIS_STATUS_LABELS, DIAGNOSIS_STATUSES, SEVERI
 
 const initial: RecordFormState = {};
 
-export function AllergyForm({ patientId }: { patientId: string }) {
+export function AllergyForm({ patientId, idPrefix = "" }: { patientId: string; idPrefix?: string }) {
   const [state, action, pending] = useActionState(addAllergy, initial);
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-3" key={state.sentAt ?? "allergy"}>
       <input type="hidden" name="patientId" value={patientId} />
-      <Field id="allergy-substance" label="Substance">
-        <Input id="allergy-substance" name="substance" maxLength={120} required />
+      <Field id={`${idPrefix}allergy-substance`} label="Substance">
+        <Input id={`${idPrefix}allergy-substance`} name="substance" maxLength={120} required />
       </Field>
-      <Field id="allergy-reaction" label="Reaction (optional)">
-        <Input id="allergy-reaction" name="reaction" maxLength={200} />
+      <Field id={`${idPrefix}allergy-reaction`} label="Reaction (optional)">
+        <Input id={`${idPrefix}allergy-reaction`} name="reaction" maxLength={200} />
       </Field>
-      <Field id="allergy-severity" label="Severity (optional)">
-        <Select id="allergy-severity" name="severity" defaultValue="">
+      <Field id={`${idPrefix}allergy-severity`} label="Severity (optional)">
+        <Select id={`${idPrefix}allergy-severity`} name="severity" defaultValue="">
           <option value="">Not known</option>
           {ALLERGY_SEVERITIES.map((s) => (
             <option key={s} value={s}>
@@ -77,19 +77,19 @@ export function RemoveAllergyButton({ patientId, allergyId, substance }: { patie
   );
 }
 
-export function DiagnosisForm({ patientId, today }: { patientId: string; today: string }) {
+export function DiagnosisForm({ patientId, today, idPrefix = "" }: { patientId: string; today: string; idPrefix?: string }) {
   const [state, action, pending] = useActionState(addDiagnosis, initial);
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2" key={state.sentAt ?? "diagnosis"}>
       <input type="hidden" name="patientId" value={patientId} />
-      <Field id="diagnosis-label" label="Diagnosis">
-        <Input id="diagnosis-label" name="label" maxLength={160} required />
+      <Field id={`${idPrefix}diagnosis-label`} label="Diagnosis">
+        <Input id={`${idPrefix}diagnosis-label`} name="label" maxLength={160} required />
       </Field>
-      <Field id="diagnosis-code" label="ICD-10 code (optional)">
-        <Input id="diagnosis-code" name="icd10Code" maxLength={8} placeholder="E03.9" />
+      <Field id={`${idPrefix}diagnosis-code`} label="ICD-10 code (optional)">
+        <Input id={`${idPrefix}diagnosis-code`} name="icd10Code" maxLength={8} placeholder="E03.9" />
       </Field>
-      <Field id="diagnosis-status" label="Status">
-        <Select id="diagnosis-status" name="status" defaultValue="active">
+      <Field id={`${idPrefix}diagnosis-status`} label="Status">
+        <Select id={`${idPrefix}diagnosis-status`} name="status" defaultValue="active">
           {DIAGNOSIS_STATUSES.map((s) => (
             <option key={s} value={s}>
               {DIAGNOSIS_STATUS_LABELS[s]}
@@ -97,12 +97,12 @@ export function DiagnosisForm({ patientId, today }: { patientId: string; today: 
           ))}
         </Select>
       </Field>
-      <Field id="diagnosis-date" label="Diagnosed on (optional)">
-        <Input id="diagnosis-date" name="diagnosedOn" type="date" max={today} />
+      <Field id={`${idPrefix}diagnosis-date`} label="Diagnosed on (optional)">
+        <Input id={`${idPrefix}diagnosis-date`} name="diagnosedOn" type="date" max={today} />
       </Field>
       <div className="sm:col-span-2">
-        <Field id="diagnosis-notes" label="Notes (optional)">
-          <Textarea id="diagnosis-notes" name="notes" maxLength={2000} className="min-h-20" />
+        <Field id={`${idPrefix}diagnosis-notes`} label="Notes (optional)">
+          <Textarea id={`${idPrefix}diagnosis-notes`} name="notes" maxLength={2000} className="min-h-20" />
         </Field>
       </div>
       <div className="sm:col-span-2">

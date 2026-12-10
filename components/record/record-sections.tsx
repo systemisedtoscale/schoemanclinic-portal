@@ -22,44 +22,68 @@ import { DIAGNOSIS_STATUS_LABELS, SEVERITY_LABELS } from "@/lib/record/constants
 
 const listClass = "flex flex-col divide-y divide-surface-border border border-surface-border";
 
-/** Safeguarding alerts at the top of the record. The whole team reads them; only doctors add or close them (the database decides). */
+/**
+ * Safeguarding alerts near the top of the record, folded to one line so the trends below stay in
+ * view. The line itself says how many alerts are active and the most serious, so nothing is hidden
+ * by folding it. The whole team reads them; only doctors add or close them (the database decides).
+ */
 export function SafeguardingSection({ patientId, alerts, today, canEdit }: { patientId: string; alerts: SafeguardingRow[]; today: string; canEdit: boolean }) {
   const active = alerts.filter((a) => a.status === "active");
+  const top = active.find((a) => a.severity === "high") ?? active[0];
+  if (active.length === 0 && !canEdit) return null;
   return (
-    <section aria-labelledby="safeguarding" className="mb-12 flex flex-col gap-4">
-      <SectionHeader id="safeguarding" title="Safeguarding" />
-      {active.length === 0 ? (
-        <EmptyState>No active safeguarding alerts.</EmptyState>
-      ) : (
-        <ul className={listClass}>
-          {active.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
-              <div className="flex flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusPill tone={a.severity === "high" ? "danger" : "warning"} icon={ShieldAlert} label={SEVERITY_LABELS[a.severity]} />
-                  <span>{a.alertType}</span>
-                </div>
-                <p className="type-body whitespace-pre-wrap">{a.note}</p>
-                <span className="type-small text-content-muted">
-                  {a.addedByName} · {formatDate(a.createdAt)}
-                  {a.reviewDue ? ` · review by ${formatDate(a.reviewDue)}` : ""}
-                </span>
-              </div>
-              {canEdit ? <ResolveAlertButton patientId={patientId} alertId={a.id} label={a.alertType} /> : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {canEdit ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>New safeguarding alert</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <SafeguardingForm patientId={patientId} today={today} />
-          </CardContent>
-        </Card>
-      ) : null}
+    <section aria-labelledby="safeguarding" className="mb-8">
+      <details className={active.length ? "rounded-card border border-status-warning bg-surface-raised" : "rounded-card border border-surface-border bg-surface-raised"}>
+        <summary className="flex cursor-pointer flex-wrap items-center gap-3 px-4 py-3">
+          <h2 id="safeguarding" className="type-card-title">
+            Safeguarding
+          </h2>
+          {top ? (
+            <>
+              <StatusPill tone={top.severity === "high" ? "danger" : "warning"} icon={ShieldAlert} label={SEVERITY_LABELS[top.severity]} />
+              <span className="type-small">
+                {top.alertType}
+                {active.length > 1 ? `, and ${active.length - 1} more` : ""}
+              </span>
+            </>
+          ) : (
+            <span className="type-small text-content-muted">No active alerts</span>
+          )}
+          <span className="type-small ml-auto text-content-muted">Show</span>
+        </summary>
+        <div className="flex flex-col gap-4 border-t border-surface-border p-4">
+          {active.length === 0 ? null : (
+            <ul className={listClass}>
+              {active.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                  <div className="flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusPill tone={a.severity === "high" ? "danger" : "warning"} icon={ShieldAlert} label={SEVERITY_LABELS[a.severity]} />
+                      <span>{a.alertType}</span>
+                    </div>
+                    <p className="type-body whitespace-pre-wrap">{a.note}</p>
+                    <span className="type-small text-content-muted">
+                      {a.addedByName} · {formatDate(a.createdAt)}
+                      {a.reviewDue ? ` · review by ${formatDate(a.reviewDue)}` : ""}
+                    </span>
+                  </div>
+                  {canEdit ? <ResolveAlertButton patientId={patientId} alertId={a.id} label={a.alertType} /> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          {canEdit ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>New safeguarding alert</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <SafeguardingForm patientId={patientId} today={today} />
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+      </details>
     </section>
   );
 }

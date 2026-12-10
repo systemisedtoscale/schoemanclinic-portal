@@ -99,8 +99,17 @@ const NAV: Record<PortalKind, NavGroup[]> = {
       items: [
         { label: "Dashboard", icon: LayoutGrid, href: "/clinic" },
         { label: "Diary", icon: CalendarRange, href: "/clinic/diary" },
-        { label: "Follow-up", icon: ListTodo, href: "/clinic/follow-up" },
         { label: "Patients", icon: Users, href: "/clinic/patients" },
+      ],
+    },
+    {
+      // Results, the follow-up they lead to, and lab orders, together (Dr Schoeman, 9 December 2026).
+      eyebrow: "Labs",
+      items: [
+        // The import queue is a section of the results page; its count joins the reports to review.
+        { label: "Results", icon: ClipboardList, href: "/clinic/results", countKeys: ["review", "imports"] },
+        { label: "Follow-up", icon: ListTodo, href: "/clinic/follow-up" },
+        { label: "Lab orders", icon: FlaskConical, href: "/clinic/orders", roles: ["doctor", "pa", "admin"] },
       ],
     },
     {
@@ -114,14 +123,11 @@ const NAV: Record<PortalKind, NavGroup[]> = {
     {
       eyebrow: "Clinical",
       items: [
-        // The import queue is a section of the results page; its count joins the reports to review.
-        { label: "Results", icon: ClipboardList, href: "/clinic/results", countKeys: ["review", "imports"] },
         { label: "Flags", icon: Flag, href: "/clinic/flags", countKeys: ["flags"], roles: ["doctor", "nurse", "health_coach"] },
         { label: "Letters", icon: FileText, href: "/clinic/letters" },
         { label: "Ask", icon: Sparkles, href: "/clinic/ask", roles: ["doctor", "nurse", "health_coach"] },
         { label: "Library", icon: Library, href: "/clinic/library" },
         { label: "Research", icon: LineChart, href: "/clinic/research", roles: ["doctor", "admin"] },
-        { label: "Lab orders", icon: FlaskConical, href: "/clinic/orders", roles: ["doctor", "pa", "admin"] },
         { label: "Prescriptions", icon: Pill, href: "/clinic/prescriptions", roles: ["doctor", "pa", "admin"] },
         { label: "Safeguarding", icon: Shield, href: "/clinic/safeguarding", roles: ["doctor", "nurse", "health_coach", "pa", "admin"] },
         { label: "Feedback", icon: MessageSquareHeart, href: "/clinic/feedback", roles: ["doctor", "pa", "admin"] },
