@@ -1,12 +1,13 @@
 import "server-only";
 
-import { createEvent, deleteEvent, googleSessionFor } from "@/lib/calendar/google";
+import { createEvent, createEventWithMeet, deleteEvent, googleSessionFor } from "@/lib/calendar/google";
 import { londonParts } from "@/lib/calendar/time";
 import { appointmentEmail, onlineBookingEmail } from "@/lib/email/templates/app";
 import { getSiteUrl } from "@/lib/env";
 import { formatDayDate } from "@/lib/format";
 import { notifyPatient, type Delivery } from "@/lib/notify/patient";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingAdmin } from "@/lib/supabase/pending";
 
 export type BookingChange = "booked" | "cancelled" | "moved";
 
@@ -25,13 +26,16 @@ export async function afterChange(appointmentId: string, change: BookingChange |
     const { data: a } = await admin
       .from("appointments")
       .select(
-        "id, patient_id, starts_at, duration_min, type, external_id, source, booked_online, clinician:staff_profiles(user_id, profile:profiles(full_name)), patient:patient_profiles(clinic_ref, first_name, user_id, booked_online_at)",
+        "id, patient_id, starts_at, duration_min, type, external_id, source, booked_online, location:locations(name, kind, address), kindOfType:appointment_types(location_kind), clinician:staff_profiles(user_id, profile:profiles(full_name)), patient:patient_profiles(clinic_ref, first_name, user_id, booked_online_at)",
       )
       .eq("id", appointmentId)
       .maybeSingle();
     if (!a) return null;
     const clinicianUser = a.clinician?.user_id;
     const clinicianName = a.clinician?.profile?.full_name ?? "your clinician";
+    // A video appointment gets a Google Meet call with its calendar event.
+    const isVideo = a.location?.kind === "video" || a.kindOfType?.location_kind === "video";
+    let videoLink: string | null = null;
 
     if (a.source === "clinic_hub") {
       // A moved booking leaves the old clinician's calendar first.
@@ -49,14 +53,19 @@ export async function afterChange(appointmentId: string, change: BookingChange |
           if (session && kind !== "cancelled") {
             const start = londonParts(a.starts_at);
             const end = londonParts(new Date(Date.parse(a.starts_at) + a.duration_min * 60000).toISOString());
-            const eventId = await createEvent(session, {
+            const input = {
               title: `${a.type} · ${a.patient?.clinic_ref ?? "patient"}`,
               description: "Booked in Clinic Hub. Open the patient from the Patient list.",
-              location: "",
+              location: isVideo ? "" : [a.location?.name, a.location?.address].filter(Boolean).join(", "),
               start: `${start.day}T${start.time}:00`,
               end: `${end.day}T${end.time}:00`,
-            });
-            if (eventId) await admin.rpc("set_appointment_calendar_event", { _appointment: a.id, _event: eventId });
+            };
+            const made = isVideo ? await createEventWithMeet(session, input) : { id: await createEvent(session, input), meetLink: null };
+            if (made.id) await admin.rpc("set_appointment_calendar_event", { _appointment: a.id, _event: made.id });
+            if (isVideo) {
+              videoLink = made.meetLink;
+              await pendingAdmin(admin).rpc("set_appointment_video_link", { _appointment: a.id, _link: made.meetLink });
+            }
           } else if (session && kind === "cancelled" && a.external_id) {
             await deleteEvent(session, a.external_id);
           }
@@ -101,13 +110,13 @@ export async function afterChange(appointmentId: string, change: BookingChange |
       // their email choice, to see one they did not make (S-192).
       alwaysEmail: kind === "booked" && a.booked_online,
       notice: hasPortal ? { title: titles[kind], body: bodies[kind], link: "/portal/appointments" } : undefined,
-      email: appointmentEmail({ siteUrl, firstName: first, when, clinicianName, cancelled: kind === "cancelled", moved: kind === "moved", portalUrl: hasPortal ? portalUrl : null, bookedOnline: kind === "booked" && a.booked_online }),
+      email: appointmentEmail({ siteUrl, firstName: first, when, clinicianName, cancelled: kind === "cancelled", moved: kind === "moved", portalUrl: hasPortal ? portalUrl : null, bookedOnline: kind === "booked" && a.booked_online, videoLink }),
       whatsapp:
         kind === "cancelled"
           ? `${hello}, your appointment on ${when} has been cancelled. Please contact the clinic if you would like a new time.`
           : kind === "moved"
-            ? `${hello}, your appointment has moved. It is now with ${clinicianName} on ${when}. Please contact the clinic if this time does not suit you.`
-            : `${hello}, your appointment with ${clinicianName} is booked for ${when}. To change it, please contact the clinic at least 48 hours before.`,
+            ? `${hello}, your appointment has moved. It is now with ${clinicianName} on ${when}.${videoLink ? ` The video call link is ${videoLink}.` : ""} Please contact the clinic if this time does not suit you.`
+            : `${hello}, your appointment with ${clinicianName} is booked for ${when}.${videoLink ? ` It is a video call: join at the time from ${videoLink}.` : ""} To change it, please contact the clinic at least 48 hours before.`,
     });
   } catch {
     console.error("Booking follow-up not completed.");

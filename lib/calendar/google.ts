@@ -307,6 +307,35 @@ function eventBody(input: EventInput) {
   };
 }
 
+const MEET_LINK = /^https:\/\/meet\.google\.com\/[a-z0-9-]{3,40}$/;
+
+type ConferenceEvent = { id?: string; hangoutLink?: string; conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] } };
+
+function meetLinkOf(event: ConferenceEvent): string | null {
+  const link = event.hangoutLink ?? event.conferenceData?.entryPoints?.find((e) => e.entryPointType === "video")?.uri ?? null;
+  return link && MEET_LINK.test(link) ? link : null;
+}
+
+/**
+ * Adds an event with a Google Meet call and returns its id and the Meet link. Google sometimes makes
+ * the call a moment after the event, so it is read back once if the link is not there yet. A null
+ * link means the event is in the calendar without a call (the account may not allow Meet).
+ */
+export async function createEventWithMeet(session: Session, input: EventInput): Promise<{ id: string; meetLink: string | null }> {
+  const body = { ...eventBody(input), conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: "hangoutsMeet" } } } };
+  const response = await calendarFetch(session, "/events?conferenceDataVersion=1", { method: "POST", body: JSON.stringify(body) });
+  if (!response.ok) throw new GoogleRequestError("Could not add the event.", response.status);
+  const created = (await response.json().catch(() => ({}))) as ConferenceEvent;
+  const id = created.id ?? "";
+  let meetLink = meetLinkOf(created);
+  if (!meetLink && id) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const again = await calendarFetch(session, `/events/${encodeURIComponent(id)}`);
+    if (again.ok) meetLink = meetLinkOf((await again.json().catch(() => ({}))) as ConferenceEvent);
+  }
+  return { id, meetLink };
+}
+
 /** Adds an event and returns Google's id for it. */
 export async function createEvent(session: Session, input: EventInput): Promise<string> {
   const response = await calendarFetch(session, "/events", { method: "POST", body: JSON.stringify(eventBody(input)) });

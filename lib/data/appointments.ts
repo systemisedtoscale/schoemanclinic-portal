@@ -1,5 +1,6 @@
 import "server-only";
 
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type AppointmentRow = {
@@ -10,6 +11,8 @@ export type AppointmentRow = {
   status: string;
   clinicianName: string | null;
   locationName: string | null;
+  /** The Google Meet link of a video appointment. */
+  videoLink: string | null;
 };
 
 /** One patient's appointments from today on, earliest first. Row-level security decides who may read them. */
@@ -28,6 +31,7 @@ export async function getUpcomingAppointments(patientId: string): Promise<Appoin
   if (appointments.error || directory.error || locations.error) throw new Error("Could not load the appointments.");
   const names = new Map(directory.data.map((d) => [d.staff_id, d.full_name]));
   const places = new Map(locations.data.map((l) => [l.id, l.name]));
+  const links = await videoLinksFor(appointments.data.map((a) => a.id));
   return appointments.data.map((a) => ({
     id: a.id,
     startsAt: a.starts_at,
@@ -36,12 +40,15 @@ export async function getUpcomingAppointments(patientId: string): Promise<Appoin
     status: a.status,
     clinicianName: a.clinician_id ? (names.get(a.clinician_id) ?? null) : null,
     locationName: a.location_id ? (places.get(a.location_id) ?? null) : null,
+    videoLink: links.get(a.id) ?? null,
   }));
 }
 
 export type BookingOptions = {
   types: { id: string; name: string; durationMin: number; locationKind: string }[];
   clinicians: { staffId: string; profileId: string; name: string; role: string }[];
+  /** Where an appointment can be: the clinic sites and video. */
+  locations: { id: string; name: string; kind: string }[];
 };
 
 /**
@@ -52,9 +59,10 @@ export async function getBookingOptions(patientId: string, asPatient: boolean): 
   const supabase = await createClient();
   let types = supabase.from("appointment_types").select("id, name, duration_min, location_kind").eq("active", true).order("name");
   if (asPatient) types = types.eq("bookable_by_patients", true);
-  const [typeRows, clinicians] = await Promise.all([
+  const [typeRows, clinicians, locations] = await Promise.all([
     types,
     asPatient ? supabase.rpc("get_bookable_clinicians", { _patient: patientId }) : supabase.rpc("get_staff_directory"),
+    supabase.from("locations").select("id, name, kind").order("name"),
   ]);
   if (typeRows.error || clinicians.error) throw new Error("Could not load the booking options.");
   return {
@@ -62,5 +70,15 @@ export async function getBookingOptions(patientId: string, asPatient: boolean): 
     clinicians: clinicians.data
       .filter((c) => c.clinical_role === "doctor" || c.clinical_role === "nurse" || c.clinical_role === "health_coach")
       .map((c) => ({ staffId: c.staff_id, profileId: c.profile_id, name: c.full_name, role: c.clinical_role })),
+    locations: (locations.data ?? []).map((l) => ({ id: l.id, name: l.name, kind: l.kind })),
   };
+}
+
+/** The Google Meet link of each video appointment, by appointment id, through the person's session. */
+export async function videoLinksFor(appointmentIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (appointmentIds.length === 0) return out;
+  const { data } = await (await pendingClient()).from("appointments").select("id, video_link").in("id", appointmentIds).not("video_link", "is", null);
+  for (const row of data ?? []) if (row.video_link) out.set(row.id, row.video_link);
+  return out;
 }

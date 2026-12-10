@@ -20,6 +20,7 @@ export function BookingPicker({
   staffId,
   days,
   fromDay,
+  locationId,
 }: {
   action: string;
   patientId: string;
@@ -30,9 +31,14 @@ export function BookingPicker({
   days: DaySlots[] | null;
   /** The first day to offer, carried from free time chosen in the diary. */
   fromDay?: string;
+  /** The place chosen: times are offered only where the clinician works there. */
+  locationId?: string;
 }) {
   const type = options.types.find((t) => t.id === typeId);
   const clinician = options.clinicians.find((c) => c.staffId === staffId);
+  const place = options.locations.find((l) => l.id === locationId);
+  // With a place chosen, only the times the clinician works there (or anywhere).
+  const shown = days ? days.map((d) => ({ ...d, slots: d.slots.filter((s) => !place || s.locationId === null || s.locationId === place.id) })) : null;
   if (options.types.length === 0 || options.clinicians.length === 0) {
     return (
       <EmptyState>
@@ -72,17 +78,32 @@ export function BookingPicker({
             ))}
           </Select>
         </div>
+        {options.locations.length > 1 ? (
+          <div className="flex min-w-48 flex-col gap-1.5">
+            <Label htmlFor="book-location">Where</Label>
+            <Select id="book-location" name="location" defaultValue={locationId ?? ""}>
+              <option value="">Anywhere they work</option>
+              {options.locations
+                .filter((l) => !type || l.kind === type.locationKind)
+                .map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.kind === "video" ? `${l.name} (video call)` : l.name}
+                  </option>
+                ))}
+            </Select>
+          </div>
+        ) : null}
         <Button type="submit" variant="outline">
           Show free times
         </Button>
       </form>
 
-      {type && clinician && days ? (
-        days.every((d) => d.slots.length === 0) ? (
+      {type && clinician && shown ? (
+        shown.every((d) => d.slots.length === 0) ? (
           <EmptyState>{back === "portal" ? "No free times in the next two weeks. Please contact the clinic." : "No free times in the next two weeks for this clinician."}</EmptyState>
         ) : (
           <div className="flex flex-col gap-6">
-            {days
+            {shown
               .filter((d) => d.slots.length > 0)
               .map((d) => (
                 <section key={d.day} aria-labelledby={`slots-${d.day}`} className="flex flex-col gap-3">
@@ -99,11 +120,11 @@ export function BookingPicker({
                           staffId={clinician.staffId}
                           typeId={type.id}
                           startsAt={slot.startsAt}
-                          locationId={slot.locationId}
+                          locationId={locationId ?? slot.locationId}
                           back={back}
                           label={time}
                           ariaLabel={`${time}, ${dayHeading(d.day)}`}
-                          confirmText={`Book ${type.name} with ${clinician.name} on ${dayHeading(d.day)} at ${time}?`}
+                          confirmText={`Book ${type.name} with ${clinician.name} on ${dayHeading(d.day)} at ${time}${place ? `, ${place.kind === "video" ? "by video call" : `at ${place.name}`}` : ""}?${type.locationKind === "video" ? " A Google Meet link is made for the call." : ""}`}
                         />
                       );
                     })}

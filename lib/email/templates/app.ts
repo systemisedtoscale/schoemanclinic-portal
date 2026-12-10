@@ -156,7 +156,9 @@ export function appointmentEmail({
   moved = false,
   portalUrl,
   bookedOnline = false,
-}: Base & { firstName?: string; when: string; clinicianName: string; cancelled: boolean; moved?: boolean; portalUrl: string | null; bookedOnline?: boolean }): EmailContent {
+  videoLink = null,
+}: Base & { firstName?: string; when: string; clinicianName: string; cancelled: boolean; moved?: boolean; portalUrl: string | null; bookedOnline?: boolean; videoLink?: string | null }): EmailContent {
+  const video = !cancelled && videoLink ? `It is a video call. Join it at the time from this link: ${videoLink}` : null;
   const hello = firstName ? `Dear ${firstName},` : "Hello,";
   const line = cancelled
     ? `Your appointment with ${clinicianName} on ${when} has been cancelled.`
@@ -182,13 +184,14 @@ export function appointmentEmail({
       body:
         paragraph(escapeHtml(hello)) +
         paragraph(escapeHtml(line)) +
+        (video && videoLink ? paragraph("It is a video call. Join it at the time with Google Meet.") + button("Join the video call", videoLink) : "") +
         paragraph(escapeHtml(policy)) +
         (check ? paragraph(escapeHtml(check)) : "") +
         (portalUrl ? button("View your appointments", portalUrl) : "") +
         paragraph(SIGN_OFF_HTML),
       reason,
     }),
-    text: `${hello}\n\n${line}\n\n${policy}\n\n${check ? `${check}\n\n` : ""}${portalUrl ? `View your appointments: ${portalUrl}\n\n` : ""}${textFooter(reason)}`,
+    text: `${hello}\n\n${line}\n\n${video ? `${video}\n\n` : ""}${policy}\n\n${check ? `${check}\n\n` : ""}${portalUrl ? `View your appointments: ${portalUrl}\n\n` : ""}${textFooter(reason)}`,
   };
 }
 

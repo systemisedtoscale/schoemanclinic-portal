@@ -10,6 +10,7 @@ import { MoveAppointmentForm } from "@/components/diary/forms";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { videoLinksFor } from "@/lib/data/appointments";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getMyStaffId } from "@/lib/data/patient-record";
 import { addDays, dayHeading, hasPassed, isDay, londonInstant, londonParts, todayInLondon } from "@/lib/calendar/time";
@@ -33,6 +34,7 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
   // has just been moved or cancelled is still found.
   const own = await supabase.from("appointments").select("starts_at, status, bloods_needed, type:appointment_types(needs_bloods)").eq("id", id).maybeSingle();
   let day = own.data ? londonParts(own.data.starts_at).day : isDay(date) ? date : null;
+  const videoLink = (await videoLinksFor([id])).get(id) ?? null;
   if (!day) notFound();
   if (own.data?.status === "cancelled") {
     return (
@@ -73,7 +75,13 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
         <ArrowLeft className="size-4" aria-hidden />
         Diary
       </Link>
-      <PageHeader eyebrow={entry.type} title={`${entry.patientName} `} description={`${entry.clinicRef}${entry.status === "no_show" ? ". Did not attend." : entry.status === "completed" ? ". Completed." : "."}`} />
+      <PageHeader eyebrow={entry.type} title={`${entry.patientName} `} description={`${entry.clinicRef}${entry.status === "no_show" ? ". Did not attend." : entry.status === "completed" ? ". Completed." : "."}`}>
+        {videoLink && (entry.status === "booked" || entry.status === "confirmed") ? (
+          <a href={videoLink} target="_blank" rel="noopener noreferrer" className="type-button-label text-content no-underline">
+            Join the video call<span className="sr-only"> (Google Meet, opens in a new tab)</span>
+          </a>
+        ) : null}
+      </PageHeader>
 
       {noshow === "1" ? (
         <div className="mb-6">
