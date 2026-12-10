@@ -96,6 +96,8 @@ create policy "Doctors, PAs and admins in scope update an order's status" on pub
   using (
     ((select private.has_role('doctor')) or (select private.has_role('pa')) or (select private.has_role('admin')))
     and private.in_scope(patient_id)
+    -- An archived order stays archived.
+    and archived_at is null
   )
   with check (
     ((select private.has_role('doctor')) or (select private.has_role('pa')) or (select private.has_role('admin')))

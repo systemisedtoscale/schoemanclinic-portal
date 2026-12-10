@@ -1,8 +1,8 @@
 -- Exporting results as a PDF, for a doctor sending them to a colleague or a patient sending them to
 -- their GP (Dr Schoeman's review, 9 December 2026). Every export is written to the activity log
 -- before the file is made, never deduplicated, and the download is refused if the log cannot be
--- written. Staff export reports of a patient in their care; a patient, or a guardian who can view,
--- exports only released reports. The log holds report ids and a count, never values.
+-- written. A doctor exports reviewed or released reports of a patient in their care; a patient, or a
+-- guardian who can view, exports only released reports. The log holds report ids and a count, never values.
 
 create function private.log_results_export(_patient uuid, _reports uuid[])
 returns void
@@ -27,7 +27,8 @@ begin
   where r.user_id = actor and r.role in ('doctor', 'nurse', 'pa', 'health_coach', 'admin')
   order by array_position(array['doctor', 'nurse', 'pa', 'health_coach', 'admin']::public.app_role[], r.role)
   limit 1;
-  as_staff := role_held is not null and private.in_scope(_patient);
+  -- In the clinic, only doctors export, as only they have the button.
+  as_staff := role_held = 'doctor' and private.in_scope(_patient);
 
   if not as_staff and not (_patient in (select private.my_patient_ids())) then
     raise exception 'You cannot export these results.' using errcode = '42501';
@@ -38,7 +39,8 @@ begin
     select 1 from unnest(_reports) as wanted(id)
     where not exists (
       select 1 from public.lab_reports l
-      where l.id = wanted.id and l.patient_id = _patient and (as_staff or l.released_at is not null)
+      where l.id = wanted.id and l.patient_id = _patient
+        and (case when as_staff then l.status in ('reviewed', 'released') else l.released_at is not null end)
     )
   ) then
     raise exception 'Those results cannot be exported.' using errcode = '22023';
