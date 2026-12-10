@@ -15,6 +15,7 @@ import { isGhlConfigured } from "@/lib/env";
 import { formatDate, formatMoney } from "@/lib/format";
 import { openTasks, unpaidInvoices, type GhlInvoice, type GhlTask } from "@/lib/ghl/client";
 import { SUPPLY_STATUS_LABELS } from "@/lib/supply-orders/constants";
+import { pendingClient } from "@/lib/supabase/pending";
 
 export const metadata: Metadata = { title: "Admin overview · The Schoeman Clinic" };
 
@@ -78,6 +79,9 @@ export default async function AdminOverviewPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (user.isSuspended || !user.roles.some((r) => r === "admin" || r === "pa")) redirect("/clinic");
+  // This page lists GoHighLevel tasks and invoices for every patient, so each view is logged first.
+  const logged = await (await pendingClient()).rpc("log_admin_overview_view");
+  if (logged.error) throw new Error("Could not write to the activity log.");
 
   const [tasks, invoices, labOrders, requests, supply, results] = await Promise.all([
     fromGhl<GhlTask>(openTasks),

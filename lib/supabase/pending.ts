@@ -242,6 +242,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
       save_record_review: { Args: { _patient: string; _model: string; _items: Json }; Returns: string };
       set_record_flag_status: { Args: { _flag: string; _status: string }; Returns: undefined };
       log_results_export: { Args: { _patient: string; _reports: string[] }; Returns: undefined };
+      log_admin_overview_view: { Args: Record<string, never>; Returns: undefined };
       save_rule_flags: { Args: { _patient: string; _flags: Json }; Returns: undefined };
       save_overnight_review: { Args: { _patient: string; _model: string; _items: Json }; Returns: string };
       save_note_digest: { Args: { _week: string; _notes: number; _model: string; _items: Json }; Returns: undefined };

@@ -38,5 +38,23 @@ select pg_temp.become('a0000000-0000-4000-8000-000000000011');
 select is((select count(*)::int from public.supply_orders), 0, 'an archived order is hidden from the patient');
 reset role;
 
+-- More refusals: signed out, nurses, non-admins on the supplier list, and a request from another patient.
+select ok(not has_table_privilege('anon', 'public.suppliers', 'select'), 'nobody signed out reads suppliers');
+select pg_temp.become('a0000000-0000-4000-8000-000000000007');
+select throws_ok($$ insert into public.supply_orders (patient_id, supplier, kind, items) values ('d0000000-0000-4000-8000-000000000001', 'Amrita', 'supplement', 'x') $$, '42501', null, 'a nurse does not record orders');
+reset role;
+select pg_temp.become('a0000000-0000-4000-8000-000000000003');
+select is((select count(*)::int from (update public.suppliers set active = false returning 1) changed), 0, 'a PA does not change the supplier list');
+select throws_ok($$ insert into public.supply_orders (patient_id, supplier, kind, items, repeat_request_id) values ('d0000000-0000-4000-8000-000000000002', 'Zen Pharmacy', 'prescription', 'x', 'e1000000-0000-4000-8000-000000000001') $$, '42501', null, 'an order cannot point at another patient''s request');
+reset role;
+
+-- Opening the admin overview is logged, and only admins and PAs may.
+select pg_temp.become('a0000000-0000-4000-8000-000000000003');
+select lives_ok($$ select public.log_admin_overview_view() $$, 'a PA opening the overview is logged');
+reset role;
+select pg_temp.become('a0000000-0000-4000-8000-000000000011');
+select throws_ok($$ select public.log_admin_overview_view() $$, '42501', null, 'a patient cannot');
+reset role;
+
 select * from finish();
 rollback;

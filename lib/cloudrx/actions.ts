@@ -37,13 +37,14 @@ const sendSchema = z.object({
 
 /** Moves the request on and tells the patient, naming no medicine. */
 async function requestSent(requestId: string, patientId: string, items: string[]) {
-  await recordSentOrder({ patientId, requestId, supplier: "CloudRx", items });
   const supabase = await createClient();
   const { error } = await supabase.rpc("decide_repeat_request", { _request: requestId, _status: "sent_to_pharmacy", _note: "" });
   if (error) {
     console.error("CloudRx order sent but the request was not moved on.");
     return;
   }
+  // Only once the request has moved on, so a failed step never shows the patient an order as sent.
+  await recordSentOrder({ patientId, requestId, supplier: "CloudRx", items });
   try {
     const siteUrl = getSiteUrl();
     const link = `/portal/prescriptions/${requestId}`;

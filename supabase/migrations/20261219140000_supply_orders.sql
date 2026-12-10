@@ -85,6 +85,11 @@ create policy "Doctors, PAs and admins in scope record an order sent" on public.
     ((select private.has_role('doctor')) or (select private.has_role('pa')) or (select private.has_role('admin')))
     and private.in_scope(patient_id)
     and archived_at is null
+    -- A linked repeat request must be this patient's own.
+    and (
+      repeat_request_id is null
+      or exists (select 1 from public.repeat_requests r where r.id = supply_orders.repeat_request_id and r.patient_id = supply_orders.patient_id)
+    )
   );
 create policy "Doctors, PAs and admins in scope update an order's status" on public.supply_orders
   for update to authenticated
@@ -96,3 +101,31 @@ create policy "Doctors, PAs and admins in scope update an order's status" on pub
     ((select private.has_role('doctor')) or (select private.has_role('pa')) or (select private.has_role('admin')))
     and private.in_scope(patient_id)
   );
+
+-- Opening the admin overview is logged: it lists tasks and invoices from GoHighLevel for every
+-- patient, which row-level security cannot filter. One row per view, with no ids or content.
+create function private.log_admin_overview_view()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  actor uuid := (select auth.uid());
+  role_held public.app_role;
+begin
+  if actor is null or not ((select private.has_role('admin')) or (select private.has_role('pa'))) then
+    raise exception 'You cannot open the admin overview.' using errcode = '42501';
+  end if;
+  select r.role into role_held from public.user_roles r
+  where r.user_id = actor and r.role in ('admin', 'pa')
+  order by array_position(array['admin', 'pa']::public.app_role[], r.role)
+  limit 1;
+  insert into public.audit_log (actor_id, actor_role, action, entity) values (actor, role_held, 'viewed', 'admin_overview');
+end;
+$$;
+create function public.log_admin_overview_view()
+returns void language sql security invoker set search_path = ''
+as $$ select private.log_admin_overview_view(); $$;
+revoke all on function private.log_admin_overview_view(), public.log_admin_overview_view() from public, anon, authenticated;
+grant execute on function private.log_admin_overview_view(), public.log_admin_overview_view() to authenticated;

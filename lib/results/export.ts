@@ -12,8 +12,8 @@ import { createClient } from "@/lib/supabase/server";
  * Results as a branded PDF: for a doctor sending them to a colleague for a referral, or a patient
  * sending them to their GP (Dr Schoeman's review, 9 December 2026). Everything is read through the
  * signed-in person's session, so row-level security decides what they get: a patient only ever has
- * released results. The export is written to the activity log first, and nothing is made if it
- * cannot be.
+ * released results. The export is written to the activity log before the file is sent, and nothing
+ * is sent if it cannot be.
  */
 
 export class NothingToExport extends Error {}
@@ -104,9 +104,6 @@ export async function resultsPdf({
   const reports = (data as unknown as ReportRow[]).filter((r) => r.results.length > 0);
   if (reports.length === 0) throw new NothingToExport();
 
-  const logged = await (await pendingClient()).rpc("log_results_export", { _patient: patientId, _reports: reports.map((r) => r.id) });
-  if (logged.error) throw new Error("The export could not be logged, so it was not made.");
-
   const p = patient.data;
   const name = `${p.first_name} ${p.last_name}`;
   const picture = await clinicLogo();
@@ -156,6 +153,10 @@ export async function resultsPdf({
       `Confidential medical information. Exported ${formatDate(today)} by ${printable(exportedBy)}.`,
     ],
   });
+  // Logged once the file is made, so a file that cannot be made leaves no export in the log; and it
+  // is only sent if the log was written.
+  const logged = await (await pendingClient()).rpc("log_results_export", { _patient: patientId, _reports: reports.map((r) => r.id) });
+  if (logged.error) throw new Error("The export could not be logged, so it was not made.");
   const slug = `${p.first_name}-${p.last_name}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   return { pdf, filename: `results-${slug || "patient"}-${today.slice(0, 10)}.pdf` };
 }

@@ -3,11 +3,12 @@ import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { getPortalPatientId } from "@/lib/data/education";
-import { resultsPdfResponse } from "@/lib/results/export-response";
+import { fromClinicHub, resultsPdfResponse } from "@/lib/results/export-response";
 
 /** The portal patient's released results as a branded PDF, for example to send to their GP. Logged first. */
 export async function GET(request: NextRequest) {
   const notFound = () => new NextResponse(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  if (!fromClinicHub(request)) return notFound();
   const report = request.nextUrl.searchParams.get("report");
   if (report !== null && !z.uuid().safeParse(report).success) return notFound();
   const user = await getCurrentUser();
