@@ -17,6 +17,8 @@ import { announceRepeatRefunded, announceRequest } from "@/lib/prescriptions/not
 import { createRepeatCheckout, refundRepeatPayment } from "@/lib/stripe/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { recordSentOrder } from "@/lib/supply-orders/record";
+import { listSuppliers } from "@/lib/data/supply-orders";
 
 export type PrescriptionFormState = { error?: string; saved?: string; sentAt?: number };
 
@@ -193,8 +195,9 @@ export async function decideRepeat(_state: PrescriptionFormState, formData: Form
       requestId: z.uuid(),
       status: z.enum(["approved", "declined", "sent_to_pharmacy"]),
       note: z.string().trim().max(2000, "Use 2,000 characters or fewer for the note.").optional(),
+      pharmacy: z.string().trim().max(120).optional(),
     })
-    .safeParse({ requestId: formData.get("requestId"), status: formData.get("status"), note: field(formData, "note") });
+    .safeParse({ requestId: formData.get("requestId"), status: formData.get("status"), note: field(formData, "note"), pharmacy: field(formData, "pharmacy") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC_FAILURE };
   if (!(await allowAuthAttempt("repeat-request", user.email))) return { error: TOO_MANY };
 
@@ -209,9 +212,21 @@ export async function decideRepeat(_state: PrescriptionFormState, formData: Form
   let saved = "Saved.";
   const request = await supabase
     .from("repeat_requests")
-    .select("patient_id, patient:patient_profiles!repeat_requests_patient_id_fkey(first_name)")
+    .select(
+      "patient_id, patient:patient_profiles!repeat_requests_patient_id_fkey(first_name), items:repeat_request_items(other_name, medication:medications!repeat_request_items_medication_fkey(name), medicine:prescribable_medicines(name))",
+    )
     .eq("id", parsed.data.requestId)
     .maybeSingle();
+  // Sent by hand (after prescribing in SignatureRx): where it went joins the patient's order tracking.
+  const listed = parsed.data.pharmacy ? (await listSuppliers()).some((s) => s.name === parsed.data.pharmacy) : false;
+  if (request.data && parsed.data.status === "sent_to_pharmacy" && parsed.data.pharmacy && listed) {
+    await recordSentOrder({
+      patientId: request.data.patient_id,
+      requestId: parsed.data.requestId,
+      supplier: parsed.data.pharmacy,
+      items: request.data.items.map((i) => i.medication?.name ?? i.medicine?.name ?? i.other_name ?? "").filter(Boolean),
+    });
+  }
   if (request.data) {
     const siteUrl = getSiteUrl();
     const link = `/portal/prescriptions/${parsed.data.requestId}`;

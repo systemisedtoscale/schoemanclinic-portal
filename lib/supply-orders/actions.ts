@@ -7,11 +7,32 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { SUPPLY_STATUSES } from "@/lib/supply-orders/constants";
 import { isDay } from "@/lib/calendar/time";
+import { orderUpdateEmail } from "@/lib/email/templates/app";
+import { getSiteUrl } from "@/lib/env";
+import { notifyPatient } from "@/lib/notify/patient";
 import { pendingClient } from "@/lib/supabase/pending";
 
 export type SupplyFormState = { error?: string; saved?: string; sentAt?: number };
 
 const GENERIC = "That could not be saved. Please try again.";
+
+/** A content-free update: the order moved on. Returns whether any message reached them. */
+async function tellPatient(patientId: string, delivered: boolean): Promise<boolean> {
+  try {
+    const siteUrl = getSiteUrl();
+    const link = "/portal/prescriptions#orders";
+    const first = (await (await pendingClient()).from("patient_profiles").select("first_name").eq("id", patientId).maybeSingle()).data?.first_name;
+    const delivery = await notifyPatient(patientId, {
+      topic: "messages",
+      notice: { title: delivered ? "Order delivered" : "Order on its way", body: "See where it is on your prescriptions page.", link },
+      email: orderUpdateEmail({ siteUrl, firstName: first, portalUrl: `${siteUrl}${link}`, delivered }),
+      whatsapp: `${first ? `Hello ${first}` : "Hello"}, there is an update on an order the clinic sent for you. Please sign in to your portal to see it.`,
+    });
+    return delivery.email === "sent" || delivery.whatsapp === "sent";
+  } catch {
+    return false;
+  }
+}
 
 async function requireTeam() {
   const user = await getCurrentUser();
@@ -81,8 +102,11 @@ export async function updateSupplyOrder(_state: SupplyFormState, formData: FormD
       archive: formData.get("archive") === "on",
     });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC };
+  if (!(await allowAuthAttempt("repeat-request", user.email))) return { error: "Too many at once. Please wait a while and try again." };
   const d = parsed.data;
-  const { data, error } = await (await pendingClient())
+  const client = await pendingClient();
+  const before = await client.from("supply_orders").select("status").eq("id", d.id).eq("patient_id", d.patientId).maybeSingle();
+  const { data, error } = await client
     .from("supply_orders")
     .update({ status: d.status, tracking: d.tracking || null, note: d.note || null, archived_at: d.archive ? new Date().toISOString() : null })
     .eq("id", d.id)
@@ -90,5 +114,39 @@ export async function updateSupplyOrder(_state: SupplyFormState, formData: FormD
     .select("id");
   if (error || !data?.length) return { error: GENERIC };
   revalidatePath(`/clinic/patients/${d.patientId}`);
-  return { saved: d.archive ? "Archived." : "Saved.", sentAt: Date.now() };
+  // The patient hears when an order is dispatched or delivered: never what it is or where from.
+  // Only moving forward tells them, once: an order set back and forth does not message them each time.
+  const rank = { sent: 0, preparing: 1, dispatched: 2, delivered: 3, cancelled: -1 } as const;
+  const was = (before.data?.status ?? "sent") as keyof typeof rank;
+  const movedOn = !d.archive && (d.status === "dispatched" || d.status === "delivered") && rank[d.status] > rank[was];
+  if (!movedOn) return { saved: d.archive ? "Archived." : "Saved.", sentAt: Date.now() };
+  const told = await tellPatient(d.patientId, d.status === "delivered");
+  return { saved: told ? "Saved. The patient has been told." : "Saved. The patient could not be told, so please let them know.", sentAt: Date.now() };
+}
+
+/** An admin adds a pharmacy or supplier to the list orders can go to. */
+export async function addSupplier(_state: SupplyFormState, formData: FormData): Promise<SupplyFormState> {
+  const user = await getCurrentUser();
+  if (!user || user.isSuspended || !user.isAdmin) return { error: "Only admins keep the supplier list." };
+  if (!(await allowAuthAttempt("repeat-request", user.email))) return { error: "Too many at once. Please wait a while and try again." };
+  const parsed = z
+    .object({ name: z.string().trim().min(1, "Give the name.").max(120, "Use 120 characters or fewer."), kind: z.enum(["pharmacy", "supplements"]) })
+    .safeParse({ name: formData.get("name"), kind: formData.get("kind") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC };
+  const { error } = await (await pendingClient()).from("suppliers").insert({ name: parsed.data.name, kind: parsed.data.kind });
+  if (error) return { error: error.code === "23505" ? "That name is already on the list." : GENERIC };
+  revalidatePath("/clinic/prescriptions");
+  return { saved: `${parsed.data.name} added.`, sentAt: Date.now() };
+}
+
+/** An admin takes a supplier off the list, or puts it back. Orders already sent keep its name. */
+export async function setSupplierActive(_state: SupplyFormState, formData: FormData): Promise<SupplyFormState> {
+  const user = await getCurrentUser();
+  if (!user || user.isSuspended || !user.isAdmin) return { error: "Only admins keep the supplier list." };
+  const parsed = z.object({ id: z.uuid(), active: z.enum(["yes", "no"]) }).safeParse({ id: formData.get("id"), active: formData.get("active") });
+  if (!parsed.success) return { error: GENERIC };
+  const { data, error } = await (await pendingClient()).from("suppliers").update({ active: parsed.data.active === "yes" }).eq("id", parsed.data.id).select("id");
+  if (error || !data?.length) return { error: GENERIC };
+  revalidatePath("/clinic/prescriptions");
+  return { saved: "Saved.", sentAt: Date.now() };
 }

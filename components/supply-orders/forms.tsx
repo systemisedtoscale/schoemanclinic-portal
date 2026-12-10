@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { recordSupplyOrder, updateSupplyOrder, type SupplyFormState } from "@/lib/supply-orders/actions";
+import { addSupplier, recordSupplyOrder, setSupplierActive, updateSupplyOrder, type SupplyFormState } from "@/lib/supply-orders/actions";
 import { SUPPLY_STATUSES, SUPPLY_STATUS_LABELS, type SupplyStatus } from "@/lib/supply-orders/constants";
 
 const initial: SupplyFormState = {};
@@ -112,6 +112,45 @@ export function UpdateOrderForm({ patientId, order }: { patientId: string; order
           Save changes
         </Button>
       </div>
+    </form>
+  );
+}
+
+/** Adds a pharmacy or supplier to the list orders can go to. Admins only. */
+export function AddSupplierForm() {
+  const [state, action, pending] = useActionState(addSupplier, initial);
+  return (
+    <form action={action} className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end" key={state.sentAt ?? "supplier"}>
+      <Field id="supplier-name" label="Name">
+        <Input id="supplier-name" name="name" maxLength={120} required />
+      </Field>
+      <Field id="supplier-kind" label="Sends">
+        <Select id="supplier-kind" name="kind" defaultValue="pharmacy">
+          <option value="pharmacy">Prescriptions</option>
+          <option value="supplements">Supplements</option>
+        </Select>
+      </Field>
+      <Button type="submit" size="sm" loading={pending}>
+        Add to the list
+      </Button>
+      <div className="sm:col-span-3">
+        <FormMessage state={state} />
+      </div>
+    </form>
+  );
+}
+
+/** Takes a supplier off the list, or puts it back. */
+export function SupplierActiveButton({ id, name, active }: { id: string; name: string; active: boolean }) {
+  const [state, action, pending] = useActionState(setSupplierActive, initial);
+  return (
+    <form action={action} className="flex flex-col items-end gap-1">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="active" value={active ? "no" : "yes"} />
+      <Button type="submit" size="sm" variant="ghost" loading={pending} aria-label={`${active ? "Take off the list" : "Put back on the list"}: ${name}`}>
+        {active ? "Take off the list" : "Put back"}
+      </Button>
+      {state.error ? <FormMessage state={state} /> : null}
     </form>
   );
 }

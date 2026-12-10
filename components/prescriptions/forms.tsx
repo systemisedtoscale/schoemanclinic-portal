@@ -73,7 +73,7 @@ export function RefundRepeatButton({ requestId, amount }: { requestId: string; a
 }
 
 /** The team's next step on a request. Only the moves the database allows from here are offered. */
-export function DecisionForm({ requestId, status, paid }: { requestId: string; status: RequestStatus; paid: boolean }) {
+export function DecisionForm({ requestId, status, paid, pharmacies = [] }: { requestId: string; status: RequestStatus; paid: boolean; pharmacies?: string[] }) {
   const [state, action, pending] = useActionState(decideRepeat, initial);
   const options: { value: RequestStatus; label: string }[] =
     status === "requested"
@@ -104,6 +104,18 @@ export function DecisionForm({ requestId, status, paid }: { requestId: string; s
           ))}
         </Select>
       </Field>
+      {pharmacies.length > 0 ? (
+        <Field id="decision-pharmacy" label="Pharmacy (only when marking it sent to the pharmacy)">
+          <Select id="decision-pharmacy" name="pharmacy" defaultValue="">
+            <option value="">Not recorded</option>
+            {pharmacies.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : null}
       <Field id="decision-note" label="Note to the patient (needed when declining)">
         <Textarea id="decision-note" name="note" maxLength={2000} />
       </Field>

@@ -8,6 +8,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader, SectionHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { listPharmacies } from "@/lib/data/pharmacy";
+import { listAllSuppliers } from "@/lib/data/supply-orders";
+import { AddSupplierForm, SupplierActiveButton } from "@/components/supply-orders/forms";
 import { listRepeatRequests } from "@/lib/data/prescriptions";
 import { isPharmacyEmailOn, isStripeConfigured } from "@/lib/env";
 import { formatMoney } from "@/lib/format";
@@ -20,7 +22,7 @@ export default async function ClinicPrescriptionsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (user.isSuspended || !user.roles.some((r) => r === "doctor" || r === "pa" || r === "admin")) redirect("/clinic");
-  const [requests, pharmacies] = await Promise.all([listRepeatRequests(), user.isAdmin ? listPharmacies() : Promise.resolve([])]);
+  const [requests, pharmacies, suppliers] = await Promise.all([listRepeatRequests(), user.isAdmin ? listPharmacies() : Promise.resolve([]), user.isAdmin ? listAllSuppliers() : Promise.resolve([])]);
   const paysOnline = isStripeConfigured();
 
   // Without online payment, unpaid requests are work for the team too.
@@ -66,7 +68,7 @@ export default async function ClinicPrescriptionsPage() {
       </section>
 
       {user.isAdmin ? (
-        <section aria-labelledby="pharmacies" className="flex flex-col gap-4">
+        <section aria-labelledby="pharmacies" className="mb-12 flex flex-col gap-4">
           <SectionHeader id="pharmacies" title="Pharmacies by " accent="email">
             <span className="type-small text-content-muted">{isPharmacyEmailOn() ? "Doctors can email a prescription to those with an address" : "Emailing prescriptions is not switched on yet"}</span>
           </SectionHeader>
@@ -74,6 +76,30 @@ export default async function ClinicPrescriptionsPage() {
             <PharmacyAddressForm key={p.id} id={p.id} name={p.name} email={p.email} />
           ))}
           <PharmacyAddressForm key={`new-${pharmacies.length}`} name="" email={null} />
+        </section>
+      ) : null}
+
+      {user.isAdmin ? (
+        <section aria-labelledby="suppliers" className="flex flex-col gap-4">
+          <SectionHeader id="suppliers" title="Where orders " accent="go" />
+          <p className="type-small text-content-muted">The pharmacies and supplement suppliers the team can choose when recording an order sent. Patients see the name on their prescriptions page. This list is separate from the email addresses above.</p>
+          {suppliers.length === 0 ? <EmptyState>None yet. Add the first below.</EmptyState> : null}
+          <ul className="flex flex-col divide-y divide-surface-border overflow-hidden rounded-card border border-surface-border bg-surface-raised empty:hidden">
+            {suppliers.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+                <span>
+                  {s.name}
+                  <span className="type-small text-content-muted">
+                    {" "}
+                    · {s.kind === "supplements" ? "supplements" : "prescriptions"}
+                    {s.active ? "" : " · off the list"}
+                  </span>
+                </span>
+                <SupplierActiveButton id={s.id} name={s.name} active={s.active} />
+              </li>
+            ))}
+          </ul>
+          <AddSupplierForm />
         </section>
       ) : null}
     </>

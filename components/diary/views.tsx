@@ -244,7 +244,7 @@ function Column({
         {free.map((w) => (
           <Link
             key={w.from}
-            href="/clinic/diary/book"
+            href={`/clinic/diary/book?${new URLSearchParams({ ...(target.staffId ? { staff: target.staffId } : {}), date: target.day, time: clock(w.from) })}`}
             title={`Free ${clock(w.from)} to ${clock(w.to)}: book a patient`}
             className="type-small absolute inset-x-1 flex items-start border border-dashed border-surface-border bg-surface-sunken px-2 py-0.5 text-content-muted no-underline hover:border-secondary-border hover:text-content"
             style={{ top: `${((w.from - firstHour * 60) / 60) * HOUR_REM}rem`, height: `${((w.to - w.from) / 60) * HOUR_REM}rem` }}

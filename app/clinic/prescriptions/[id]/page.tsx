@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { CloudRxSection } from "@/components/cloudrx/section";
 import { PharmacySection } from "@/components/pharmacy/section";
+import { listSuppliers } from "@/lib/data/supply-orders";
 import { DecisionForm, RefundRepeatButton, WithdrawRequestButton } from "@/components/prescriptions/forms";
 import { RequestAnswers, RequestStagePill } from "@/components/prescriptions/parts";
 import { SignatureRxSection } from "@/components/prescriptions/signaturerx-panel";
@@ -43,6 +44,7 @@ export default async function ClinicRepeatRequestPage({ params, searchParams }: 
   // Admins read requests; doctors and PAs move them on (admins write no clinical data).
   const canDecide = user.roles.some((r) => r === "doctor" || r === "pa");
   const panel = await getSignatureRxPanel(request.id, request.patientId);
+  const suppliers = await listSuppliers();
 
   return (
     <>
@@ -116,7 +118,7 @@ export default async function ClinicRepeatRequestPage({ params, searchParams }: 
       {open && canDecide ? (
         <Card className="mb-6">
           <CardContent>
-            <DecisionForm requestId={request.id} status={request.status} paid={request.paidAt !== null} />
+            <DecisionForm requestId={request.id} status={request.status} paid={request.paidAt !== null} pharmacies={suppliers.filter((s) => s.kind === "pharmacy").map((s) => s.name)} />
           </CardContent>
         </Card>
       ) : null}
