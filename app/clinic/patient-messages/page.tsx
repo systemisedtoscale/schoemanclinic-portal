@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getContactInbox, getPatientInbox } from "@/lib/data/patient-messages";
-import { listQuestions } from "@/lib/data/questions";
+import { latestReplyTimes, listQuestions } from "@/lib/data/questions";
 import { QuestionStatusPill } from "@/components/questions/question-parts";
 import type { QuestionStatus } from "@/lib/questions/constants";
 import { isGhlConfigured } from "@/lib/env";
@@ -48,6 +48,7 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
     seesContacts ? getContactInbox() : Promise.resolve([]),
     listQuestions({ open: !withClosed }),
   ]);
+  const replied = await latestReplyTimes(questions.map((q) => q.id));
   const all = [
     ...patients.map((r) => ({ key: r.patientId, kind: "message" as const, href: `/clinic/patient-messages/${r.patientId}`, name: r.patientName, detail: r.clinicRef, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, questionStatus: null as QuestionStatus | null })),
     ...contacts.map((r) => ({ key: r.contactId, kind: "contact" as const, href: `/clinic/patient-messages/contact/${r.contactId}`, name: r.label, detail: null, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, questionStatus: null as QuestionStatus | null })),
@@ -57,7 +58,7 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
       href: `/clinic/questions/${q.id}`,
       name: q.patientName,
       detail: q.clinicRef,
-      lastAt: q.createdAt,
+      lastAt: replied.get(q.id) ?? q.createdAt,
       channel: null,
       outbound: false,
       preview: q.urgency === "important" ? `Important: ${q.subject}` : q.subject,

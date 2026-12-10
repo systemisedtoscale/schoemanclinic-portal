@@ -88,3 +88,13 @@ export async function getQuestionThread(questionId: string): Promise<QuestionThr
     ],
   };
 }
+
+/** When each question last had a reply, for sorting the inbox by latest activity. */
+export async function latestReplyTimes(questionIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (questionIds.length === 0) return out;
+  const supabase = await createClient();
+  const { data } = await supabase.from("question_replies").select("question_id, created_at").in("question_id", questionIds).order("created_at", { ascending: false }).limit(1000);
+  for (const r of data ?? []) if (!out.has(r.question_id)) out.set(r.question_id, r.created_at);
+  return out;
+}
