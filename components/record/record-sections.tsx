@@ -173,7 +173,13 @@ export function ClinicalSummarySection({
           <details>
             <summary className="type-small cursor-pointer text-content-muted">Add a medicine</summary>
             <div className="pt-4">
-              <AddMedicationForm patientId={patientId} today={today} listNames={listNames} />
+              <AddMedicationForm
+                patientId={patientId}
+                today={today}
+                listNames={listNames}
+                current={medications.filter((m) => m.status === "active").map((m) => m.name)}
+                allergies={allergies.map((a) => a.substance)}
+              />
             </div>
           </details>
         ) : (

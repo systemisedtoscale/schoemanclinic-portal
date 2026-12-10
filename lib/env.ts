@@ -410,6 +410,13 @@ export function getTurnstileSecret(): string | null {
   return value && value.length >= 20 && value.length <= 200 ? value : null;
 }
 
+/** The NHS website content API key, for the medicine information box, if set. Free from NHS England. */
+export function getNhsWebsiteApiKey(): string | null {
+  assertServer();
+  const value = process.env.NHS_WEBSITE_API_KEY;
+  return value && /^[A-Za-z0-9_-]{16,128}$/.test(value) ? value : null;
+}
+
 /** Server-only session variables, for lib/supabase/session-cookies.ts. */
 export function getSessionEnv(): z.infer<typeof sessionSchema> {
   assertServer();

@@ -34,6 +34,8 @@ export function RecordQuickActions({
   canAllergy,
   canPrescribe,
   canDiagnose,
+  current,
+  allergies,
 }: {
   patientId: string;
   today: string;
@@ -42,6 +44,8 @@ export function RecordQuickActions({
   canAllergy: boolean;
   canPrescribe: boolean;
   canDiagnose: boolean;
+  current: string[];
+  allergies: string[];
 }) {
   const [open, setOpen] = React.useState<Kind | null>(null);
   const items: { kind: Kind | "note"; label: string; icon: React.ElementType; show: boolean }[] = [
@@ -87,7 +91,7 @@ export function RecordQuickActions({
               {open === "allergy" ? <AllergyForm patientId={patientId} idPrefix="quick-" /> : null}
               {open === "diagnosis" ? <DiagnosisForm patientId={patientId} today={today} idPrefix="quick-" /> : null}
               {open === "medicine" || open === "supplement" ? (
-                <AddMedicationForm key={open} patientId={patientId} today={today} listNames={listNames} idPrefix="quick-" defaultKind={open === "supplement" ? "supplement" : "prescription"} />
+                <AddMedicationForm key={open} patientId={patientId} today={today} listNames={listNames} idPrefix="quick-" current={current} allergies={allergies} defaultKind={open === "supplement" ? "supplement" : "prescription"} />
               ) : null}
             </>
           ) : null}
