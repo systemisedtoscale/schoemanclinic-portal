@@ -64,7 +64,10 @@ function byDay(times: string[], values: (number | null)[] | undefined, how: "mea
 }
 
 /** Fetches yesterday and the day before for each area (complete days), and keeps them. Returns how many areas were updated. */
-export async function syncEnvironment(budgetMs = 20_000): Promise<number> {
+export type TodayForecast = { outcode: string; pm2_5: number | null; pm10: number | null; ozone: number | null; grass_pollen: number | null; birch_pollen: number | null };
+
+/** Also hands back each area's forecast for today (not stored: only complete days are kept), for the day's alerts. */
+export async function syncEnvironment(budgetMs = 20_000, todayOut: TodayForecast[] = []): Promise<number> {
   if (!isEnvironmentOn()) return 0;
   const deadline = Date.now() + budgetMs;
   const admin = pendingAdmin(createAdminClient());
@@ -101,6 +104,14 @@ export async function syncEnvironment(budgetMs = 20_000): Promise<number> {
         birch_pollen: byDay(h.time, h.birch_pollen, "mean"),
         uv_max: byDay(h.time, h.uv_index, "max"),
       };
+      todayOut.push({
+        outcode,
+        pm2_5: series.pm2_5.get(today) ?? null,
+        pm10: series.pm10.get(today) ?? null,
+        ozone: series.ozone.get(today) ?? null,
+        grass_pollen: series.grass_pollen.get(today) ?? null,
+        birch_pollen: series.birch_pollen.get(today) ?? null,
+      });
       for (const [i, day] of weatherData.daily.time.entries()) {
         if (day >= today) continue;
         await admin.rpc("save_environment_reading", {

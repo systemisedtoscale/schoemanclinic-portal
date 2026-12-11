@@ -1,28 +1,22 @@
 import "server-only";
 
 import { highLevels } from "@/lib/environment/levels";
+import type { TodayForecast } from "@/lib/environment/sync";
 import { pushTo } from "@/lib/push/send";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pendingAdmin } from "@/lib/supabase/pending";
 
 /**
- * After the morning's environment figures: a portal notice to each consenting patient whose postcode
+ * From the morning's forecast for today, per postcode area: a portal notice to each consenting patient whose postcode
  * area has high air pollution or pollen today, once a day. It names the area and what is high, and
  * suggests nothing medical.
  */
-export async function sendEnvironmentAlerts(): Promise<number> {
+export async function sendEnvironmentAlerts(forecasts: TodayForecast[]): Promise<number> {
   const admin = pendingAdmin(createAdminClient());
   const today = new Date().toISOString().slice(0, 10);
-  const { data: rows } = await admin
-    .from("environment_readings")
-    .select("area_id, pm2_5, pm10, ozone, grass_pollen, birch_pollen")
-    .eq("day", today);
-  const { data: areas } = await admin.from("environment_areas").select("id, outcode");
-  const outcodes = new Map((areas ?? []).map((a) => [a.id, a.outcode]));
   let sent = 0;
-  for (const row of rows ?? []) {
-    const outcode = outcodes.get(row.area_id);
-    if (!outcode) continue;
+  for (const row of forecasts) {
+    const outcode = row.outcode;
     const level = highLevels(row);
     if (level.words.length === 0) continue;
     const { data: people } = await admin.rpc("environment_alert_recipients", { _outcode: outcode });
