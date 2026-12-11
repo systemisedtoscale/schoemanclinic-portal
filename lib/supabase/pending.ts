@@ -217,6 +217,12 @@ export type PendingDatabase = Omit<Database, "public"> & {
       document_signatures: { Row: SignatureRow; Insert: never; Update: never; Relationships: [] };
       cloudrx_orders: { Row: CloudRxOrderRow; Insert: never; Update: never; Relationships: [] };
       environment_areas: { Row: { id: string; outcode: string; latitude: number; longitude: number; created_at: string }; Insert: never; Update: never; Relationships: [] };
+      environment_readings: {
+        Row: { id: string; area_id: string; day: string; pm2_5: number | null; pm10: number | null; no2: number | null; ozone: number | null; grass_pollen: number | null; birch_pollen: number | null; uv_max: number | null; temp_max: number | null; temp_min: number | null; created_at: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       library_documents: { Row: LibraryRow; Insert: LibraryWrite & { title: string; body: string; added_by: string }; Update: LibraryWrite; Relationships: [] };
       contact_message_reads: { Row: { user_id: string; ghl_contact_id: string; read_at: string }; Insert: never; Update: never; Relationships: [] };
       record_reviews: {
@@ -257,6 +263,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
       log_admin_overview_view: { Args: Record<string, never>; Returns: undefined };
       ghl_admin_summary: { Args: { _patient: string }; Returns: Json };
       save_ghl_admin_note: { Args: { _patient: string; _note: string }; Returns: undefined };
+      environment_alert_recipients: { Args: { _outcode: string }; Returns: { user_id: string }[] };
       chat_push_recipients: { Args: { _channel: string }; Returns: string[] };
       set_appointment_video_link: { Args: { _appointment: string; _link: string | null }; Returns: undefined };
       save_rule_flags: { Args: { _patient: string; _flags: Json }; Returns: undefined };

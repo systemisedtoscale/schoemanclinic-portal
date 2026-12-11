@@ -49,6 +49,7 @@ import { TrendRow } from "@/components/trends/trend-parts";
 import { getLatestReview } from "@/lib/data/record-review";
 import { flaggedTrends, getPatientTrends } from "@/lib/data/trends";
 import { isAssistantOn } from "@/lib/ai/claude";
+import { highLevels } from "@/lib/environment/levels";
 import { pendingClient } from "@/lib/supabase/pending";
 import { getCatalogue } from "@/lib/data/prescriptions";
 import { listForms, submitterLabels } from "@/lib/data/forms";
@@ -578,6 +579,7 @@ export default async function PatientRecordPage({
                 <TableHead>Birch pollen</TableHead>
                 <TableHead>UV</TableHead>
                 <TableHead>Max / min °C</TableHead>
+                <TableHead>High</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -593,6 +595,7 @@ export default async function PatientRecordPage({
                   <TableCell className="tabular-nums">
                     {e.temp_max ?? "–"} / {e.temp_min ?? "–"}
                   </TableCell>
+                  <TableCell className="type-small">{highLevels(e).words.join(", ") || "–"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
