@@ -13,7 +13,7 @@ self.addEventListener("push", (event) => {
       } catch {
         // Signed out or offline: the plain message still tells them to look.
       }
-      const link = typeof message.link === "string" && message.link.startsWith("/") ? message.link : "/clinic";
+      const link = typeof message.link === "string" && /^\/(?![/\\])/.test(message.link) ? message.link : "/clinic";
       await self.registration.showNotification(message.title || "Clinic Hub", {
         body: message.body || "",
         icon: "/brand/icon-192.png",

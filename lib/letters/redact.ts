@@ -39,9 +39,9 @@ function dateForms(iso: string): RegExp[] {
   ];
 }
 
-const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-const UK_PHONE = /(?:\+44\s?\(?0?\)?\s?|\b0)(?:\d[\s-]?){8,9}\d\b/g;
-const UK_POSTCODE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/gi;
+export const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+export const UK_PHONE = /(?:\+44\s?\(?0?\)?\s?|\b0)(?:\d[\s-]?){8,9}\d\b/g;
+export const UK_POSTCODE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/gi;
 
 export function redactNote(text: string, details: RedactionDetails): string {
   let out = text;
@@ -65,7 +65,30 @@ export function redactNote(text: string, details: RedactionDetails): string {
   }
   replaceWord(details.email, "[email]");
   replaceWord(details.lastName, "[surname]");
-  replaceWord(details.firstName ?? null, "[first name]");
+  // Case-sensitive, as names are written with a capital: "May" goes, "you may notice" stays.
+  const first = details.firstName?.trim();
+  if (first && first.length >= 2) out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escape(first)}(?![\\p{L}\\p{N}])`, "gu"), "[first name]");
   // The city is common words in a note ("London"), so it is left: on its own it does not identify anyone.
   return out;
+}
+
+const CLINIC_REF = /\b[A-Z]{2,5}-?\d{3,6}\b/g;
+const NHS_NUMBER = /\b\d{3}[\s-]?\d{3}[\s-]?\d{4}\b/g;
+const NUMERIC_DATE = /\b\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})\b/g;
+const WRITTEN_DATE = new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTHS.map((m) => `${m}|${m.slice(0, 3)}`).join("|")})\\.?,?\\s+\\d{2,4}\\b`, "gi");
+
+/**
+ * For text typed by a clinician that is not about one known patient (a question across patients or
+ * to the library): every email address, phone number, postcode, clinic reference, NHS number and
+ * date is replaced, whoever it belongs to. Names are checked separately, by the database.
+ */
+export function scrubTypedText(text: string): string {
+  return text
+    .replace(EMAIL, "[email]")
+    .replace(UK_PHONE, "[phone]")
+    .replace(UK_POSTCODE, "[postcode]")
+    .replace(NHS_NUMBER, "[number]")
+    .replace(CLINIC_REF, "[reference]")
+    .replace(NUMERIC_DATE, "[date]")
+    .replace(WRITTEN_DATE, "[date]");
 }

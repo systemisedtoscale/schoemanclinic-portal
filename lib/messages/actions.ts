@@ -13,7 +13,8 @@ import { extensionFor, fileKind } from "@/lib/files";
 import { stripImageMetadata } from "@/lib/image-metadata";
 import { MAX_FILES_PER_MESSAGE, MAX_MESSAGE_LENGTH, REACTIONS } from "@/lib/messages/constants";
 import { pushTo } from "@/lib/push/send";
-import { pendingClient } from "@/lib/supabase/pending";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingAdmin, pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type MessageFormState = { error?: string; sentAt?: number };
@@ -180,8 +181,11 @@ export async function postMessage(_state: MessageFormState, formData: FormData):
   if (error) return { error: readable(error.message) };
   // The others in the conversation who have not muted it hear about it on their devices.
   try {
-    const recipients = await (await pendingClient()).rpc("chat_push_recipients", { _channel: channel.data });
-    if (recipients.data?.length) after(() => pushTo(recipients.data));
+    const sender = user.id;
+    after(async () => {
+      const recipients = await pendingAdmin(createAdminClient()).rpc("chat_push_recipients", { _channel: channel.data, _sender: sender });
+      if (recipients.data?.length) await pushTo(recipients.data);
+    });
   } catch {
     console.error("Team message push not sent.");
   }

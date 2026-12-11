@@ -6,6 +6,7 @@
 
 create table private.ghl_admin_notes (
   patient_id uuid primary key references public.patient_profiles (id) on delete restrict,
+  contact_id text not null check (char_length(contact_id) between 1 and 100),
   note_id text not null check (char_length(note_id) between 1 and 100),
   updated_at timestamptz not null default now()
 );
@@ -24,6 +25,7 @@ as $$
   select jsonb_build_object(
     'contact_id', (select p.ghl_contact_id from public.patient_profiles p where p.id = _patient),
     'note_id', (select n.note_id from private.ghl_admin_notes n where n.patient_id = _patient),
+    'note_contact_id', (select n.contact_id from private.ghl_admin_notes n where n.patient_id = _patient),
     'next_appointment', (
       select jsonb_build_object('starts_at', a.starts_at, 'type', a.type, 'place', coalesce(l.name, ''), 'video', coalesce(l.kind = 'video', false), 'clinician', coalesce(pr.full_name, ''))
       from public.appointments a
@@ -55,18 +57,18 @@ create function public.ghl_admin_summary(_patient uuid)
 returns jsonb language sql stable security invoker set search_path = ''
 as $$ select private.ghl_admin_summary(_patient); $$;
 
-create function private.save_ghl_admin_note(_patient uuid, _note text)
+create function private.save_ghl_admin_note(_patient uuid, _contact text, _note text)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  insert into private.ghl_admin_notes (patient_id, note_id) values (_patient, _note)
-  on conflict (patient_id) do update set note_id = excluded.note_id, updated_at = now();
+  insert into private.ghl_admin_notes (patient_id, contact_id, note_id) values (_patient, _contact, _note)
+  on conflict (patient_id) do update set contact_id = excluded.contact_id, note_id = excluded.note_id, updated_at = now();
 $$;
-create function public.save_ghl_admin_note(_patient uuid, _note text)
+create function public.save_ghl_admin_note(_patient uuid, _contact text, _note text)
 returns void language sql security invoker set search_path = ''
-as $$ select private.save_ghl_admin_note(_patient, _note); $$;
+as $$ select private.save_ghl_admin_note(_patient, _contact, _note); $$;
 
-revoke all on function private.ghl_admin_summary(uuid), public.ghl_admin_summary(uuid), private.save_ghl_admin_note(uuid, text), public.save_ghl_admin_note(uuid, text) from public, anon, authenticated;
-grant execute on function private.ghl_admin_summary(uuid), public.ghl_admin_summary(uuid), private.save_ghl_admin_note(uuid, text), public.save_ghl_admin_note(uuid, text) to service_role;
+revoke all on function private.ghl_admin_summary(uuid), public.ghl_admin_summary(uuid), private.save_ghl_admin_note(uuid, text, text), public.save_ghl_admin_note(uuid, text, text) from public, anon, authenticated;
+grant execute on function private.ghl_admin_summary(uuid), public.ghl_admin_summary(uuid), private.save_ghl_admin_note(uuid, text, text), public.save_ghl_admin_note(uuid, text, text) to service_role;

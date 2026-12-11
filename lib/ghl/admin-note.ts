@@ -3,7 +3,7 @@ import "server-only";
 import { londonParts } from "@/lib/calendar/time";
 import { isGhlConfigured } from "@/lib/env";
 import { formatDate, formatDayDate } from "@/lib/format";
-import { addContactNote, GhlError, updateContactNote } from "@/lib/ghl/client";
+import { addContactNote, deleteContactNote, GhlError, updateContactNote } from "@/lib/ghl/client";
 import { SUPPLY_STATUS_LABELS, type SupplyStatus } from "@/lib/supply-orders/constants";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pendingAdmin } from "@/lib/supabase/pending";
@@ -11,6 +11,7 @@ import { pendingAdmin } from "@/lib/supabase/pending";
 type Summary = {
   contact_id: string | null;
   note_id: string | null;
+  note_contact_id: string | null;
   next_appointment: { starts_at: string; type: string; place: string; video: boolean; clinician: string } | null;
   orders: { supplier: string; kind: string; sent_on: string; status: SupplyStatus; tracking: string | null }[];
   repeat: { status: string; paid: boolean; withdrawn: boolean; requested_at: string } | null;
@@ -67,6 +68,11 @@ export async function refreshAdminNote(patientId: string): Promise<void> {
     const summary = data as unknown as Summary;
     if (!summary.contact_id) return;
     const text = noteText(summary);
+    // The contact changed (relinked): the old contact loses this patient's note.
+    if (summary.note_id && summary.note_contact_id && summary.note_contact_id !== summary.contact_id) {
+      await deleteContactNote(summary.note_contact_id, summary.note_id).catch(() => console.error("Old GoHighLevel admin note not removed."));
+      summary.note_id = null;
+    }
     if (summary.note_id) {
       try {
         await updateContactNote(summary.contact_id, summary.note_id, text);
@@ -76,7 +82,7 @@ export async function refreshAdminNote(patientId: string): Promise<void> {
       }
     }
     const noteId = await addContactNote(summary.contact_id, text);
-    await admin.rpc("save_ghl_admin_note", { _patient: patientId, _note: noteId });
+    await admin.rpc("save_ghl_admin_note", { _patient: patientId, _contact: summary.contact_id, _note: noteId });
   } catch {
     console.error("GoHighLevel admin note not updated.");
   }

@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     getUnreadMessageCount().catch(() => 0),
   ]);
   const recentNotice = notice.data && Date.now() - Date.parse(notice.data.created_at) < 15 * 60_000 ? notice.data : null;
-  if (recentNotice) return json({ title: recentNotice.title, body: recentNotice.body ?? "", link: recentNotice.link?.startsWith("/") ? recentNotice.link : "/clinic" });
+  if (recentNotice) return json({ title: recentNotice.title, body: recentNotice.body ?? "", link: recentNotice.link && /^\/(?![/\\])/.test(recentNotice.link) ? recentNotice.link : "/clinic" });
   if (unread > 0) return json({ title: unread === 1 ? "A new team message" : `${unread} unread team messages`, body: unread === 1 ? "Open Clinic Hub to read it." : "Open Clinic Hub to read them.", link: "/clinic/messages" });
   return json({ title: "Clinic Hub", body: "There is something new for you.", link: "/clinic" });
 }

@@ -19,7 +19,7 @@ select lives_ok($$ insert into public.push_subscriptions (endpoint) values ('htt
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
 select is((select count(*)::int from public.push_subscriptions), 0, 'a PA does not see the doctor''s device');
-select is((select count(*)::int from (delete from public.push_subscriptions returning 1) gone), 0, 'nor remove it');
+select results_eq($$ with gone as (delete from public.push_subscriptions returning 1) select count(*)::int from gone $$, $$ values (0) $$, 'nor remove it');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000011');
 select throws_ok($$ insert into public.push_subscriptions (endpoint) values ('https://fcm.googleapis.com/fcm/send/test-patient') $$, '42501', null, 'a patient does not add a device here');

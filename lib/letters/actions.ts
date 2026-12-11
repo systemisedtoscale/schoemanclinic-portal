@@ -182,7 +182,7 @@ export async function draftLetterFromNote(patientId: string, letterId: string): 
     doctorName: fullName,
     noteTitle: redactNote(input.note.title, { ...input.patient, firstName: input.patient.firstName }),
     noteBody: redactNote(input.note.body, { ...input.patient, firstName: input.patient.firstName }),
-    bloodResults: letter.content.blood_results,
+    bloodResults: redactNote(letter.content.blood_results, { ...input.patient, firstName: input.patient.firstName }),
     library: await libraryForAi(["example_letter", "protocol", "guide"], 150_000),
   });
 }

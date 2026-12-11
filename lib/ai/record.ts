@@ -1,6 +1,5 @@
 import "server-only";
 
-import { firstNamePattern } from "@/lib/ai/first-name";
 import { redactNote } from "@/lib/letters/redact";
 import { readContent, SECTIONS } from "@/lib/letters/sections";
 import { WEARABLE_METRICS, type WearableMetric } from "@/lib/wearables/metrics";
@@ -36,8 +35,7 @@ export async function recordForAi(patientId: string, options: { anonymous?: bool
     .maybeSingle();
   if (!patient.data) return null;
   const p = patient.data;
-  const firstName = firstNamePattern(p.first_name);
-  const hideName = (text: string) => (firstName ? text.replace(firstName, "[first name]") : text);
+  const hideName = (text: string) => text;
   const clean = (text: string) =>
     hideName(redactNote(text, {
       firstName: p.first_name,

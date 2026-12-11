@@ -268,9 +268,10 @@ export type PendingDatabase = Omit<Database, "public"> & {
       log_results_export: { Args: { _patient: string; _reports: string[] }; Returns: undefined };
       log_admin_overview_view: { Args: Record<string, never>; Returns: undefined };
       ghl_admin_summary: { Args: { _patient: string }; Returns: Json };
-      save_ghl_admin_note: { Args: { _patient: string; _note: string }; Returns: undefined };
+      save_ghl_admin_note: { Args: { _patient: string; _contact: string; _note: string }; Returns: undefined };
       environment_alert_recipients: { Args: { _outcode: string }; Returns: { user_id: string }[] };
-      chat_push_recipients: { Args: { _channel: string }; Returns: string[] };
+      chat_push_recipients: { Args: { _channel: string; _sender: string }; Returns: string[] };
+      text_names_patient: { Args: { _text: string }; Returns: boolean };
       set_appointment_video_link: { Args: { _appointment: string; _link: string | null }; Returns: undefined };
       save_rule_flags: { Args: { _patient: string; _flags: Json }; Returns: undefined };
       save_overnight_review: { Args: { _patient: string; _model: string; _items: Json }; Returns: string };

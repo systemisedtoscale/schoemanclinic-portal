@@ -27,14 +27,19 @@ create policy "People see their own devices" on public.push_subscriptions
   using (user_id = (select auth.uid()));
 create policy "Active staff add a device of their own" on public.push_subscriptions
   for insert to authenticated
-  with check (user_id = (select auth.uid()) and ((select private.is_clinical_staff()) or (select private.has_role('admin'))));
+  with check (
+    user_id = (select auth.uid())
+    and ((select private.is_clinical_staff()) or (select private.has_role('admin')))
+    -- Ten devices a person at most.
+    and (select count(*) from public.push_subscriptions s where s.user_id = (select auth.uid())) < 10
+  );
 create policy "People remove their own devices" on public.push_subscriptions
   for delete to authenticated
   using (user_id = (select auth.uid()));
 
--- Who should hear about a new message in a conversation: its other members who have not muted it.
--- Only a member of that conversation may ask.
-create function private.chat_push_recipients(_channel uuid)
+-- Who should hear about a new message in a conversation: its other active members who have not muted
+-- it. For the server only, after a message is posted, so nobody can learn who muted what.
+create function private.chat_push_recipients(_channel uuid, _sender uuid)
 returns setof uuid
 language sql
 stable
@@ -43,14 +48,15 @@ set search_path = ''
 as $$
   select m.user_id
   from public.chat_members m
+  join public.profiles p on p.id = m.user_id and p.status = 'active'
   where m.channel_id = _channel
     and m.left_at is null
-    and m.user_id <> (select auth.uid())
-    and exists (select 1 from public.chat_members me where me.channel_id = _channel and me.user_id = (select auth.uid()) and me.left_at is null)
+    and m.user_id <> _sender
+    and exists (select 1 from public.chat_members me where me.channel_id = _channel and me.user_id = _sender and me.left_at is null)
     and not exists (select 1 from public.chat_mutes x where x.channel_id = _channel and x.user_id = m.user_id and x.muted);
 $$;
-create function public.chat_push_recipients(_channel uuid)
+create function public.chat_push_recipients(_channel uuid, _sender uuid)
 returns setof uuid language sql stable security invoker set search_path = ''
-as $$ select * from private.chat_push_recipients(_channel); $$;
-revoke all on function private.chat_push_recipients(uuid), public.chat_push_recipients(uuid) from public, anon, authenticated;
-grant execute on function private.chat_push_recipients(uuid), public.chat_push_recipients(uuid) to authenticated;
+as $$ select * from private.chat_push_recipients(_channel, _sender); $$;
+revoke all on function private.chat_push_recipients(uuid, uuid), public.chat_push_recipients(uuid, uuid) from public, anon, authenticated;
+grant execute on function private.chat_push_recipients(uuid, uuid), public.chat_push_recipients(uuid, uuid) to service_role;

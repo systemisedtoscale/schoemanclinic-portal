@@ -9,13 +9,20 @@ import { recordForAi, type RecordSource } from "@/lib/ai/record";
 import { getCurrentUser } from "@/lib/auth/session";
 import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { FOLLOW_UP_KINDS, FOLLOW_UP_STATUSES, type FollowUpKind, type FollowUpStatus } from "@/lib/follow-up/steps";
-import { redactNote } from "@/lib/letters/redact";
+import { redactNote, scrubTypedText } from "@/lib/letters/redact";
 import { pendingClient } from "@/lib/supabase/pending";
 
 export type AskResult = { answer?: string; sources?: RecordSource[]; patients?: { id: string; name: string; clinicRef: string; detail: string }[]; error?: string };
 
 const OFF = "The assistant is switched off until the clinic's Anthropic account is set up.";
 const TOO_MANY = "Too many questions in the last hour. Please try again later.";
+const NAMED = "Please leave patients' names out of the question. To ask about one patient, open their record and ask there.";
+
+/** Does the text name a patient the person can open? Asked of the database; on any doubt, treated as yes. */
+async function namesAPatient(text: string): Promise<boolean> {
+  const { data, error } = await (await pendingClient()).rpc("text_names_patient", { _text: text });
+  return Boolean(error) || data === true;
+}
 const questionSchema = z.string().trim().min(5, "Ask a question of at least a few words.").max(1000, "Keep the question under 1,000 characters.");
 const answerSchema = z.object({ answer: z.string(), sources: z.array(z.string()) });
 
@@ -45,6 +52,9 @@ export async function askRecord(patientId: string, question: string): Promise<As
   if (!(await allowAuthAttempt("assistant", user.email))) return { error: TOO_MANY };
   const record = await recordForAi(ids.data);
   if (!record) return { error: "That record could not be found." };
+  // This patient's own details are taken out; any other patient named is refused.
+  const asked = scrubTypedText(record.clean(q.data));
+  if (await namesAPatient(asked)) return { error: "Please leave other patients' names out of the question." };
   if (!(await logUse("ask_record", ids.data))) return { error: "You cannot ask about this record." };
   const docs = await libraryForAi(["protocol", "guide", "research", "other"], 200_000);
   const library = libraryBlock(docs);
@@ -58,7 +68,7 @@ export async function askRecord(patientId: string, question: string): Promise<As
       ],
       output_config: { effort: "medium", format: betaZodOutputFormat(answerSchema) },
       messages: [
-        { role: "user", content: `The patient's record:\n\n${record.text}\n\nQuestion from the clinician: ${record.clean(q.data)}\n\nAnswer from the record and the library only, citing ids. List in "sources" every id you cited.` },
+        { role: "user", content: `The patient's record:\n\n${record.text}\n\nQuestion from the clinician: ${asked}\n\nAnswer from the record and the library only, citing ids. List in "sources" every id you cited.` },
       ],
     });
     if (response.stop_reason === "refusal" || !response.parsed_output) return { error: "No answer came back. Try asking it another way." };
@@ -84,7 +94,16 @@ export async function askPanel(question: string): Promise<AskResult> {
   if (!(await allowAuthAttempt("assistant", user.email))) return { error: TOO_MANY };
   if (!(await logUse("ask_panel", null))) return { error: "Only the clinic team can ask this." };
   const supabase = await pendingClient();
+  const asked = scrubTypedText(q.data);
+  if (await namesAPatient(asked)) return { error: NAMED };
   const found = new Map<string, { id: string; name: string; clinicRef: string; detail: string }>();
+  // Claude sees a token for each patient (P1, P2...), never the clinic reference; mapped back here.
+  const tokens = new Map<string, string>();
+  const token = (clinicRef: string | undefined) => {
+    if (!clinicRef) return null;
+    if (!tokens.has(clinicRef)) tokens.set(clinicRef, `P${tokens.size + 1}`);
+    return tokens.get(clinicRef)!;
+  };
   const remember = (id: string, name: string, clinicRef: string, detail: string) => {
     if (found.size < 200) found.set(id, { id, name, clinicRef, detail });
   };
@@ -98,7 +117,7 @@ export async function askPanel(question: string): Promise<AskResult> {
         const { data, error } = await supabase.rpc("panel_latest_marker", { _marker: marker, _min: min, _max: max });
         if (error) return "The lookup failed.";
         for (const r of data ?? []) remember(r.patient_id, r.patient_name, r.clinic_ref, `${r.marker} ${r.value} ${r.unit ?? ""} on ${r.sampled_on}`);
-        return JSON.stringify((data ?? []).map((r) => ({ ref: r.clinic_ref, marker: r.marker, value: r.value, unit: r.unit, sampled_on: r.sampled_on })));
+        return JSON.stringify((data ?? []).map((r) => ({ ref: token(r.clinic_ref), marker: r.marker, value: r.value, unit: r.unit, sampled_on: r.sampled_on })));
       },
     }),
     betaZodTool({
@@ -109,7 +128,7 @@ export async function askPanel(question: string): Promise<AskResult> {
         const { data, error } = await supabase.rpc("panel_on_medicine", { _name: name });
         if (error) return "The lookup failed.";
         for (const r of data ?? []) remember(r.patient_id, r.patient_name, r.clinic_ref, `${r.medicine}${r.dose ? ` ${r.dose}` : ""} since ${r.started_on}`);
-        return JSON.stringify((data ?? []).map((r) => ({ ref: r.clinic_ref, medicine: r.medicine, dose: r.dose, kind: r.kind, since: r.started_on })));
+        return JSON.stringify((data ?? []).map((r) => ({ ref: token(r.clinic_ref), medicine: r.medicine, dose: r.dose, kind: r.kind, since: r.started_on })));
       },
     }),
     betaZodTool({
@@ -120,7 +139,7 @@ export async function askPanel(question: string): Promise<AskResult> {
         const { data, error } = await supabase.rpc("panel_with_diagnosis", { _label: label });
         if (error) return "The lookup failed.";
         for (const r of data ?? []) remember(r.patient_id, r.patient_name, r.clinic_ref, `${r.diagnosis} (${r.status})`);
-        return JSON.stringify((data ?? []).map((r) => ({ ref: r.clinic_ref, diagnosis: r.diagnosis, status: r.status, since: r.diagnosed_on })));
+        return JSON.stringify((data ?? []).map((r) => ({ ref: token(r.clinic_ref), diagnosis: r.diagnosis, status: r.status, since: r.diagnosed_on })));
       },
     }),
     betaZodTool({
@@ -133,7 +152,7 @@ export async function askPanel(question: string): Promise<AskResult> {
         const { data: refs } = await supabase.from("patient_profiles").select("id, clinic_ref").in("id", (data ?? []).map((r) => r.patient_id));
         const refOf = new Map((refs ?? []).map((r) => [r.id, r.clinic_ref]));
         for (const r of data ?? []) remember(r.patient_id, r.patient_name, refOf.get(r.patient_id) ?? "", `Appointment ${r.starts_at.slice(0, 16).replace("T", " ")}`);
-        return JSON.stringify((data ?? []).map((r) => ({ ref: refOf.get(r.patient_id), appointment: r.starts_at })));
+        return JSON.stringify((data ?? []).map((r) => ({ ref: token(refOf.get(r.patient_id)), appointment: r.starts_at })));
       },
     }),
   ];
@@ -142,12 +161,17 @@ export async function askPanel(question: string): Promise<AskResult> {
     const final = await claude().beta.messages.toolRunner({
       model: AI_MODEL,
       max_tokens: 6000,
-      system: `${HOUSE_RULES}\nYou answer questions about the clinic's patients using only the lookups given. Patients are identified by clinic reference (such as SC-004821), never by name. Say how many patients match and summarise; the screen lists them with names. If no lookup fits the question, say what you can and cannot look up.`,
+      system: `${HOUSE_RULES}\nYou answer questions about the clinic's patients using only the lookups given. Patients are identified by a token (such as P3), never by name. Say how many patients match and summarise; the screen lists them with names. If no lookup fits the question, say what you can and cannot look up.`,
       output_config: { effort: "low" },
       tools,
-      messages: [{ role: "user", content: q.data }],
+      messages: [{ role: "user", content: asked }],
     });
-    const text = final.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
+    const byToken = new Map([...tokens].map(([ref, t]) => [t, ref]));
+    const text = final.content
+      .flatMap((b) => (b.type === "text" ? [b.text] : []))
+      .join("\n")
+      .trim()
+      .replace(/\bP\d+\b/g, (t) => byToken.get(t) ?? t);
     if (final.stop_reason === "refusal" || !text) return { error: "No answer came back. Try asking it another way." };
     return { answer: text, patients: [...found.values()] };
   } catch (error) {
@@ -163,6 +187,8 @@ export async function askLibrary(question: string): Promise<AskResult> {
   const q = questionSchema.safeParse(question);
   if (!q.success) return { error: q.error.issues[0]?.message };
   if (!(await allowAuthAttempt("assistant", user.email))) return { error: TOO_MANY };
+  const asked = scrubTypedText(q.data);
+  if (await namesAPatient(asked)) return { error: NAMED };
   const docs = await libraryForAi(undefined, 600_000);
   if (docs.length === 0) return { error: "The library is empty. Add the clinic's protocols and research first." };
   if (!(await logUse("ask_library", null))) return { error: "Only the clinic team can ask this." };
@@ -176,7 +202,7 @@ export async function askLibrary(question: string): Promise<AskResult> {
         { type: "text", text: library.text, cache_control: { type: "ephemeral" } },
       ],
       output_config: { effort: "medium", format: betaZodOutputFormat(answerSchema) },
-      messages: [{ role: "user", content: `${q.data}\n\nCite documents by id and list every id you cited in "sources".` }],
+      messages: [{ role: "user", content: `${asked}\n\nCite documents by id and list every id you cited in "sources".` }],
     });
     if (response.stop_reason === "refusal" || !response.parsed_output) return { error: "No answer came back. Try asking it another way." };
     const titles = new Map(docs.map((d, i) => [`K${i + 1}`, d.title]));

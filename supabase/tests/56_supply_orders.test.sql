@@ -44,7 +44,7 @@ select pg_temp.become('a0000000-0000-4000-8000-000000000007');
 select throws_ok($$ insert into public.supply_orders (patient_id, supplier, kind, items) values ('d0000000-0000-4000-8000-000000000001', 'Amrita', 'supplement', 'x') $$, '42501', null, 'a nurse does not record orders');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
-select is((select count(*)::int from (update public.suppliers set active = false returning 1) changed), 0, 'a PA does not change the supplier list');
+select results_eq($$ with changed as (update public.suppliers set active = false returning 1) select count(*)::int from changed $$, $$ values (0) $$, 'a PA does not change the supplier list');
 select throws_ok($$ insert into public.supply_orders (patient_id, supplier, kind, items, repeat_request_id) values ('d0000000-0000-4000-8000-000000000002', 'Zen Pharmacy', 'prescription', 'x', 'e1000000-0000-4000-8000-000000000001') $$, '42501', null, 'an order cannot point at another patient''s request');
 reset role;
 
