@@ -13,8 +13,8 @@ import { SECTION_MAX, SECTIONS, type SectionKey } from "@/lib/letters/sections";
  *
  * What is sent: the note with the patient's surname, date of birth, address, postcode, phone, email
  * and clinic reference taken out (lib/letters/redact.ts, which also takes out any email, UK phone
- * number or postcode), the patient's first name, the doctor's name and any blood results already in
- * the letter. Other people named in a transcript are not taken out: the doctor starts a draft only
+ * number or postcode), the doctor's name and any blood results already in the letter (redacted the
+ * same way). The patient's first name is sent as "[first name]" and put back in Clinic Hub. Other people named in a transcript are not taken out: the doctor starts a draft only
  * from a note they have checked.
  */
 
