@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getNhsWebsiteApiKey } from "@/lib/env";
+import { getNhsWebsiteApiBase, getNhsWebsiteApiKey } from "@/lib/env";
 
 /**
  * What a doctor sees beside a medicine as they type it: the NHS website's own words on taking it
@@ -22,7 +22,6 @@ export type MedicineInfo = {
   sections: MedicineSection[];
 };
 
-const API = "https://api.service.nhs.uk/nhs-website-content/medicines/";
 const WANTED = /other medicines|interact|pregnan|breastfeed|side effect|who can and cannot|cannot take|can and cannot/i;
 const MAX_TEXT = 1200;
 
@@ -85,7 +84,7 @@ export async function getMedicineInfo(rawName: string): Promise<MedicineInfo> {
   if (!key || !slug) return { ...base, nhsUrl: `https://www.nhs.uk/search/results?q=${query}` };
 
   try {
-    const response = await fetch(`${API}${slug}/?modules=true`, {
+    const response = await fetch(`${getNhsWebsiteApiBase()}${slug}/?modules=true`, {
       headers: { apikey: key, accept: "application/json" },
       signal: AbortSignal.timeout(6000),
       // The key goes only to the NHS: a redirect elsewhere is refused, not followed.
