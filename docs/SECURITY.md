@@ -1063,7 +1063,7 @@ In the tenth run (invitations), the app was a production build of a copy of the 
 
 #### S-466 Free text from the note reaches GoHighLevel, guarded only by a hint on the form [2026-12]
 
-**Partly fixed before commit [2026-12]:** follow-up interval and bloods choice are accepted only from their lists; the task titles from the brief are fixed ("Book a follow-up appointment in 6 weeks", "Arrange a blood test"); a task naming a blood marker is refused. Free-text admin tasks still rest on the hint: open for the clinic to decide whether to limit them to a fixed list.
+**Partly fixed before commit [2026-12]:** follow-up interval and bloods choice are accepted only from their lists; the task titles from the brief are fixed ("Book a follow-up appointment in 6 weeks", "Arrange a blood test"); a task naming a blood marker is refused. Free-text admin tasks still rest on the hint. **Decided 11 December 2026: admin tasks stay free text** (accepted risk; the form warns, and a task naming a blood marker is refused).
 
 - **Status:** OPEN [2026-12], seventy-first review, from the uncommitted code; not run.
 - **Files:** `lib/notes/actions.ts` (`taskSchema`: `task` any text up to 200 characters; `afterSigning`: `` `Book a follow-up appointment in ${sections.follow_up_in}` `` and `` `Arrange a blood test (${sections.bloods_required.toLowerCase()})` ``), `lib/notes/structure.ts` (`readSections` accepts any text up to 10,000 characters for `follow_up_in` and `bloods_required`; `FOLLOW_UP_IN` and `BLOODS_REQUIRED` are used by the form only), `lib/ghl/consult-tasks.ts` (``title: `${t.task} (${t.who})` ``).

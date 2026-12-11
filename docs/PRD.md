@@ -463,6 +463,7 @@ Built on `feat/after-gina-call` (section 5 has the detail):
 - **Air quality and pollen alerts** for patients who agreed to environmental data. Built; off with environmental data.
 - **Structured consultation notes** from Dr Schoeman's prototype. Built; closes question 60.
 - [2026-12] **The note form laid out as her prototype:** shortcuts, linked appointment, sign on a new note, admin tasks to GoHighLevel and the follow-up and bloods brief. Built, uncommitted on `feat/notes-like-prototype`.
+- [2026-12] **Decided: admin tasks on a note stay free text** (not a fixed list). The form warns they go to GoHighLevel with no clinical detail, and a task naming a blood marker is refused.
 
 Also recorded: Oura, WHOOP, Stripe and Anthropic keys provided; Garmin applied for; Zepp and Hume to be emailed; NHS website API onboarding submitted (question 63a in progress); website go-live planned for Tuesday 15 December 2026, with a Semble audit first (question 66); WhatsApp calls unresolved (question 65). Keys being provided does not switch anything on: each feature stays as its section 5 row says until the switch is set.
 
