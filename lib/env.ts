@@ -417,6 +417,17 @@ export function getNhsWebsiteApiKey(): string | null {
   return value && /^[A-Za-z0-9_-]{16,128}$/.test(value) ? value : null;
 }
 
+/**
+ * Which NHS website content environment the key belongs to: "integration" while the clinic waits for
+ * NHS England to approve production (onboarding), else production.
+ */
+export function getNhsWebsiteApiBase(): string {
+  assertServer();
+  return process.env.NHS_WEBSITE_API_ENV === "integration"
+    ? "https://int.api.service.nhs.uk/nhs-website-content/medicines/"
+    : "https://api.service.nhs.uk/nhs-website-content/medicines/";
+}
+
 /** Server-only session variables, for lib/supabase/session-cookies.ts. */
 export function getSessionEnv(): z.infer<typeof sessionSchema> {
   assertServer();
