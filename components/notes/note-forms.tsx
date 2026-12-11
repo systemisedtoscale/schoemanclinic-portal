@@ -31,16 +31,23 @@ function Fields({ idPrefix, title, sections, options }: { idPrefix: string; titl
             <div className="flex flex-col gap-4 border-t border-surface-border p-4">
               {group.fields.map((field) => (
                 <div key={field.key} className="flex flex-col gap-1.5">
-                  <Label htmlFor={`${idPrefix}-${field.key}`}>{field.label}</Label>
-                  {field.hint ? <span className="type-small -mt-1 text-content-muted">{field.hint}</span> : null}
+                  <Label htmlFor={`${idPrefix}-${field.key}`} className={group.fields.length === 1 ? "sr-only" : undefined}>
+                    {field.label}
+                  </Label>
+                  {field.hint ? (
+                    <span id={`${idPrefix}-${field.key}-hint`} className="type-small -mt-1 text-content-muted">
+                      {field.hint}
+                    </span>
+                  ) : null}
                   {field.single ? (
-                    <Input id={`${idPrefix}-${field.key}`} name={`s_${field.key}`} defaultValue={sections[field.key] ?? ""} maxLength={10000} />
+                    <Input id={`${idPrefix}-${field.key}`} name={`s_${field.key}`} defaultValue={sections[field.key] ?? ""} maxLength={10000} aria-describedby={field.hint ? `${idPrefix}-${field.key}-hint` : undefined} />
                   ) : (
                     <Textarea
                       id={`${idPrefix}-${field.key}`}
                       name={`s_${field.key}`}
                       defaultValue={sections[field.key] ?? ""}
                       maxLength={10000}
+                      aria-describedby={field.hint ? `${idPrefix}-${field.key}-hint` : undefined}
                       className={field.key === "further_notes" || group.fields.length === 1 ? "min-h-32" : "min-h-16"}
                     />
                   )}

@@ -579,7 +579,7 @@ export default async function PatientRecordPage({
                 <TableHead>Birch pollen</TableHead>
                 <TableHead>UV</TableHead>
                 <TableHead>Max / min °C</TableHead>
-                <TableHead>High</TableHead>
+                <TableHead>High today</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -600,7 +600,7 @@ export default async function PatientRecordPage({
               ))}
             </TableBody>
           </Table>
-          <p className="type-small text-content-muted">Air in micrograms per cubic metre, pollen in grains per cubic metre.</p>
+          <p className="type-small text-content-muted">Air in micrograms per cubic metre, pollen in grains per cubic metre. High: PM2.5 36+, PM10 51+, ozone 101+ (UK Daily Air Quality Index), grass pollen 50+, birch pollen 80+ (Met Office).</p>
         </section>
       ) : null}
 

@@ -15,6 +15,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "The Schoeman Clinic's portal for patients and the clinic team.",
     start_url: "/",
     scope: "/",
+    lang: "en-GB",
     display: "standalone",
     background_color: colour.surface,
     theme_color: colour.surface,

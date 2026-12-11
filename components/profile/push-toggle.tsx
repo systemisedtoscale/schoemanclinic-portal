@@ -12,7 +12,7 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-type State = "checking" | "unsupported" | "off" | "on" | "blocked";
+type State = "checking" | "unsupported" | "not-set-up" | "off" | "on" | "blocked";
 
 /**
  * Turns notifications on for this phone or computer: new team messages and tomorrow's list arrive
@@ -26,7 +26,11 @@ export function PushToggle({ publicKey }: { publicKey: string | null }) {
   React.useEffect(() => {
     let live = true;
     (async () => {
-      if (!publicKey || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      if (!publicKey) {
+        if (live) setState("not-set-up");
+        return;
+      }
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
         if (live) setState("unsupported");
         return;
       }
@@ -78,6 +82,8 @@ export function PushToggle({ publicKey }: { publicKey: string | null }) {
       }
       setState("off");
       setMessage("Notifications are off for this device.");
+    } catch {
+      setMessage("Notifications could not be turned off for this device.");
     } finally {
       setBusy(false);
     }
@@ -88,7 +94,9 @@ export function PushToggle({ publicKey }: { publicKey: string | null }) {
       <p className="type-small text-content-muted">
         New team messages and your appointments for the next day, even when Clinic Hub is closed. The notification only says there is something new: the detail stays in Clinic Hub.
       </p>
-      {state === "checking" ? null : state === "unsupported" ? (
+      {state === "checking" ? null : state === "not-set-up" ? (
+        <p className="type-small text-content-muted">Notifications on devices are not set up yet.</p>
+      ) : state === "unsupported" ? (
         <p className="type-small text-content-muted">
           This browser cannot show notifications. On an iPhone or iPad, first add Clinic Hub to your Home Screen: tap Share, then Add to Home Screen. Open it from there and come back to this page.
         </p>
@@ -107,11 +115,9 @@ export function PushToggle({ publicKey }: { publicKey: string | null }) {
           </Button>
         </div>
       )}
-      {message ? (
-        <p className="type-small" role="status">
-          {message}
-        </p>
-      ) : null}
+      <p className="type-small" role="status">
+        {message ?? ""}
+      </p>
     </div>
   );
 }

@@ -59,7 +59,7 @@ export async function sendTomorrowLists(): Promise<{ clinicians: number; failed:
         const sent = await sendEmail({
           to,
           idempotencyKey: `clinician-day-${staffId}-${tomorrow}`,
-          ...clinicianDayEmail({ siteUrl, firstName: first.profile?.full_name?.split(" ")[0], day: tomorrow, lines, diaryUrl }),
+          ...clinicianDayEmail({ siteUrl, firstName: first.profile?.full_name?.replace(/^(Dr|Prof|Mr|Mrs|Ms|Miss|Mx)\.?\s+/i, "").split(" ")[0], day: tomorrow, lines, diaryUrl }),
         });
         if (!sent.ok) failed += 1;
       }

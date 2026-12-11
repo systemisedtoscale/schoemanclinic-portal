@@ -27,7 +27,7 @@ const FILTERS = [
   // One person can take WhatsApp and another email (Zoe, 11 December 2026). By each conversation's latest message.
   { key: "whatsapp", label: "WhatsApp" },
   { key: "email", label: "Email" },
-  { key: "messages", label: "All messages" },
+  { key: "messages", label: "Patient messages" },
   { key: "questions", label: "Portal questions" },
   { key: "contacts", label: "Other contacts" },
 ] as const;

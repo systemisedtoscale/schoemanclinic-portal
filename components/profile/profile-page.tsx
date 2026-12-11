@@ -184,7 +184,7 @@ export async function ProfilePage({ area, tab }: { area: Area; tab?: string }) {
           <NotificationsForm values={preferences} />
         </ProfileSection>
         {area === "clinic" ? (
-          <ProfileSection title="On this phone or computer" description="Clinic Hub can tap you on the shoulder when something new comes in.">
+          <ProfileSection title="On this phone or computer" description="Clinic Hub can tell you on this device when something new comes in.">
             <PushToggle publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null} />
           </ProfileSection>
         ) : null}
