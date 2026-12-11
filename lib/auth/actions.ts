@@ -53,10 +53,11 @@ export async function signIn(_state: AuthFormState, formData: FormData): Promise
     return { error: NO_ACCESS, email };
   }
   await recordSessionKind(user);
-  // Every sign-in starts tidy: the Dashboard (or the portal's Home), with the sidebar folded to icons
-  // and its sections closed (clinic decision, 4 December 2026).
+  // Every sign-in starts tidy: the Dashboard (or the portal's Home), with the sidebar open and its
+  // sections folded, apart from the one holding the current page (changed 11 December 2026; it was
+  // folded to icons from 4 December).
   const cookieStore = await cookies();
-  cookieStore.set(SIDEBAR_COOKIE, "collapsed", { path: "/", maxAge: 31_536_000, sameSite: "lax" });
+  cookieStore.set(SIDEBAR_COOKIE, "open", { path: "/", maxAge: 31_536_000, sameSite: "lax" });
   cookieStore.delete(SECTIONS_COOKIE);
   const returnPath = parseReturnPath(formData.get("next"));
   redirect(returnPath && user.isStaff ? returnPath : home);
