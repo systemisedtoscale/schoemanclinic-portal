@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/auth/session";
+import { refreshAdminNote } from "@/lib/ghl/admin-note";
 import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { isDay } from "@/lib/calendar/time";
 import { getPortalPatientId } from "@/lib/data/education";
@@ -243,6 +245,10 @@ export async function decideRepeat(_state: PrescriptionFormState, formData: Form
   }
   revalidatePath("/clinic/prescriptions", "layout");
   revalidatePath("/portal/prescriptions", "layout");
+  if (request.data) {
+    const patient = request.data.patient_id;
+    after(() => refreshAdminNote(patient));
+  }
   return { saved, sentAt: Date.now() };
 }
 

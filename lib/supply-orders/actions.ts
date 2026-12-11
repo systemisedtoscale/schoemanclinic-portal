@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/auth/session";
+import { refreshAdminNote } from "@/lib/ghl/admin-note";
 import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { SUPPLY_STATUSES } from "@/lib/supply-orders/constants";
 import { isDay } from "@/lib/calendar/time";
@@ -77,6 +79,7 @@ export async function recordSupplyOrder(_state: SupplyFormState, formData: FormD
   });
   if (error) return { error: GENERIC };
   revalidatePath(`/clinic/patients/${d.patientId}`);
+  after(() => refreshAdminNote(d.patientId));
   return { saved: "Order added. The patient can see it on their prescriptions page.", sentAt: Date.now() };
 }
 
@@ -114,6 +117,7 @@ export async function updateSupplyOrder(_state: SupplyFormState, formData: FormD
     .select("id");
   if (error || !data?.length) return { error: GENERIC };
   revalidatePath(`/clinic/patients/${d.patientId}`);
+  after(() => refreshAdminNote(d.patientId));
   // The patient hears when an order is dispatched or delivered: never what it is or where from.
   // Only moving forward tells them, once: an order set back and forth does not message them each time.
   const rank = { sent: 0, preparing: 1, dispatched: 2, delivered: 3, cancelled: -1 } as const;

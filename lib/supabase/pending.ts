@@ -255,6 +255,8 @@ export type PendingDatabase = Omit<Database, "public"> & {
       set_record_flag_status: { Args: { _flag: string; _status: string }; Returns: undefined };
       log_results_export: { Args: { _patient: string; _reports: string[] }; Returns: undefined };
       log_admin_overview_view: { Args: Record<string, never>; Returns: undefined };
+      ghl_admin_summary: { Args: { _patient: string }; Returns: Json };
+      save_ghl_admin_note: { Args: { _patient: string; _note: string }; Returns: undefined };
       chat_push_recipients: { Args: { _channel: string }; Returns: string[] };
       set_appointment_video_link: { Args: { _appointment: string; _link: string | null }; Returns: undefined };
       save_rule_flags: { Args: { _patient: string; _flags: Json }; Returns: undefined };

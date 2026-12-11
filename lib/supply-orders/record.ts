@@ -1,5 +1,8 @@
 import "server-only";
 
+import { after } from "next/server";
+
+import { refreshAdminNote } from "@/lib/ghl/admin-note";
 import { pendingClient } from "@/lib/supabase/pending";
 
 /**
@@ -17,4 +20,5 @@ export async function recordSentOrder({ patientId, requestId, supplier, items }:
     repeat_request_id: requestId,
   });
   if (error) console.error("Order sent but not added to the patient's tracking.");
+  else after(() => refreshAdminNote(patientId));
 }

@@ -11,6 +11,7 @@ import { sendRunOutReminders } from "@/lib/prescriptions/reminders";
 import { syncWearables } from "@/lib/wearables/sync";
 import { continueImport, mirrorRecent } from "@/lib/patient-messages/sync";
 import { syncEnvironment } from "@/lib/environment/sync";
+import { refreshRecentAdminNotes } from "@/lib/ghl/admin-note";
 import { emailUnreadMentions } from "@/lib/messages/mention-emails";
 
 // A daily run can read many wearables; Vercel allows up to a minute on this plan.
@@ -52,6 +53,8 @@ export async function GET(request: NextRequest) {
   const imported = await continueImport(15_000).catch(() => 0);
   // Yesterday's air quality, pollen, UV and temperature for consenting patients' areas.
   const environment = await syncEnvironment(10_000).catch(() => 0);
+  // GoHighLevel admin notes for the AI receptionist: patients whose appointment just passed or whose orders changed.
+  const adminNotes = await refreshRecentAdminNotes(8_000).catch(() => 0);
   // The morning email to team members with mentions they have not read: counts and conversation names only.
   const mentionEmails = await emailUnreadMentions().catch(() => {
     console.error("Mention email run failed.");
@@ -78,6 +81,7 @@ export async function GET(request: NextRequest) {
     ghlMessages: ghl.status === "fulfilled" ? ghl.value : null,
     ghlImported: imported,
     environmentAreas: environment,
+    adminNotes,
   };
   const failed = reminders.status === "rejected" || feedback.status === "rejected" || labs.status === "rejected" || (labs.status === "fulfilled" && labs.value.failed > 0) || wearables.status === "rejected" || orders.status === "rejected" || online.status === "rejected" || appointments.status === "rejected" || (appointments.status === "fulfilled" && appointments.value.failed > 0) || ghl.status === "rejected";
   return NextResponse.json(body, { status: failed ? 500 : 200 });
