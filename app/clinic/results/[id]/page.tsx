@@ -12,7 +12,9 @@ import { ResultStatusPill } from "@/components/ui/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getMyStaffId } from "@/lib/data/patient-record";
+import { getFeedReport } from "@/lib/data/lab-feed";
 import { getReport } from "@/lib/data/results";
+import { MapCodeForm } from "@/components/results/feed-forms";
 import { formatDate, formatLongDate, formatRange, formatTime } from "@/lib/format";
 import { resultStatus, valueClass } from "@/lib/results";
 import { createClient } from "@/lib/supabase/server";
@@ -39,6 +41,10 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   // Comments are final once released; between sign-off and release only the doctor who signed changes them.
   const mayComment = isDoctor && !released && (!report.signoff || report.signoff.signedByStaffId === myStaffId);
   const comments = report.results.filter((r) => r.doctorComment);
+  // A report from the TDL feed: everything the lab sent, including lines not mapped to a marker.
+  const feed = await getFeedReport(report.id);
+  const canMap = Boolean(user?.roles.some((role) => role === "pa" || role === "doctor"));
+  const markers = feed && canMap && feed.unmapped.length ? ((await supabase.from("markers").select("id, name, unit").order("name")).data ?? []) : [];
 
   return (
     <>
@@ -101,6 +107,53 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           })}
         </TableBody>
       </Table>
+
+      {feed ? (
+        <section aria-labelledby="as-sent" className="mt-10">
+          <SectionHeader id="as-sent" title="As the lab " accent="sent it" className="mb-3" />
+          <p className="type-small mb-3 text-content-muted">
+            Every line and comment from TDL. Lines marked “not in the results” are not in the table above or in trends: their code is not yet linked to a marker, their unit has no conversion, or the marker came twice. Read them here before releasing.
+          </p>
+          <div className="flex flex-col gap-6">
+            {feed.tests.map((test, ti) => (
+              <div key={`${test.name}-${ti}`} className="flex flex-col gap-2">
+                <h3 className="type-card-title">{test.name}</h3>
+                <ul className="flex flex-col divide-y divide-surface-border border-y border-surface-border">
+                  {test.lines.map((line, li) => (
+                    <li key={`${line.code}-${li}`} className="flex flex-col gap-1 py-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span>
+                          {line.name}
+                          {line.mapped ? null : <span className="type-small text-content-muted"> · not in the results</span>}
+                        </span>
+                        <span className="tabular-nums">
+                          {line.value}
+                          {line.unit ? ` ${line.unit}` : ""}
+                          {line.range ? <span className="type-small text-content-muted"> ({line.range})</span> : null}
+                          {line.abnormal ? <span className="type-small text-status-danger"> · flagged {line.abnormal}</span> : null}
+                        </span>
+                      </div>
+                      {line.comments.length ? <p className="type-small whitespace-pre-line text-content-muted">{line.comments.join("\n")}</p> : null}
+                    </li>
+                  ))}
+                </ul>
+                {test.comments.length ? <p className="type-small whitespace-pre-line text-content-muted">{test.comments.join("\n")}</p> : null}
+              </div>
+            ))}
+          </div>
+          {canMap && feed.unmapped.length ? (
+            <details className="mt-6 rounded-card border border-surface-border bg-surface-raised">
+              <summary className="type-body cursor-pointer px-4 py-3">Link TDL codes to markers ({feed.unmapped.length})</summary>
+              <div className="flex flex-col gap-3 border-t border-surface-border p-4">
+                <p className="type-small text-content-muted">For reports that arrive from now on. This report keeps what it has.</p>
+                {feed.unmapped.map((u) => (
+                  <MapCodeForm key={u.code} code={u.code} name={u.name} reportId={report.id} markers={markers} />
+                ))}
+              </div>
+            </details>
+          ) : null}
+        </section>
+      ) : null}
 
       {released || signed ? (
         <section aria-labelledby="signoff" className="mt-10 max-w-3xl">

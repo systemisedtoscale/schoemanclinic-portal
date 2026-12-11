@@ -14,6 +14,7 @@ import { sendEnvironmentAlerts } from "@/lib/environment/alerts";
 import { syncEnvironment, type TodayForecast } from "@/lib/environment/sync";
 import { refreshRecentAdminNotes } from "@/lib/ghl/admin-note";
 import { emailUnreadMentions } from "@/lib/messages/mention-emails";
+import { collectTdlResults } from "@/lib/labs/tdl-feed";
 
 // A daily run can read many wearables; Vercel allows up to a minute on this plan.
 export const maxDuration = 60;
@@ -51,7 +52,9 @@ export async function GET(request: NextRequest) {
     // The day's catch-up; the full history import goes a step further once everything else is done.
     mirrorRecent({ scan: 100, budgetMs: 20_000 }),
   ]);
-  const imported = await continueImport(15_000).catch(() => 0);
+  // Results TDL has left in the Azure container overnight (also collected at 6pm, and on demand).
+  const tdlResults = await collectTdlResults(8_000).catch(() => null);
+  const imported = await continueImport(12_000).catch(() => 0);
   // Yesterday's air quality, pollen, UV and temperature for consenting patients' areas.
   const forecasts: TodayForecast[] = [];
   const environment = await syncEnvironment(10_000, forecasts).catch(() => 0);
@@ -87,6 +90,7 @@ export async function GET(request: NextRequest) {
     environmentAreas: environment,
     adminNotes,
     environmentAlerts,
+    tdlResults,
   };
   const failed = reminders.status === "rejected" || feedback.status === "rejected" || labs.status === "rejected" || (labs.status === "fulfilled" && labs.value.failed > 0) || wearables.status === "rejected" || orders.status === "rejected" || online.status === "rejected" || appointments.status === "rejected" || (appointments.status === "fulfilled" && appointments.value.failed > 0) || ghl.status === "rejected";
   return NextResponse.json(body, { status: failed ? 500 : 200 });
