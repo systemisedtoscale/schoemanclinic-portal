@@ -31,7 +31,7 @@ import { RegistrationPanel, RegistrationSummary } from "@/components/registratio
 import { PageHeader, SectionHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { hasAnyOption, OPTION_CHECKS, type TreatmentOptions } from "@/lib/notes/options";
-import { getUpcomingAppointments } from "@/lib/data/appointments";
+import { getNoteAppointments, getUpcomingAppointments } from "@/lib/data/appointments";
 import { listPatientOrders } from "@/lib/data/orders";
 import { GUTMAP_ORDER_URL } from "@/lib/orders/constants";
 import { getPatientReports } from "@/lib/data/results";
@@ -128,10 +128,10 @@ export default async function PatientRecordPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ booked?: string }>;
+  searchParams: Promise<{ booked?: string; add?: string }>;
 }) {
   const { id } = await params;
-  const { booked } = await searchParams;
+  const { booked, add } = await searchParams;
   if (!z.uuid().safeParse(id).success) notFound();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -198,6 +198,11 @@ export default async function PatientRecordPage({
   // Paid blood tests with no results yet: shown at the top so nobody misses them.
   const awaited = orders.filter((o) => o.status === "paid" || o.status === "sample_taken");
   const drafts = record.notes.filter((note) => note.status === "draft");
+  // For the note form: appointments to link a note to (today's chosen for a new note), and shortcuts.
+  const noteAppointments = canWrite && myStaffId ? await getNoteAppointments(record.id) : [];
+  const todaysAppointment = noteAppointments.find((a) => todayInLondon(new Date(a.startsAt)) === today)?.id ?? null;
+  const noteShortcuts = { orderLabs: canOrder, book: true, prescribe: isDoctor };
+  const noteChoices = noteAppointments.map(({ id, label }) => ({ id, label }));
   const signed = record.notes.filter((note) => note.status === "signed");
 
   return (
@@ -263,6 +268,7 @@ export default async function PatientRecordPage({
         canAllergy={canWrite}
         canPrescribe={isDoctor}
         canDiagnose={isDoctor}
+        openFirst={add === "medicine" && isDoctor ? "medicine" : null}
         current={summary.medications.filter((m) => m.status === "active").map((m) => m.name)}
         allergies={summary.allergies.map((a) => a.substance)}
       />
@@ -364,10 +370,16 @@ export default async function PatientRecordPage({
         {canWrite && myStaffId ? (
           <Card id="write-note" className="scroll-mt-6">
             <CardHeader>
-              <CardTitle>New note</CardTitle>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <CardTitle>New consultation note</CardTitle>
+                <span className="type-small text-content-muted">
+                  Writing for {record.name}
+                  {record.sex ? ` · ${({ F: "female", M: "male", f: "female", m: "male" } as Record<string, string>)[record.sex] ?? record.sex}` : ""}
+                </span>
+              </div>
             </CardHeader>
             <CardContent>
-              <NewNoteForm patientId={record.id} />
+              <NewNoteForm patientId={record.id} appointments={noteChoices} defaultAppointmentId={todaysAppointment} shortcuts={noteShortcuts} today={today} />
             </CardContent>
           </Card>
         ) : null}
@@ -386,7 +398,18 @@ export default async function PatientRecordPage({
             </CardHeader>
             <CardContent>
               {note.authorId === myStaffId ? (
-                <DraftForm patientId={record.id} noteId={note.id} title={note.title} body={note.body} options={note.options} sections={note.sections} />
+                <DraftForm
+                  patientId={record.id}
+                  noteId={note.id}
+                  title={note.title}
+                  body={note.body}
+                  options={note.options}
+                  sections={note.sections}
+                  appointments={noteChoices}
+                  appointmentId={note.appointmentId}
+                  shortcuts={noteShortcuts}
+                  today={today}
+                />
               ) : (
                 <p className="type-body whitespace-pre-wrap">{note.body}</p>
               )}

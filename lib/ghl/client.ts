@@ -260,3 +260,10 @@ export async function deleteContactNote(contactId: string, noteId: string): Prom
   if (!CONTACT_ID.test(contactId) || !CONTACT_ID.test(noteId)) throw new GhlError("Not a contact or note id", 400);
   await call(`/contacts/${contactId}/notes/${noteId}`, undefined, { method: "DELETE" });
 }
+
+/** Adds an open task to a contact, due at the given time. Returns its id. */
+export async function addContactTask(contactId: string, task: { title: string; dueDate: string }): Promise<string> {
+  if (!CONTACT_ID.test(contactId)) throw new GhlError("Not a contact id", 400);
+  const result = await call<{ task?: { id?: string } }>(`/contacts/${contactId}/tasks`, { title: task.title, dueDate: task.dueDate, completed: false });
+  return result.task?.id ?? "";
+}

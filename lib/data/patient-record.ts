@@ -25,6 +25,7 @@ export type RecordNote = {
   options: TreatmentOptions;
   /** The note by section, for a draft being edited; null for a note written before sections. */
   sections: NoteSections | null;
+  appointmentId: string | null;
 };
 
 export type PatientRecord = {
@@ -32,6 +33,7 @@ export type PatientRecord = {
   name: string;
   clinicRef: string;
   dateOfBirth: string;
+  sex: string | null;
   careTeam: { name: string; relationship: CareRelationship }[];
   notes: RecordNote[];
   /** Added after the registration form began, so the patient is expected to complete it. */
@@ -47,7 +49,7 @@ export async function getPatientRecord(patientId: string): Promise<PatientRecord
   const today = todayInLondon();
   const patient = await supabase
     .from("patient_profiles")
-    .select("id, first_name, last_name, clinic_ref, date_of_birth, registration_required")
+    .select("id, first_name, last_name, clinic_ref, date_of_birth, sex, registration_required")
     .eq("id", patientId)
     .is("archived_at", null)
     .maybeSingle();
@@ -64,7 +66,7 @@ export async function getPatientRecord(patientId: string): Promise<PatientRecord
     supabase
       .from("clinical_notes")
       .select(
-        "id, title, body, source, status, version, author_id, signed_at, created_at, updated_at, all_options_discussed, customised_options_discussed, nice_options_discussed, side_effects_discussed, options_offered",
+        "id, title, body, source, status, version, author_id, appointment_id, signed_at, created_at, updated_at, all_options_discussed, customised_options_discussed, nice_options_discussed, side_effects_discussed, options_offered",
       )
       .eq("patient_id", patientId)
       .is("archived_at", null)
@@ -84,6 +86,7 @@ export async function getPatientRecord(patientId: string): Promise<PatientRecord
     name: `${patient.data.first_name} ${patient.data.last_name}`,
     clinicRef: patient.data.clinic_ref,
     dateOfBirth: patient.data.date_of_birth,
+    sex: patient.data.sex,
     registrationRequired: patient.data.registration_required,
     careTeam: team.data.map((row) => ({ name: names.get(row.staff_id) ?? "A former team member", relationship: row.relationship })),
     notes: notes.data.map((n) => ({
@@ -106,6 +109,7 @@ export async function getPatientRecord(patientId: string): Promise<PatientRecord
         optionsOffered: n.options_offered,
       },
       sections: sectionsById.get(n.id) ?? null,
+      appointmentId: n.appointment_id,
     })),
   };
 }
