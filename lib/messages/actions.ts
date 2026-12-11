@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/auth/session";
@@ -11,6 +12,7 @@ import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { extensionFor, fileKind } from "@/lib/files";
 import { stripImageMetadata } from "@/lib/image-metadata";
 import { MAX_FILES_PER_MESSAGE, MAX_MESSAGE_LENGTH, REACTIONS } from "@/lib/messages/constants";
+import { pushTo } from "@/lib/push/send";
 import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
@@ -176,6 +178,13 @@ export async function postMessage(_state: MessageFormState, formData: FormData):
   });
   // The open conversation fetches itself again once sent; re-rendering the whole page here would only hold up Send.
   if (error) return { error: readable(error.message) };
+  // The others in the conversation who have not muted it hear about it on their devices.
+  try {
+    const recipients = await (await pendingClient()).rpc("chat_push_recipients", { _channel: channel.data });
+    if (recipients.data?.length) after(() => pushTo(recipients.data));
+  } catch {
+    console.error("Team message push not sent.");
+  }
   return { sentAt: Date.now() };
 }
 

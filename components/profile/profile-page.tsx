@@ -2,6 +2,7 @@ import { CircleAlert } from "lucide-react";
 
 import { AvatarForm, DetailsForm } from "@/components/profile/details-form";
 import { NotificationsForm } from "@/components/profile/notifications-form";
+import { PushToggle } from "@/components/profile/push-toggle";
 import { ProfileTabs, type ProfileTab } from "@/components/profile/profile-tabs";
 import { ChangeEmailForm, ChangePasswordForm, SignOutOthersForm } from "@/components/profile/security-forms";
 import { DefinitionList, ProfileSection } from "@/components/profile/section";
@@ -175,12 +176,19 @@ export async function ProfilePage({ area, tab }: { area: Area; tab?: string }) {
       id: "notifications",
       label: "Notifications",
       content: (
+        <>
         <ProfileSection
           title="How you hear from us"
           description="Choose what we tell you about, and where. The clinic's messaging system follows these choices."
         >
           <NotificationsForm values={preferences} />
         </ProfileSection>
+        {area === "clinic" ? (
+          <ProfileSection title="On this phone or computer" description="Clinic Hub can tap you on the shoulder when something new comes in.">
+            <PushToggle publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null} />
+          </ProfileSection>
+        ) : null}
+        </>
       ),
     },
     {

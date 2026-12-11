@@ -4,6 +4,7 @@ import { addDays, londonInstant, londonParts, todayInLondon } from "@/lib/calend
 import { sendEmail } from "@/lib/email/send";
 import { clinicianDayEmail } from "@/lib/email/templates/app";
 import { getSiteUrl } from "@/lib/env";
+import { pushTo } from "@/lib/push/send";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -52,6 +53,7 @@ export async function sendTomorrowLists(): Promise<{ clinicians: number; failed:
           link,
         });
       }
+      await pushTo([first.user_id]);
       const to = first.profile?.email;
       if (to) {
         const sent = await sendEmail({
