@@ -1,5 +1,7 @@
 import "server-only";
 
+import { londonParts } from "@/lib/calendar/time";
+import { formatDayDate } from "@/lib/format";
 import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
@@ -81,4 +83,25 @@ export async function videoLinksFor(appointmentIds: string[]): Promise<Map<strin
   const { data } = await (await pendingClient()).from("appointments").select("id, video_link").in("id", appointmentIds).not("video_link", "is", null);
   for (const row of data ?? []) if (row.video_link) out.set(row.id, row.video_link);
   return out;
+}
+
+export type NoteAppointmentOption = { id: string; label: string; startsAt: string };
+
+/**
+ * The patient's appointments a note can be linked to: from 60 days ago to 90 days ahead, newest
+ * first, through the person's own session. Cancelled ones are left out.
+ */
+export async function getNoteAppointments(patientId: string): Promise<NoteAppointmentOption[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("appointments")
+    .select("id, starts_at, type, status")
+    .eq("patient_id", patientId)
+    .neq("status", "cancelled")
+    .gte("starts_at", new Date(Date.now() - 60 * 86_400_000).toISOString())
+    .lte("starts_at", new Date(Date.now() + 90 * 86_400_000).toISOString())
+    .order("starts_at", { ascending: false })
+    .limit(40);
+  if (error) return [];
+  return data.map((a) => ({ id: a.id, startsAt: a.starts_at, label: `${formatDayDate(a.starts_at)}, ${londonParts(a.starts_at).time ?? ""} · ${a.type}` }));
 }

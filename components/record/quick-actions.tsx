@@ -36,6 +36,7 @@ export function RecordQuickActions({
   canDiagnose,
   current,
   allergies,
+  openFirst = null,
 }: {
   patientId: string;
   today: string;
@@ -46,8 +47,10 @@ export function RecordQuickActions({
   canDiagnose: boolean;
   current: string[];
   allergies: string[];
+  /** A form to open on arrival: the note's "Write prescription" shortcut opens the medicine form. */
+  openFirst?: Kind | null;
 }) {
-  const [open, setOpen] = React.useState<Kind | null>(null);
+  const [open, setOpen] = React.useState<Kind | null>(openFirst);
   const items: { kind: Kind | "note"; label: string; icon: React.ElementType; show: boolean }[] = [
     { kind: "note", label: "Note", icon: NotebookPen, show: canNote },
     { kind: "allergy", label: "Allergy", icon: ShieldAlert, show: canAllergy },
