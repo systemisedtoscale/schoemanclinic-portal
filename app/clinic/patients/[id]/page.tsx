@@ -386,7 +386,7 @@ export default async function PatientRecordPage({
             </CardHeader>
             <CardContent>
               {note.authorId === myStaffId ? (
-                <DraftForm patientId={record.id} noteId={note.id} title={note.title} body={note.body} options={note.options} />
+                <DraftForm patientId={record.id} noteId={note.id} title={note.title} body={note.body} options={note.options} sections={note.sections} />
               ) : (
                 <p className="type-body whitespace-pre-wrap">{note.body}</p>
               )}

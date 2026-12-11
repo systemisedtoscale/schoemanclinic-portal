@@ -144,7 +144,13 @@ type ChatFunctions = {
 
 export type PendingDatabase = Omit<Database, "public"> & {
   public: Omit<Pub, "Tables" | "Functions"> & {
-    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments"> & ChatTables & {
+    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments" | "clinical_notes"> & ChatTables & {
+      clinical_notes: {
+        Row: Tables["clinical_notes"]["Row"] & { sections: Json | null };
+        Insert: Tables["clinical_notes"]["Insert"] & { sections?: Json | null };
+        Update: Tables["clinical_notes"]["Update"] & { sections?: Json | null };
+        Relationships: Tables["clinical_notes"]["Relationships"];
+      };
       appointments: {
         Row: Tables["appointments"]["Row"] & { video_link: string | null };
         Insert: Tables["appointments"]["Insert"];

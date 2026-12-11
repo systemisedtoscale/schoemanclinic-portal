@@ -10,20 +10,46 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { archiveDraft, createNote, signNote, updateNote, type NoteFormState } from "@/lib/notes/actions";
 import { NO_OPTIONS, OPTION_CHECKS, type TreatmentOptions } from "@/lib/notes/options";
+import { NOTE_GROUPS, type NoteSections } from "@/lib/notes/structure";
 
 const initial: NoteFormState = {};
 
-function Fields({ idPrefix, title, body, options }: { idPrefix: string; title: string; body: string; options: TreatmentOptions }) {
+function Fields({ idPrefix, title, sections, options }: { idPrefix: string; title: string; sections: NoteSections; options: TreatmentOptions }) {
   return (
     <>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${idPrefix}-title`}>Title</Label>
-        <Input id={`${idPrefix}-title`} name="title" defaultValue={title} maxLength={200} required />
+        <Input id={`${idPrefix}-title`} name="title" defaultValue={title} maxLength={200} required placeholder="Initial consultation" />
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${idPrefix}-body`}>Note</Label>
-        <Textarea id={`${idPrefix}-body`} name="body" defaultValue={body} maxLength={50000} className="min-h-48" required />
-      </div>
+      {/* The note in sections, as in Dr Schoeman's template: the same questions for every patient. */}
+      {NOTE_GROUPS.map((group) => {
+        const filled = group.fields.some((f) => sections[f.key]);
+        const startOpen = filled || group.key === "problem" || group.key === "presenting" || group.key === "plan";
+        return (
+          <details key={group.key} open={startOpen} className="rounded-card border border-surface-border bg-surface-raised">
+            <summary className="type-card-title cursor-pointer px-4 py-3">{group.title}</summary>
+            <div className="flex flex-col gap-4 border-t border-surface-border p-4">
+              {group.fields.map((field) => (
+                <div key={field.key} className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${idPrefix}-${field.key}`}>{field.label}</Label>
+                  {field.hint ? <span className="type-small -mt-1 text-content-muted">{field.hint}</span> : null}
+                  {field.single ? (
+                    <Input id={`${idPrefix}-${field.key}`} name={`s_${field.key}`} defaultValue={sections[field.key] ?? ""} maxLength={10000} />
+                  ) : (
+                    <Textarea
+                      id={`${idPrefix}-${field.key}`}
+                      name={`s_${field.key}`}
+                      defaultValue={sections[field.key] ?? ""}
+                      maxLength={10000}
+                      className={field.key === "further_notes" || group.fields.length === 1 ? "min-h-32" : "min-h-16"}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          </details>
+        );
+      })}
       <fieldset className="flex flex-col gap-2">
         <legend className="type-eyebrow mb-1 text-content-muted">Treatment options (for audit)</legend>
         {OPTION_CHECKS.map(([key, , label]) => (
@@ -47,7 +73,7 @@ export function NewNoteForm({ patientId }: { patientId: string }) {
   return (
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="patientId" value={patientId} />
-      <Fields idPrefix="new-note" title="" body="" options={NO_OPTIONS} />
+      <Fields idPrefix="new-note" title="" sections={{}} options={NO_OPTIONS} />
       <FormMessage state={state} />
       <div>
         <Button type="submit" loading={pending}>
@@ -65,12 +91,15 @@ export function DraftForm({
   title,
   body,
   options,
+  sections,
 }: {
   patientId: string;
   noteId: string;
   title: string;
   body: string;
   options: TreatmentOptions;
+  /** Null for a draft from before sections, or a recorded call: its text goes into Further notes to work from. */
+  sections: NoteSections | null;
 }) {
   const [saveState, saveAction, saving] = useActionState(updateNote, initial);
   const [signState, signAction, signing] = useActionState(signNote, initial);
@@ -81,7 +110,7 @@ export function DraftForm({
       <form action={saveAction} className="flex flex-col gap-4">
         <input type="hidden" name="patientId" value={patientId} />
         <input type="hidden" name="noteId" value={noteId} />
-        <Fields idPrefix={`draft-${noteId}`} title={title} body={body} options={options} />
+        <Fields idPrefix={`draft-${noteId}`} title={title} sections={sections && Object.keys(sections).length ? sections : { further_notes: body }} options={options} />
         <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="outline" loading={saving}>
             Save draft
