@@ -1,6 +1,5 @@
 import "server-only";
 
-import { firstNamePattern } from "@/lib/ai/first-name";
 import { redactNote } from "@/lib/letters/redact";
 import { readContent, SECTIONS } from "@/lib/letters/sections";
 import { WEARABLE_METRICS, type WearableMetric } from "@/lib/wearables/metrics";
@@ -21,11 +20,12 @@ const ageFrom = (dob: string) => {
 
 /**
  * One patient's record as text for the assistant, read through the person's own session (row-level
- * security applies), with every part tagged by an id the answer can cite. The patient is named by
- * first name (or not at all, for a whole-record review), age and sex only; their surname, date of birth, address, phone, email and clinic
- * reference are taken out of free text.
+ * security applies), with every part tagged by an id the answer can cite. The patient is never named:
+ * only age and sex are given, and their name, date of birth, address, phone, email and clinic
+ * reference are taken out of free text (the clinic's rule, 11 December 2026). The answer comes back to
+ * Clinic Hub, where the record it belongs to is known.
  */
-export async function recordForAi(patientId: string, options: { anonymous?: boolean; client?: SupabaseClient<PendingDatabase> } = {}): Promise<{ text: string; sources: Map<string, RecordSource> } | null> {
+export async function recordForAi(patientId: string, options: { anonymous?: boolean; client?: SupabaseClient<PendingDatabase> } = {}): Promise<{ text: string; sources: Map<string, RecordSource>; clean: (text: string) => string } | null> {
   const supabase = options.client ?? (await pendingClient());
   const base = `/clinic/patients/${patientId}`;
   const patient = await supabase
@@ -35,10 +35,10 @@ export async function recordForAi(patientId: string, options: { anonymous?: bool
     .maybeSingle();
   if (!patient.data) return null;
   const p = patient.data;
-  const firstName = firstNamePattern(p.first_name);
-  const hideName = (text: string) => (options.anonymous && firstName ? text.replace(firstName, "[first name]") : text);
+  const hideName = (text: string) => text;
   const clean = (text: string) =>
     hideName(redactNote(text, {
+      firstName: p.first_name,
       lastName: p.last_name,
       dateOfBirth: p.date_of_birth,
       clinicRef: p.clinic_ref,
@@ -71,7 +71,7 @@ export async function recordForAi(patientId: string, options: { anonymous?: bool
   const sources = new Map<string, RecordSource>();
   const parts: string[] = [];
   const sex = (p.sex ?? "").trim().charAt(0).toUpperCase();
-  parts.push(`Patient: ${options.anonymous ? "the patient" : p.first_name}, aged ${ageFrom(p.date_of_birth)}, ${sex === "F" ? "female" : sex === "M" ? "male" : "sex not recorded"}. Today is ${new Date().toISOString().slice(0, 10)}.`);
+  parts.push(`Patient: the patient, aged ${ageFrom(p.date_of_birth)}, ${sex === "F" ? "female" : sex === "M" ? "male" : "sex not recorded"}. Today is ${new Date().toISOString().slice(0, 10)}.`);
 
   sources.set("A", { id: "A", label: "Allergies, diagnoses and medicines", href: base });
   parts.push(
@@ -139,5 +139,6 @@ export async function recordForAi(patientId: string, options: { anonymous?: bool
     );
   }
 
-  return { text: parts.join("\n\n"), sources };
+  // The same cleaning for anything else about this patient, such as the question a clinician types.
+  return { text: parts.join("\n\n"), sources, clean };
 }

@@ -1,8 +1,10 @@
 import "server-only";
 
+import type { NoteSections } from "@/lib/notes/structure";
 import { todayInLondon } from "@/lib/calendar/time";
 import type { Database } from "@/lib/database.types";
 import type { TreatmentOptions } from "@/lib/notes/options";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 type CareRelationship = Database["public"]["Enums"]["care_relationship"];
@@ -21,6 +23,8 @@ export type RecordNote = {
   createdAt: string;
   updatedAt: string;
   options: TreatmentOptions;
+  /** The note by section, for a draft being edited; null for a note written before sections. */
+  sections: NoteSections | null;
 };
 
 export type PatientRecord = {
@@ -70,6 +74,10 @@ export async function getPatientRecord(patientId: string): Promise<PatientRecord
   if (team.error || notes.error || directory.error) throw new Error("Could not load the patient's record.");
 
   const names = new Map(directory.data.map((person) => [person.staff_id, person.full_name]));
+  // Sections only for drafts, which are edited section by section; signed notes are read as text.
+  const draftIds = notes.data.filter((n) => n.status === "draft").map((n) => n.id);
+  const sectionRows = draftIds.length ? (await (await pendingClient()).from("clinical_notes").select("id, sections").in("id", draftIds)).data ?? [] : [];
+  const sectionsById = new Map(sectionRows.map((r) => [r.id, (r.sections as NoteSections | null) ?? null]));
 
   return {
     id: patient.data.id,
@@ -97,6 +105,7 @@ export async function getPatientRecord(patientId: string): Promise<PatientRecord
         sideEffectsDiscussed: n.side_effects_discussed,
         optionsOffered: n.options_offered,
       },
+      sections: sectionsById.get(n.id) ?? null,
     })),
   };
 }

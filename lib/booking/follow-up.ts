@@ -6,6 +6,9 @@ import { appointmentEmail, onlineBookingEmail } from "@/lib/email/templates/app"
 import { getSiteUrl } from "@/lib/env";
 import { formatDayDate } from "@/lib/format";
 import { notifyPatient, type Delivery } from "@/lib/notify/patient";
+import { after } from "next/server";
+
+import { refreshAdminNote } from "@/lib/ghl/admin-note";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pendingAdmin } from "@/lib/supabase/pending";
 
@@ -85,6 +88,8 @@ export async function afterChange(appointmentId: string, change: BookingChange |
       }
     }
 
+    // The receptionist's note on the GoHighLevel contact shows the new next appointment.
+    after(() => refreshAdminNote(a.patient_id));
     const siteUrl = getSiteUrl();
     const portalUrl = `${siteUrl}/portal/appointments`;
     const time = londonParts(a.starts_at).time;

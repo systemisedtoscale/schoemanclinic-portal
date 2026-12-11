@@ -31,6 +31,7 @@ type ThrottledAction =
   | "record-review"
   | "cloudrx"
   | "medicine-info"
+  | "push"
   | "assistant";
 
 // A clinic shares one address, so the address limit is well above the account limits.
@@ -78,6 +79,8 @@ const LIMITS: Record<ThrottledAction, { windowSeconds: number; address: number; 
   // Each call reaches CloudRx: sends, checks, cancels and product searches.
   cloudrx: { windowSeconds: 60 * 60, address: 300, addressAndAccount: 120, account: 120 },
   // Each lookup reaches the NHS website content API, whose key the whole clinic shares.
+  // Devices asking for notifications: a few a day is normal.
+  push: { windowSeconds: 60 * 60, address: 200, addressAndAccount: 20, account: 20 },
   "medicine-info": { windowSeconds: 60 * 60, address: 1200, addressAndAccount: 300, account: 300 },
   // An open inbox checks GoHighLevel each minute; this keeps several open tabs from using up its limits.
   "ghl-inbox": { windowSeconds: 60 * 60, address: 600, addressAndAccount: 90, account: 90 },

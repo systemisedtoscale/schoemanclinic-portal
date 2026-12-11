@@ -8,6 +8,7 @@ import {
   renderEmail,
   type EmailContent,
 } from "@/lib/email/layout";
+import { formatLongDate } from "@/lib/format";
 
 /**
  * The emails Clinic Hub sends itself, through Resend (lib/email/send.ts). Rules for every
@@ -710,6 +711,26 @@ export function missingBloodsAlertEmail({ siteUrl, dashboardUrl, count }: Base &
       reason,
     }),
     text: `Hello,\n\n${line}\n\nOpen the dashboard: ${dashboardUrl}\n\n${textFooter(reason)}`,
+  };
+}
+
+/** A clinician's next day: times, appointment types and place only. Never patient names or clinical detail. */
+export function clinicianDayEmail({ siteUrl, firstName, day, lines, diaryUrl }: Base & { firstName?: string; day: string; lines: string[]; diaryUrl: string }): EmailContent {
+  const hello = firstName ? `Dear ${firstName},` : "Hello,";
+  const when = formatLongDate(day);
+  const intro = `You have ${lines.length} ${lines.length === 1 ? "appointment" : "appointments"} on ${when}:`;
+  const reason = "You are receiving this email because you see patients at The Schoeman Clinic.";
+  return {
+    subject: `Your appointments for ${when}`,
+    html: renderEmail({
+      siteUrl,
+      preheader: `${lines.length} ${lines.length === 1 ? "appointment" : "appointments"} tomorrow`,
+      eyebrow: "Diary",
+      title: { before: "Your appointments ", accent: "tomorrow" },
+      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(intro)) + paragraph(lines.map((l) => escapeHtml(l)).join("<br />")) + button("Open your diary", diaryUrl) + paragraph(SIGN_OFF_HTML),
+      reason,
+    }),
+    text: `${hello}\n\n${intro}\n${lines.map((l) => `- ${l}`).join("\n")}\n\nOpen your diary: ${diaryUrl}\n\n${textFooter(reason)}`,
   };
 }
 

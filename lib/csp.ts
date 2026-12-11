@@ -32,6 +32,9 @@ export function contentSecurityPolicy(nonce: string): string {
     // Lesson videos play in the YouTube, Vimeo or Loom player, and nothing else may be framed.
     // and Cloudflare Turnstile, the check against bots on the public booking page.
     `frame-src ${VIDEO_FRAME_SOURCES.join(" ")} https://challenges.cloudflare.com`,
+    // The service worker for push notifications (public/sw.js), from this site only.
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

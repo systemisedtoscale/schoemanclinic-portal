@@ -24,7 +24,10 @@ export const metadata: Metadata = { title: "Patient inbox · The Schoeman Clinic
 const FILTERS = [
   { key: "all", label: "All" },
   { key: "unread", label: "Unread and waiting" },
-  { key: "messages", label: "Messages" },
+  // One person can take WhatsApp and another email (Zoe, 11 December 2026). By each conversation's latest message.
+  { key: "whatsapp", label: "WhatsApp" },
+  { key: "email", label: "Email" },
+  { key: "messages", label: "Patient messages" },
   { key: "questions", label: "Portal questions" },
   { key: "contacts", label: "Other contacts" },
 ] as const;
@@ -68,7 +71,15 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
   ].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
   const unreadCount = all.filter((r) => r.unread > 0).length;
   const inbox = all.filter((r) =>
-    show === "unread" ? r.unread > 0 : show === "messages" ? r.kind === "message" : show === "questions" ? r.kind === "question" : show === "contacts" ? r.kind === "contact" : true,
+    show === "unread"
+      ? r.unread > 0
+      : show === "whatsapp"
+        ? r.kind !== "question" && r.channel === "whatsapp"
+        : show === "email"
+          ? r.kind !== "question" && r.channel === "email"
+          : show === "messages"
+            ? r.kind === "message"
+            : show === "questions" ? r.kind === "question" : show === "contacts" ? r.kind === "contact" : true,
   );
   const progress = user.isAdmin ? await importProgress() : null;
   const today = londonDate();

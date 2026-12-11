@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { sendTomorrowLists } from "@/lib/booking/clinician-day";
 import { revokeLeaverTokens } from "@/lib/calendar/leavers";
 import { runNightly } from "@/lib/intelligence/nightly";
 
@@ -15,8 +16,9 @@ function sameValue(a: string, b: string): boolean {
 }
 
 /**
- * Run daily at 3am by Vercel Cron (vercel.json), which sends "Bearer CRON_SECRET". Withdraws at Google
- * the calendar access of team members who were switched off, then takes the nightly look at what is
+ * Run daily at 6pm (UTC) by Vercel Cron (vercel.json), which sends "Bearer CRON_SECRET". Withdraws at
+ * Google the calendar access of team members who were switched off, sends each clinician tomorrow's
+ * list, then takes the nightly look at what is
  * new: flags on records, research figures, and overnight reviews and the weekly digest when switched
  * on (lib/intelligence/nightly.ts). Two jobs in one, to stay within the plan's number of cron jobs.
  * Without CRON_SECRET it does nothing.
@@ -33,7 +35,12 @@ export async function GET(request: NextRequest) {
     console.error("Google revocation run failed.");
     google = "failed";
   }
+  // The evening before: each clinician's list for tomorrow.
+  const tomorrow = await sendTomorrowLists().catch(() => {
+    console.error("Clinicians' lists for tomorrow not sent.");
+    return "failed";
+  });
   const nightly = await runNightly(start);
   // A failed withdrawal of a leaver's access must show as a failed run.
-  return NextResponse.json({ google, nightly }, { status: google === "failed" ? 500 : 200 });
+  return NextResponse.json({ google, tomorrow, nightly }, { status: google === "failed" ? 500 : 200 });
 }

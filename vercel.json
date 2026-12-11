@@ -6,7 +6,7 @@
   "crons": [
     {
       "path": "/api/cron/revoke-google",
-      "schedule": "0 3 * * *"
+      "schedule": "0 18 * * *"
     },
     {
       "path": "/api/cron/patient-messages",

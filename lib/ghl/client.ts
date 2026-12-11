@@ -23,7 +23,7 @@ export class GhlError extends Error {
   }
 }
 
-async function call<T>(path: string, body?: unknown, options: { method?: "GET" | "POST"; version?: string } = {}): Promise<T> {
+async function call<T>(path: string, body?: unknown, options: { method?: "GET" | "POST" | "PUT" | "DELETE"; version?: string } = {}): Promise<T> {
   const env = getGhlEnv();
   const method = options.method ?? "POST";
   const response = await fetch(`${BASE}${path}`, {
@@ -31,10 +31,10 @@ async function call<T>(path: string, body?: unknown, options: { method?: "GET" |
     headers: {
       Authorization: `Bearer ${env.GHL_PRIVATE_TOKEN}`,
       Version: options.version ?? API_VERSION,
-      ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+      ...(method === "POST" || method === "PUT" ? { "Content-Type": "application/json" } : {}),
       Accept: "application/json",
     },
-    ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
+    ...(method === "POST" || method === "PUT" ? { body: JSON.stringify(body) } : {}),
     cache: "no-store",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -237,4 +237,26 @@ export async function unpaidInvoices(): Promise<GhlInvoice[]> {
       status: text(i.status) ?? "",
     }))
     .filter((i) => i.id && i.amountDue > 0 && !["paid", "void", "draft"].includes(i.status));
+}
+
+const CONTACT_ID = /^[A-Za-z0-9_-]{1,100}$/;
+
+/** Adds a note to a contact and returns its id. */
+export async function addContactNote(contactId: string, body: string): Promise<string> {
+  if (!CONTACT_ID.test(contactId)) throw new GhlError("Not a contact id", 400);
+  const result = await call<{ note?: { id?: string } }>(`/contacts/${contactId}/notes`, { body });
+  if (!result.note?.id) throw new GhlError("GoHighLevel returned no note id", 502);
+  return result.note.id;
+}
+
+/** Replaces the text of a note Clinic Hub added earlier. Throws GhlError 404 if it was deleted in GoHighLevel. */
+export async function updateContactNote(contactId: string, noteId: string, body: string): Promise<void> {
+  if (!CONTACT_ID.test(contactId) || !CONTACT_ID.test(noteId)) throw new GhlError("Not a contact or note id", 400);
+  await call(`/contacts/${contactId}/notes/${noteId}`, { body }, { method: "PUT" });
+}
+
+/** Removes a note Clinic Hub added, from a contact it no longer belongs on. */
+export async function deleteContactNote(contactId: string, noteId: string): Promise<void> {
+  if (!CONTACT_ID.test(contactId) || !CONTACT_ID.test(noteId)) throw new GhlError("Not a contact or note id", 400);
+  await call(`/contacts/${contactId}/notes/${noteId}`, undefined, { method: "DELETE" });
 }

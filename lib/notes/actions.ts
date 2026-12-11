@@ -6,7 +6,8 @@ import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { getMyStaffId } from "@/lib/data/patient-record";
-import { createClient } from "@/lib/supabase/server";
+import { composeNote, readSections } from "@/lib/notes/structure";
+import { pendingClient } from "@/lib/supabase/pending";
 
 export type NoteFormState = { error?: string; saved?: string };
 
@@ -28,8 +29,17 @@ function friendly(error: { code?: string; message: string }): string {
 
 const noteFields = z.object({
   title: z.string().trim().min(1, "Give the note a title.").max(200, "Use 200 characters or fewer for the title."),
-  body: z.string().trim().min(1, "Write the note.").max(50000, "The note is too long."),
+  body: z.string().trim().min(1, "Write the note: at least one section.").max(60000, "The note is too long."),
 });
+
+/** The note's sections from the form, and its text written out from them. */
+function readNote(formData: FormData) {
+  const sections = readSections(formData);
+  if (!sections) return { error: "One section is too long: use 10,000 characters or fewer." } as const;
+  const fields = noteFields.safeParse({ title: read(formData, "title"), body: composeNote(sections) });
+  if (!fields.success) return { error: fields.error.issues[0]?.message ?? GENERIC_FAILURE } as const;
+  return { title: fields.data.title, body: fields.data.body, sections } as const;
+}
 
 function read(formData: FormData, name: string): string | undefined {
   const value = formData.get(name);
@@ -55,17 +65,18 @@ export async function createNote(_state: NoteFormState, formData: FormData): Pro
   const { staffId } = await requireWriter();
   const patientId = z.uuid().safeParse(read(formData, "patientId"));
   if (!patientId.success) return { error: GENERIC_FAILURE };
-  const fields = noteFields.safeParse({ title: read(formData, "title"), body: read(formData, "body") });
-  if (!fields.success) return { error: fields.error.issues[0]?.message ?? GENERIC_FAILURE };
+  const fields = readNote(formData);
+  if ("error" in fields) return { error: fields.error };
   const options = readOptions(formData);
   if (!options) return { error: OPTIONS_TOO_LONG };
 
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { error } = await supabase.from("clinical_notes").insert({
     patient_id: patientId.data,
     author_id: staffId,
-    title: fields.data.title,
-    body: fields.data.body,
+    title: fields.title,
+    body: fields.body,
+    sections: fields.sections,
     ...options,
   });
   if (error) return { error: friendly(error) };
@@ -78,14 +89,14 @@ export async function updateNote(_state: NoteFormState, formData: FormData): Pro
   const noteId = z.uuid().safeParse(read(formData, "noteId"));
   const patientId = z.uuid().safeParse(read(formData, "patientId"));
   if (!noteId.success || !patientId.success) return { error: GENERIC_FAILURE };
-  const fields = noteFields.safeParse({ title: read(formData, "title"), body: read(formData, "body") });
-  if (!fields.success) return { error: fields.error.issues[0]?.message ?? GENERIC_FAILURE };
+  const fields = readNote(formData);
+  if ("error" in fields) return { error: fields.error };
   const options = readOptions(formData);
   if (!options) return { error: OPTIONS_TOO_LONG };
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { data, error } = await supabase
     .from("clinical_notes")
-    .update({ title: fields.data.title, body: fields.data.body, ...options })
+    .update({ title: fields.title, body: fields.body, sections: fields.sections, ...options })
     .eq("id", noteId.data)
     .select("id");
   if (error) return { error: friendly(error) };
@@ -100,14 +111,14 @@ export async function signNote(_state: NoteFormState, formData: FormData): Promi
   const noteId = z.uuid().safeParse(read(formData, "noteId"));
   const patientId = z.uuid().safeParse(read(formData, "patientId"));
   if (!noteId.success || !patientId.success) return { error: GENERIC_FAILURE };
-  const fields = noteFields.safeParse({ title: read(formData, "title"), body: read(formData, "body") });
-  if (!fields.success) return { error: fields.error.issues[0]?.message ?? GENERIC_FAILURE };
+  const fields = readNote(formData);
+  if ("error" in fields) return { error: fields.error };
   const options = readOptions(formData);
   if (!options) return { error: OPTIONS_TOO_LONG };
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const saved = await supabase
     .from("clinical_notes")
-    .update({ title: fields.data.title, body: fields.data.body, ...options })
+    .update({ title: fields.title, body: fields.body, sections: fields.sections, ...options })
     .eq("id", noteId.data)
     .select("id");
   if (saved.error) return { error: friendly(saved.error) };
@@ -123,7 +134,7 @@ export async function archiveDraft(_state: NoteFormState, formData: FormData): P
   const noteId = z.uuid().safeParse(read(formData, "noteId"));
   const patientId = z.uuid().safeParse(read(formData, "patientId"));
   if (!noteId.success || !patientId.success) return { error: GENERIC_FAILURE };
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { data, error } = await supabase
     .from("clinical_notes")
     .update({ archived_at: new Date().toISOString() })
@@ -152,7 +163,7 @@ export async function addMessageToNotes(patientId: string, messageId: string): P
   const { staffId } = await requireWriter();
   const ids = z.object({ patientId: z.uuid(), messageId: z.uuid() }).safeParse({ patientId, messageId });
   if (!ids.success) return { error: GENERIC_FAILURE };
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   // Read through the person's session: only a message on a record they can open.
   const { data: message } = await supabase
     .from("patient_messages")
