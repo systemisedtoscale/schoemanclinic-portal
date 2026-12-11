@@ -58,7 +58,7 @@ export async function askRecord(patientId: string, question: string): Promise<As
       ],
       output_config: { effort: "medium", format: betaZodOutputFormat(answerSchema) },
       messages: [
-        { role: "user", content: `The patient's record:\n\n${record.text}\n\nQuestion from the clinician: ${q.data}\n\nAnswer from the record and the library only, citing ids. List in "sources" every id you cited.` },
+        { role: "user", content: `The patient's record:\n\n${record.text}\n\nQuestion from the clinician: ${record.clean(q.data)}\n\nAnswer from the record and the library only, citing ids. List in "sources" every id you cited.` },
       ],
     });
     if (response.stop_reason === "refusal" || !response.parsed_output) return { error: "No answer came back. Try asking it another way." };
@@ -217,12 +217,12 @@ export async function suggestFollowUp(appointmentId: string): Promise<{ steps?: 
       .lt("created_at", `${new Date(Date.parse(`${day}T00:00:00Z`) + 2 * 86_400_000).toISOString().slice(0, 10)}T00:00:00Z`)
       .order("created_at", { ascending: false })
       .limit(3),
-    supabase.from("patient_profiles").select("last_name, date_of_birth, clinic_ref, contact_email, contact_phone, address_line1, address_line2, city, postcode").eq("id", appointment.data.patient_id).maybeSingle(),
+    supabase.from("patient_profiles").select("first_name, last_name, date_of_birth, clinic_ref, contact_email, contact_phone, address_line1, address_line2, city, postcode").eq("id", appointment.data.patient_id).maybeSingle(),
   ]);
   if (!notes.data?.length || !patient.data) return { error: "There is no note from that day to suggest from yet." };
   if (!(await logUse("suggest_follow_up", appointment.data.patient_id))) return { error: "You cannot open this record." };
   const p = patient.data;
-  const details = { lastName: p.last_name, dateOfBirth: p.date_of_birth, clinicRef: p.clinic_ref, email: p.contact_email, phone: p.contact_phone, addressLine1: p.address_line1, addressLine2: p.address_line2, city: p.city, postcode: p.postcode };
+  const details = { firstName: p.first_name, lastName: p.last_name, dateOfBirth: p.date_of_birth, clinicRef: p.clinic_ref, email: p.contact_email, phone: p.contact_phone, addressLine1: p.address_line1, addressLine2: p.address_line2, city: p.city, postcode: p.postcode };
   const text = notes.data.map((n) => `${redactNote(n.title, details)}\n${redactNote(n.body, details)}`).join("\n\n---\n\n").slice(0, 30_000);
   try {
     const response = await claude().beta.messages.parse({

@@ -180,8 +180,8 @@ export async function draftLetterFromNote(patientId: string, letterId: string): 
   return draftLetter({
     firstName: input.patient.firstName,
     doctorName: fullName,
-    noteTitle: redactNote(input.note.title, input.patient),
-    noteBody: redactNote(input.note.body, input.patient),
+    noteTitle: redactNote(input.note.title, { ...input.patient, firstName: input.patient.firstName }),
+    noteBody: redactNote(input.note.body, { ...input.patient, firstName: input.patient.firstName }),
     bloodResults: letter.content.blood_results,
     library: await libraryForAi(["example_letter", "protocol", "guide"], 150_000),
   });

@@ -1,12 +1,14 @@
 /**
- * Takes identifying details out of a consultation note before it leaves Clinic Hub to be drafted
- * into a letter. The patient's own details from their record are replaced wherever they appear, and
- * any email address, UK phone number or UK postcode is replaced whoever it belongs to. The first
- * name stays: the letter greets the patient by it. Placeholders are in square brackets, so the
- * doctor sees them in the draft.
+ * Takes identifying details out of text before it leaves Clinic Hub for the AI service. The
+ * patient's own details from their record (first name, surname, date of birth, clinic reference,
+ * address, email, phone) are replaced wherever they appear, and any email address, UK phone number
+ * or UK postcode is replaced whoever it belongs to. The clinic's rule (Dr Schoeman, 11 December 2026):
+ * nothing that identifies the patient reaches the AI. Placeholders are in square brackets.
  */
 
 export type RedactionDetails = {
+  /** Taken out too; a letter greets the patient by it again once the draft is back in Clinic Hub. */
+  firstName?: string | null;
   lastName: string;
   dateOfBirth: string;
   clinicRef: string;
@@ -63,6 +65,7 @@ export function redactNote(text: string, details: RedactionDetails): string {
   }
   replaceWord(details.email, "[email]");
   replaceWord(details.lastName, "[surname]");
+  replaceWord(details.firstName ?? null, "[first name]");
   // The city is common words in a note ("London"), so it is left: on its own it does not identify anyone.
   return out;
 }

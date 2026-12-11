@@ -60,7 +60,8 @@ export async function draftLetter(input: {
 }): Promise<{ sections: DraftedSections } | { error: string }> {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: TIMEOUT_MS, maxRetries: 0 });
   const facts = [
-    `Patient's first name: ${input.firstName}`,
+    // The patient is never named to the AI: the letter greets "[first name]", put back in Clinic Hub.
+    `Patient's first name: [first name] (write exactly "[first name]" wherever the name belongs)`,
     `Doctor writing the letter: ${input.doctorName}`,
     input.bloodResults.trim() ? `Blood results already in the letter (do not repeat them):\n${input.bloodResults}` : null,
     `Consultation note: ${input.noteTitle}\n<note>\n${input.noteBody}\n</note>`,
@@ -92,7 +93,8 @@ export async function draftLetter(input: {
     if (response.stop_reason === "refusal") return { error: "The draft could not be written from this note. Please write the letter yourself." };
     if (response.stop_reason === "max_tokens" || !response.parsed_output) return { error: "The draft came back incomplete. Please try again." };
     const out = response.parsed_output;
-    return { sections: Object.fromEntries(DRAFTED.map((key) => [key, out[key].trim().slice(0, SECTION_MAX)])) };
+    const named = (text: string) => text.replaceAll("[first name]", input.firstName);
+    return { sections: Object.fromEntries(DRAFTED.map((key) => [key, named(out[key].trim()).slice(0, SECTION_MAX)])) };
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) return { error: "The drafting service is busy. Please try again in a minute." };
     if (error instanceof Anthropic.APIConnectionTimeoutError) return { error: "The draft took too long. Please try again." };
