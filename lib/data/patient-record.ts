@@ -34,6 +34,8 @@ export type PatientRecord = {
   clinicRef: string;
   dateOfBirth: string;
   sex: string | null;
+  /** When the patient joined Clinic Hub (or was imported). */
+  since: string;
   careTeam: { name: string; relationship: CareRelationship }[];
   notes: RecordNote[];
   /** Added after the registration form began, so the patient is expected to complete it. */
@@ -49,7 +51,7 @@ export async function getPatientRecord(patientId: string): Promise<PatientRecord
   const today = todayInLondon();
   const patient = await supabase
     .from("patient_profiles")
-    .select("id, first_name, last_name, clinic_ref, date_of_birth, sex, registration_required")
+    .select("id, first_name, last_name, clinic_ref, date_of_birth, sex, registration_required, created_at")
     .eq("id", patientId)
     .is("archived_at", null)
     .maybeSingle();
@@ -87,6 +89,7 @@ export async function getPatientRecord(patientId: string): Promise<PatientRecord
     clinicRef: patient.data.clinic_ref,
     dateOfBirth: patient.data.date_of_birth,
     sex: patient.data.sex,
+    since: patient.data.created_at,
     registrationRequired: patient.data.registration_required,
     careTeam: team.data.map((row) => ({ name: names.get(row.staff_id) ?? "A former team member", relationship: row.relationship })),
     notes: notes.data.map((n) => ({

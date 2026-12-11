@@ -51,6 +51,12 @@ export function RecordQuickActions({
   openFirst?: Kind | null;
 }) {
   const [open, setOpen] = React.useState<Kind | null>(openFirst);
+  // Arriving again with ?add=medicine (the header's Prescribe button) opens the form again.
+  const [seen, setSeen] = React.useState(openFirst);
+  if (openFirst !== seen) {
+    setSeen(openFirst);
+    if (openFirst) setOpen(openFirst);
+  }
   const items: { kind: Kind | "note"; label: string; icon: React.ElementType; show: boolean }[] = [
     { kind: "note", label: "Note", icon: NotebookPen, show: canNote },
     { kind: "allergy", label: "Allergy", icon: ShieldAlert, show: canAllergy },
@@ -70,7 +76,11 @@ export function RecordQuickActions({
         <span className="type-eyebrow self-center text-content-muted xl:self-auto xl:text-center">Add</span>
         {shown.map((item) =>
           item.kind === "note" ? (
-            <a key={item.kind} href="#write-note" className={cn(itemClass, "type-small")} onClick={() => window.setTimeout(() => document.getElementById("new-note-title")?.focus(), 300)}>
+            <a key={item.kind} href="#write-note" className={cn(itemClass, "type-small")} onClick={() => {
+                // The same link twice fires no hashchange: tell the record's tabs to open Notes anyway.
+                window.setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0);
+                window.setTimeout(() => document.getElementById("new-note-title")?.focus(), 300);
+              }}>
               <item.icon className="size-4" aria-hidden />
               {item.label}
             </a>
