@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, FlaskConical, Lock, Mail } from "lucide-react";
+import { ArrowLeft, CalendarPlus, ChartLine, FileText, FlaskConical, Lock, Mail, Pill } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { z } from "zod";
 
@@ -15,6 +15,8 @@ import { PatientContactForm } from "@/components/patients/contact-form";
 import { RemoveGuardianButton } from "@/components/patients/guardian-forms";
 import { FormList } from "@/components/forms/form-list";
 import { RecordQuickActions } from "@/components/record/quick-actions";
+import { QuickBrief, type Brief } from "@/components/record/quick-brief";
+import { RecordTabs } from "@/components/record/record-tabs";
 import { ClinicalSummarySection, ConsentsSection, DocumentsSection, QuestionsSection, SafeguardingSection, SpecialistReportsSection } from "@/components/record/record-sections";
 import { OrdersTable } from "@/components/orders/parts";
 import { RecordOrderForm, UpdateOrderForm } from "@/components/supply-orders/forms";
@@ -128,10 +130,10 @@ export default async function PatientRecordPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ booked?: string; add?: string }>;
+  searchParams: Promise<{ booked?: string; add?: string; tab?: string }>;
 }) {
   const { id } = await params;
-  const { booked, add } = await searchParams;
+  const { booked, add, tab } = await searchParams;
   if (!z.uuid().safeParse(id).success) notFound();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -152,6 +154,7 @@ export default async function PatientRecordPage({
   const today = todayInLondon();
   const myStaffId = canWrite ? await getMyStaffId(user.id) : null;
   const canOrder = user.roles.some((role) => role === "doctor" || role === "pa");
+  const canAddResults = user.roles.some((role) => role === "doctor" || role === "pa" || role === "nurse");
   const [reports, orders, assignments, library, readings, appointments, summary, documents, questions, safeguarding, consents, medicineList, forms, registration] = await Promise.all([
     getPatientReports(record.id),
     canOrder ? listPatientOrders(record.id) : Promise.resolve([]),
@@ -205,6 +208,34 @@ export default async function PatientRecordPage({
   const noteChoices = noteAppointments.map(({ id, label }) => ({ id, label }));
   const signed = record.notes.filter((note) => note.status === "signed");
 
+  // The header and the quick brief, from what is already loaded.
+  const SEX_WORDS: Record<string, string> = { F: "female", M: "male", f: "female", m: "male" };
+  const sexWord = record.sex ? (SEX_WORDS[record.sex] ?? record.sex) : null;
+  const age = ageOn(record.dateOfBirth, today);
+  const primary = record.careTeam.find((m) => m.relationship === "primary_doctor")?.name ?? null;
+  const lastNote = signed[0] ?? null;
+  const sinceNote = lastNote?.signedAt ?? null;
+  const newReports = reports.filter((r) => !sinceNote || r.receivedAt > sinceNote);
+  const outOfRange = newReports.reduce((n, r) => n + r.outOfRangeCount, 0);
+  const nextAppointment = appointments.find((a) => a.startsAt > new Date().toISOString() && a.status !== "cancelled");
+  const activeMeds = summary.medications.filter((m) => m.status === "active");
+  const startedSince = sinceNote ? activeMeds.filter((m) => m.startDate > sinceNote.slice(0, 10)) : [];
+  const newFlags = recordFlags.filter((f) => f.status === "new").length;
+  const brief: Brief = {
+    lastNote: lastNote
+      ? { title: lastNote.title, signedAt: lastNote.signedAt ?? lastNote.updatedAt, author: lastNote.authorName, excerpt: excerptOf(lastNote.body) }
+      : null,
+    changes: [
+      newReports.length ? `${newReports.length} new lab ${newReports.length === 1 ? "report" : "reports"}${outOfRange ? `, ${outOfRange} ${outOfRange === 1 ? "result" : "results"} out of range` : ""}.` : null,
+      startedSince.length ? `Started since: ${startedSince.map((m) => m.name).join(", ")}.` : null,
+      awaited.length ? `${awaited.length} paid blood ${awaited.length === 1 ? "test" : "tests"} waiting for results.` : null,
+      questions.length ? `${questions.length} open ${questions.length === 1 ? "question" : "questions"} from the patient.` : null,
+      newFlags ? `${newFlags} new ${newFlags === 1 ? "thing" : "things"} spotted by Clinic Hub.` : null,
+      drafts.length ? `${drafts.length} draft ${drafts.length === 1 ? "note" : "notes"} not yet signed.` : null,
+      nextAppointment ? `Next appointment: ${formatDate(nextAppointment.startsAt)}, ${nextAppointment.type}.` : "No appointment booked.",
+    ].filter((c): c is string => c !== null),
+  };
+
   return (
     <>
       <Link href="/clinic/patients" className="type-small mb-4 inline-flex items-center gap-1.5 text-content-muted no-underline">
@@ -215,16 +246,60 @@ export default async function PatientRecordPage({
         eyebrow={record.clinicRef}
         title={`${record.name} `}
         accent="record"
-        description={`Born ${formatDate(record.dateOfBirth)}. Care team: ${
-          record.careTeam.length ? record.careTeam.map((m) => `${m.name} (${RELATIONSHIP_LABELS[m.relationship]})`).join(", ") : "nobody yet"
-        }.`}
+        description={[
+          `${age} years${sexWord ? `, ${sexWord}` : ""}. Born ${formatDate(record.dateOfBirth)}.`,
+          primary ? `Doctor: ${primary}.` : null,
+          `Patient since ${formatDate(record.since)}.`,
+          `Care team: ${record.careTeam.length ? record.careTeam.map((m) => `${m.name} (${RELATIONSHIP_LABELS[m.relationship]})`).join(", ") : "nobody yet"}.`,
+          summary.allergies.length ? `Allergies: ${summary.allergies.map((a) => a.substance).join(", ")}.` : "No allergies recorded.",
+        ]
+          .filter(Boolean)
+          .join(" ")}
       >
-        <Button asChild size="sm" variant="outline">
-          <Link href={`/clinic/patient-messages/${record.id}`}>
-            <Mail aria-hidden />
-            Messages
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/clinic/patients/${record.id}/book`}>
+              <CalendarPlus aria-hidden />
+              Book
+            </Link>
+          </Button>
+          {isDoctor ? (
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/clinic/patients/${record.id}?add=medicine`}>
+                <Pill aria-hidden />
+                Add medicine
+              </Link>
+            </Button>
+          ) : null}
+          {canAddResults ? (
+            <Button asChild size="sm" variant="outline">
+              <Link href="/clinic/results/new">
+                <FlaskConical aria-hidden />
+                Add results
+              </Link>
+            </Button>
+          ) : null}
+          {canManageDocuments ? (
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/clinic/patients/${record.id}?tab=results#test-reports`}>
+                <FileText aria-hidden />
+                Specialist tests
+              </Link>
+            </Button>
+          ) : null}
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/clinic/patients/${record.id}/dashboard`}>
+              <ChartLine aria-hidden />
+              Health report
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/clinic/patient-messages/${record.id}`}>
+              <Mail aria-hidden />
+              Conversation
+            </Link>
+          </Button>
+        </div>
       </PageHeader>
 
       {awaited.length > 0 ? (
@@ -237,17 +312,6 @@ export default async function PatientRecordPage({
         >
           Paid: {awaited.map((o) => o.panelName).join(", ")}.
         </AlertBar>
-      ) : null}
-
-      {editsContact && contact ? (
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>Contact and address</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <PatientContactForm patientId={record.id} contact={contact} />
-          </CardContent>
-        </Card>
       ) : null}
 
       {booked ? (
@@ -275,8 +339,16 @@ export default async function PatientRecordPage({
 
       <SafeguardingSection patientId={record.id} alerts={safeguarding} today={today} canEdit={isDoctor} />
 
-      <div className="mb-12 grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-      <section aria-labelledby="over-time" className="flex flex-col gap-4">
+      <RecordTabs
+        initial={tab ?? "overview"}
+        tabs={[
+          {
+            key: "overview",
+            label: "Overview",
+            content: (
+              <>
+                <QuickBrief brief={brief} />
+      <section aria-labelledby="over-time" className="mb-12 flex flex-col gap-4">
         <SectionHeader id="over-time" title="Over " accent="time">
           <span className="flex items-center gap-4">
             <Link href={`/clinic/patients/${record.id}/dashboard`} className="type-button-label text-content no-underline">
@@ -329,12 +401,32 @@ export default async function PatientRecordPage({
           </div>
         ) : null}
       </section>
-        <section aria-labelledby="wearables" className="flex flex-col gap-4">
-          <SectionHeader id="wearables" title="Wearable " accent="readings" />
-          {readings.length === 0 ? <EmptyState>The patient has not added any readings.</EmptyState> : <ReadingsTable readings={readings} />}
+      <ClinicalSummarySection
+        patientId={record.id}
+        allergies={summary.allergies}
+        diagnoses={summary.diagnoses}
+        medications={summary.medications}
+        canAddAllergy={canWrite}
+        canDiagnose={isDoctor}
+        canPrescribe={isDoctor}
+        listNames={medicineList.map((m) => m.name)}
+        today={today}
+      />
+      {isAssistantOn() && canWrite ? (
+        <section aria-labelledby="ask" className="mb-12 flex flex-col gap-4">
+          <SectionHeader id="ask" title="Ask the " accent="record" />
+          <AskBox mode="record" patientId={record.id} placeholder="How have their results changed since the last appointment, and what did we agree?" />
         </section>
-      </div>
+      ) : null}
 
+              </>
+            ),
+          },
+          {
+            key: "notes",
+            label: "Notes",
+            content: (
+              <>
       <section aria-labelledby="notes" className="mb-12 flex flex-col gap-6">
         <SectionHeader id="notes" title="Clinical " accent="notes" />
 
@@ -434,21 +526,22 @@ export default async function PatientRecordPage({
         ) : null}
       </section>
 
+      <section aria-labelledby="letters" className="mb-12">
+        <SectionHeader id="letters" title="Consultation " accent="letters">
+          <Link href={`/clinic/patients/${record.id}/letters`} className="type-button-label text-content no-underline">
+            Open letters
+          </Link>
+        </SectionHeader>
+      </section>
 
-      <ClinicalSummarySection
-        patientId={record.id}
-        allergies={summary.allergies}
-        diagnoses={summary.diagnoses}
-        medications={summary.medications}
-        canAddAllergy={canWrite}
-        canDiagnose={isDoctor}
-        canPrescribe={isDoctor}
-        listNames={medicineList.map((m) => m.name)}
-        today={today}
-      />
-
-      <QuestionsSection questions={questions} />
-
+              </>
+            ),
+          },
+          {
+            key: "results",
+            label: "Results",
+            content: (
+              <>
       <section aria-labelledby="lab-results" className="mb-12 flex flex-col gap-4">
         <SectionHeader id="lab-results" title="Lab " accent="results">
           {isDoctor && reports.some((r) => r.signed || r.releasedAt) ? (
@@ -487,7 +580,6 @@ export default async function PatientRecordPage({
       </section>
 
       <SpecialistReportsSection patientId={record.id} documents={documents} canManage={canManageDocuments} />
-
       {canOrder ? (
         <section aria-labelledby="bloods" className="mb-12 flex flex-col gap-4">
           <SectionHeader id="bloods" title="Blood " accent="tests">
@@ -504,89 +596,18 @@ export default async function PatientRecordPage({
         </section>
       ) : null}
 
-      {canTrack ? (
-        <section aria-labelledby="orders-sent" className="mb-12 flex flex-col gap-4">
-          <SectionHeader id="orders-sent" title="Prescriptions and supplements " accent="sent" />
-          <p className="type-small text-content-muted">Where each order went and how it is getting on. The patient sees this on their prescriptions page. Orders emailed to a pharmacy or sent to CloudRx are added by themselves.</p>
-          {supplyOrders.length === 0 ? (
-            <EmptyState>No orders recorded yet.</EmptyState>
-          ) : (
-            <SupplyOrderList
-              orders={supplyOrders}
-              renderControls={(o) => (
-                <details>
-                  <summary className="type-small cursor-pointer text-content-muted">
-                    Update<span className="sr-only"> {o.items}</span>
-                  </summary>
-                  <div className="pt-3">
-                    <UpdateOrderForm patientId={record.id} order={o} />
-                  </div>
-                </details>
-              )}
-            />
-          )}
-          <details className="rounded-card border border-surface-border bg-surface-raised">
-            <summary className="type-body cursor-pointer px-4 py-3">Add an order sent</summary>
-            <div className="border-t border-surface-border p-4">
-              <RecordOrderForm patientId={record.id} suppliers={suppliers} today={today} />
-            </div>
-          </details>
+              </>
+            ),
+          },
+          {
+            key: "wearables",
+            label: "Wearables",
+            content: (
+              <>
+        <section aria-labelledby="wearables" className="mb-12 flex flex-col gap-4">
+          <SectionHeader id="wearables" title="Wearable " accent="readings" />
+          {readings.length === 0 ? <EmptyState>The patient has not added any readings.</EmptyState> : <ReadingsTable readings={readings} />}
         </section>
-      ) : null}
-
-      <section aria-labelledby="appointments" className="mb-12 flex flex-col gap-4">
-        <SectionHeader id="appointments" title="Appointments">
-          <Link href={`/clinic/patients/${record.id}/book`} className="type-button-label text-content no-underline">
-            Book an appointment
-          </Link>
-        </SectionHeader>
-        {appointments.length === 0 ? (
-          <EmptyState>No upcoming appointments.</EmptyState>
-        ) : (
-          <AppointmentsTable
-            rows={appointments}
-            action={(row) =>
-              row.status === "booked" || row.status === "confirmed" ? (
-                <CancelAppointmentButton appointmentId={row.id} patientId={record.id} label={`${row.type} on ${formatDate(row.startsAt)}`} />
-              ) : null
-            }
-          />
-        )}
-      </section>
-
-      <section aria-labelledby="education" className="mb-12 flex flex-col gap-4">
-        <SectionHeader id="education" title="Education " accent="courses" />
-        {assignments.length === 0 ? (
-          <EmptyState>No courses on their portal yet.</EmptyState>
-        ) : (
-          <ul className="flex flex-col divide-y divide-surface-border border border-surface-border">
-            {assignments.map((a) => (
-              <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                <span>
-                  {a.title}
-                  {a.published ? null : <span className="type-small text-content-muted"> · draft, not visible yet</span>}
-                  {a.published && a.total > 0 ? (
-                    <span className="type-small text-content-muted tabular-nums">
-                      {" "}
-                      · {a.completed} of {a.total} {a.total === 1 ? "lesson" : "lessons"} complete
-                    </span>
-                  ) : null}
-                </span>
-                <UnassignButton patientId={record.id} assignmentId={a.id} title={a.title} />
-              </li>
-            ))}
-          </ul>
-        )}
-        <AssignCourseForm patientId={record.id} courses={assignable.map((c) => ({ id: c.id, title: c.title }))} />
-      </section>
-
-      {isAssistantOn() && canWrite ? (
-        <section aria-labelledby="ask" className="mb-12 flex flex-col gap-4">
-          <SectionHeader id="ask" title="Ask the " accent="record" />
-          <AskBox mode="record" patientId={record.id} placeholder="How have their results changed since the last appointment, and what did we agree?" />
-        </section>
-      ) : null}
-
       {environment.length > 0 ? (
         <section aria-labelledby="environment" className="mb-12 flex flex-col gap-4">
           <SectionHeader id="environment" title="Where they " accent="live" />
@@ -627,39 +648,156 @@ export default async function PatientRecordPage({
         </section>
       ) : null}
 
-      <section aria-labelledby="timeline" className="mb-12 flex flex-col gap-4">
-        <SectionHeader id="timeline" title="Sent and " accent="opened" />
-        {timeline.length === 0 ? (
-          <EmptyState>Nothing sent yet.</EmptyState>
+              </>
+            ),
+          },
+          {
+            key: "plan",
+            label: "Plan",
+            content: (
+              <>
+      <section aria-labelledby="education" className="mb-12 flex flex-col gap-4">
+        <SectionHeader id="education" title="Education " accent="courses" />
+        {assignments.length === 0 ? (
+          <EmptyState>No courses on their portal yet.</EmptyState>
         ) : (
+          <ul className="flex flex-col divide-y divide-surface-border border border-surface-border">
+            {assignments.map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-2">
+                <span>
+                  {a.title}
+                  {a.published ? null : <span className="type-small text-content-muted"> · draft, not visible yet</span>}
+                  {a.published && a.total > 0 ? (
+                    <span className="type-small text-content-muted tabular-nums">
+                      {" "}
+                      · {a.completed} of {a.total} {a.total === 1 ? "lesson" : "lessons"} complete
+                    </span>
+                  ) : null}
+                </span>
+                <UnassignButton patientId={record.id} assignmentId={a.id} title={a.title} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <AssignCourseForm patientId={record.id} courses={assignable.map((c) => ({ id: c.id, title: c.title }))} />
+      </section>
+
+              </>
+            ),
+          },
+          {
+            key: "prescriptions",
+            label: "Prescriptions",
+            content: (
+              <>
+                <p className="type-small mb-6 text-content-muted">Medicines and supplements on the record are on the <a href="#medications">Overview tab</a>.</p>
+      {canTrack ? (
+        <section aria-labelledby="orders-sent" className="mb-12 flex flex-col gap-4">
+          <SectionHeader id="orders-sent" title="Prescriptions and supplements " accent="sent" />
+          <p className="type-small text-content-muted">Where each order went and how it is getting on. The patient sees this on their prescriptions page. Orders emailed to a pharmacy or sent to CloudRx are added by themselves.</p>
+          {supplyOrders.length === 0 ? (
+            <EmptyState>No orders recorded yet.</EmptyState>
+          ) : (
+            <SupplyOrderList
+              orders={supplyOrders}
+              renderControls={(o) => (
+                <details>
+                  <summary className="type-small cursor-pointer text-content-muted">
+                    Update<span className="sr-only"> {o.items}</span>
+                  </summary>
+                  <div className="pt-3">
+                    <UpdateOrderForm patientId={record.id} order={o} />
+                  </div>
+                </details>
+              )}
+            />
+          )}
           <details className="rounded-card border border-surface-border bg-surface-raised">
-            <summary className="type-body cursor-pointer px-4 py-3">
-              {timeline.length === 1 ? "One entry" : `${timeline.length} entries`}. Latest, {formatDate(timeline[0]!.at)}: {timeline[0]!.label}
-            </summary>
-            <ol className="divide-y divide-surface-border border-t border-surface-border">
-              {timeline.map((entry, index) => (
-                <li key={`${entry.at}-${index}`} className="grid gap-1 px-4 py-2.5 sm:grid-cols-[11rem_14rem_minmax(0,1fr)]">
-                  <time dateTime={entry.at} className="type-small text-content-muted tabular-nums">
-                    {formatDate(entry.at)}, {formatTime(entry.at)}
-                  </time>
-                  <span className="type-small text-content">{entry.label}</span>
-                  <span className="type-small truncate text-content-muted" title={entry.detail ?? undefined}>{entry.detail ?? ""}</span>
-                </li>
-              ))}
-            </ol>
+            <summary className="type-body cursor-pointer px-4 py-3">Add an order sent</summary>
+            <div className="border-t border-surface-border p-4">
+              <RecordOrderForm patientId={record.id} suppliers={suppliers} today={today} />
+            </div>
           </details>
+        </section>
+      ) : null}
+
+              </>
+            ),
+          },
+          {
+            key: "questionnaires",
+            label: "Questionnaires",
+            content: (
+              <>
+      <section aria-labelledby="forms" className="mb-12 flex flex-col gap-4">
+        <SectionHeader id="forms" title="Submitted " accent="forms" />
+        {forms.length === 0 ? (
+          <EmptyState>No forms yet. Repeat requests, questions and feedback appear here as they are sent.</EmptyState>
+        ) : (
+          <FormList forms={forms} submitterName={(form) => formSubmitters.get(form.submittedBy) ?? null} />
         )}
       </section>
 
-      <section aria-labelledby="letters" className="mb-12">
-        <SectionHeader id="letters" title="Consultation " accent="letters">
-          <Link href={`/clinic/patients/${record.id}/letters`} className="type-button-label text-content no-underline">
-            Open letters
+      <RegistrationSummary registration={registration} />
+      <RegistrationPanel patientId={record.id} registration={registration} required={record.registrationRequired} canCheckIdentity={canCheckIdentity} checkedBy={identityChecker} />
+              </>
+            ),
+          },
+          {
+            key: "messages",
+            label: "Messages",
+            content: (
+              <>
+                <p className="type-small">
+                  <Link href={`/clinic/patient-messages/${record.id}`}>Open their WhatsApp and email conversation</Link>
+                </p>
+      <QuestionsSection questions={questions} />
+              </>
+            ),
+          },
+          {
+            key: "appointments",
+            label: "Appointments",
+            content: (
+              <>
+      <section aria-labelledby="appointments" className="mb-12 flex flex-col gap-4">
+        <SectionHeader id="appointments" title="Appointments">
+          <Link href={`/clinic/patients/${record.id}/book`} className="type-button-label text-content no-underline">
+            Book an appointment
           </Link>
         </SectionHeader>
+        {appointments.length === 0 ? (
+          <EmptyState>No upcoming appointments.</EmptyState>
+        ) : (
+          <AppointmentsTable
+            rows={appointments}
+            action={(row) =>
+              row.status === "booked" || row.status === "confirmed" ? (
+                <CancelAppointmentButton appointmentId={row.id} patientId={record.id} label={`${row.type} on ${formatDate(row.startsAt)}`} />
+              ) : null
+            }
+          />
+        )}
       </section>
 
-      <DocumentsSection patientId={record.id} documents={documents} canManage={canManageDocuments} signatures={signatures} />
+              </>
+            ),
+          },
+          {
+            key: "details",
+            label: "Details",
+            content: (
+              <>
+      {editsContact && contact ? (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle>Contact and address</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <PatientContactForm patientId={record.id} contact={contact} />
+          </CardContent>
+        </Card>
+      ) : null}
 
       {managesGuardians ? (
         <section aria-labelledby="guardians" className="mb-12 flex flex-col gap-4">
@@ -688,21 +826,62 @@ export default async function PatientRecordPage({
       ) : null}
 
 
-      <RegistrationSummary registration={registration} />
-
-      <RegistrationPanel patientId={record.id} registration={registration} required={record.registrationRequired} canCheckIdentity={canCheckIdentity} checkedBy={identityChecker} />
-
-      <section aria-labelledby="forms" className="mb-12 flex flex-col gap-4">
-        <SectionHeader id="forms" title="Submitted " accent="forms" />
-        {forms.length === 0 ? (
-          <EmptyState>No forms yet. Repeat requests, questions and feedback appear here as they are sent.</EmptyState>
+      <DocumentsSection patientId={record.id} documents={documents} canManage={canManageDocuments} signatures={signatures} />
+      <ConsentsSection consents={consents} />
+              </>
+            ),
+          },
+          {
+            key: "activity",
+            label: "Activity",
+            content: (
+              <>
+      <section aria-labelledby="timeline" className="mb-12 flex flex-col gap-4">
+        <SectionHeader id="timeline" title="Sent and " accent="opened" />
+        {timeline.length === 0 ? (
+          <EmptyState>Nothing sent yet.</EmptyState>
         ) : (
-          <FormList forms={forms} submitterName={(form) => formSubmitters.get(form.submittedBy) ?? null} />
+          <details className="rounded-card border border-surface-border bg-surface-raised">
+            <summary className="type-body cursor-pointer px-4 py-3">
+              {timeline.length === 1 ? "One entry" : `${timeline.length} entries`}. Latest, {formatDate(timeline[0]!.at)}: {timeline[0]!.label}
+            </summary>
+            <ol className="divide-y divide-surface-border border-t border-surface-border">
+              {timeline.map((entry, index) => (
+                <li key={`${entry.at}-${index}`} className="grid gap-1 px-4 py-2.5 sm:grid-cols-[11rem_14rem_minmax(0,1fr)]">
+                  <time dateTime={entry.at} className="type-small text-content-muted tabular-nums">
+                    {formatDate(entry.at)}, {formatTime(entry.at)}
+                  </time>
+                  <span className="type-small text-content">{entry.label}</span>
+                  <span className="type-small truncate text-content-muted" title={entry.detail ?? undefined}>{entry.detail ?? ""}</span>
+                </li>
+              ))}
+            </ol>
+          </details>
         )}
       </section>
 
-      <ConsentsSection consents={consents} />
-
+                <p className="type-small">
+                  <Link href={`/clinic/patients/${record.id}/timeline`}>The full timeline</Link>
+                </p>
+              </>
+            ),
+          },
+        ]}
+      />
     </>
   );
+}
+
+/** Whole years from a date of birth to a day (both YYYY-MM-DD). */
+function ageOn(dateOfBirth: string, day: string): number {
+  const [by, bm, bd] = dateOfBirth.slice(0, 10).split("-").map(Number);
+  const [ty, tm, td] = day.split("-").map(Number);
+  return ty! - by! - (tm! < bm! || (tm === bm && td! < bd!) ? 1 : 0);
+}
+
+/** The start of a note for the brief: its assessment and plan when it has them, else its first lines. */
+function excerptOf(body: string): string {
+  const pick = ["Assessment", "Plan"].map((h) => body.match(new RegExp(`(?:^|\\n)${h}\\n([\\s\\S]*?)(?:\\n\\n|$)`))?.[1]?.trim()).filter(Boolean);
+  const text = pick.length ? pick.join("\n") : body;
+  return text.length > 320 ? `${text.slice(0, 320).trimEnd()}…` : text;
 }
