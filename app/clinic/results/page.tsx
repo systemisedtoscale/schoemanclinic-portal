@@ -10,6 +10,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getCurrentUser } from "@/lib/auth/session";
 import { RejectFileForm, UnmatchFileForm } from "@/components/results/file-actions";
 import { MatchFileForm } from "@/components/results/match-file-form";
+import { CheckTdlButton, MatchFeedForm, RejectFeedForm } from "@/components/results/feed-forms";
+import { getWaitingFeedMessages } from "@/lib/data/lab-feed";
+import { isTdlFeedConfigured } from "@/lib/labs/tdl-feed";
 import { getMatchOptions, getResultsQueue, type ReportRow } from "@/lib/data/results";
 import { formatDate } from "@/lib/format";
 
@@ -64,7 +67,10 @@ export default async function ResultsPage() {
   const canEnter = Boolean(user?.roles.some((role) => role === "pa" || role === "doctor" || role === "nurse"));
   const canMatch = Boolean(user?.roles.some((role) => role === "pa" || role === "admin"));
   const queue = await getResultsQueue();
-  const patients = canMatch && queue.imports.some((i) => !i.matched) ? await getMatchOptions() : [];
+  // TDL results by HL7 that could not be filed by themselves: PAs file them (unmatched results are for PAs only).
+  const canMatchFeed = Boolean(user?.roles.includes("pa"));
+  const waitingFeed = canMatchFeed ? await getWaitingFeedMessages() : [];
+  const patients = (canMatch && queue.imports.some((i) => !i.matched)) || waitingFeed.length ? await getMatchOptions() : [];
 
   return (
     <>
@@ -78,6 +84,52 @@ export default async function ResultsPage() {
           </Button>
         ) : null}
       </PageHeader>
+
+      {canMatchFeed && (waitingFeed.length > 0 || isTdlFeedConfigured()) ? (
+        <section className="mb-12" aria-labelledby="tdl-feed">
+          <SectionHeader id="tdl-feed" title="From TDL, waiting " accent="for a match" className="mb-3">
+            {isTdlFeedConfigured() ? <CheckTdlButton /> : null}
+          </SectionHeader>
+          {waitingFeed.length === 0 ? (
+            <EmptyState>Nothing waiting. Final results whose order number, surname and date of birth agree go straight to a doctor&apos;s review.</EmptyState>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>As the lab sent it</TableHead>
+                  <TableHead>Tests</TableHead>
+                  <TableHead>Received</TableHead>
+                  <TableHead>
+                    <span className="sr-only">Action</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {waitingFeed.map((m) => (
+                  <TableRow key={m.id}>
+                    <TableCell>
+                      {m.labName}
+                      {m.holdReason ? <div className="type-small text-status-warning">{m.holdReason}</div> : null}
+                      <div className="type-small text-content-muted">
+                        {m.labDateOfBirth ? `Born ${formatDate(m.labDateOfBirth)} · ` : ""}Order {m.orderNumber}
+                        {m.sampleDate ? ` · sample ${formatDate(m.sampleDate)}` : ""}
+                      </div>
+                    </TableCell>
+                    <TableCell className="type-small">{m.tests.join(", ")}</TableCell>
+                    <TableCell>{formatDate(m.receivedAt)}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-col gap-4">
+                        <MatchFeedForm messageId={m.id} patients={patients} />
+                        <RejectFeedForm messageId={m.id} />
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </section>
+      ) : null}
 
       {canEnter || canMatch ? (
         <section className="mb-12" aria-labelledby="imports">

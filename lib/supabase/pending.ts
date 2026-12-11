@@ -176,6 +176,37 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: Tables["patient_profiles"]["Relationships"];
       };
       appointment_actions: { Row: ActionRow; Insert: never; Update: never; Relationships: [] };
+      lab_feed_messages: {
+        Row: {
+          id: string;
+          provider: string;
+          message_id: string;
+          order_number: string;
+          lab_number: string | null;
+          lab_order_id: string | null;
+          patient_id: string | null;
+          lab_report_id: string | null;
+          sample_date: string | null;
+          lab_surname: string | null;
+          lab_forename: string | null;
+          lab_dob: string | null;
+          tests: Json;
+          status: string;
+          handled_by: string | null;
+          reject_reason: string | null;
+          hold_reason: string | null;
+          received_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      marker_lab_codes: {
+        Row: { provider: string; code: string; marker_id: string; created_by: string | null; created_at: string };
+        Insert: { provider: string; code: string; marker_id: string; created_by: string };
+        Update: never;
+        Relationships: [];
+      };
       push_subscriptions: {
         Row: { id: string; user_id: string; endpoint: string; created_at: string; last_sent_at: string | null };
         Insert: { endpoint: string };
@@ -261,6 +292,23 @@ export type PendingDatabase = Omit<Database, "public"> & {
       };
     };
     Functions: Omit<Pub["Functions"], "my_chat_conversations"> & ChatFunctions & {
+      receive_lab_feed: {
+        Args: {
+          _provider: string;
+          _message_id: string;
+          _order_number: string;
+          _lab_number: string;
+          _surname: string;
+          _forename: string;
+          _dob: string;
+          _sample_date: string;
+          _tests: Json;
+          _hold: string;
+        };
+        Returns: { message_id: string; status: string; is_new: boolean }[];
+      };
+      match_lab_feed: { Args: { _message: string; _patient: string }; Returns: string };
+      reject_lab_feed: { Args: { _message: string; _reason: string }; Returns: undefined };
       set_appointment_action: { Args: { _appointment: string; _kind: string; _status: string; _note: string }; Returns: undefined };
       log_letter_draft: { Args: { _letter: string; _model: string }; Returns: undefined };
       save_record_review: { Args: { _patient: string; _model: string; _items: Json }; Returns: string };
