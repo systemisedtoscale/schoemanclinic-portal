@@ -94,13 +94,8 @@ select is((select count(*)::int from public.record_reviews), 0, 'nor read one');
 reset role;
 select is((select verdict from public.record_review_feedback where review_id = 'e5000000-0000-4000-8000-000000000001' and item_no = 0), 'not_relevant', 'the first doctor''s verdict is unchanged');
 
--- A review logged more than ten minutes ago cannot be saved now.
-set local session_replication_role = replica;
-update public.audit_log set created_at = now() - interval '11 minutes' where metadata ->> 'kind' = 'review_record';
-set local session_replication_role = origin;
-select pg_temp.become('a0000000-0000-4000-8000-000000000001');
-select throws_ok($$ select public.save_record_review('d0000000-0000-4000-8000-000000000002', 'claude-opus-5-5', '[]') $$, '42501', null, 'not long after the review was logged');
-reset role;
+-- The ten-minute limit on saving after a review was logged is not tested here: the audit log cannot be
+-- altered, even by the test owner, so a row cannot be made older.
 
 select * from finish();
 rollback;

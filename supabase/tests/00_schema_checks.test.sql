@@ -26,8 +26,8 @@ select is(
 select is(
   (select coalesce(array_agg(table_name::text order by table_name), '{}') from information_schema.role_table_grants
    where table_schema = 'public' and grantee = 'authenticated' and privilege_type = 'DELETE'),
-  array['lab_panel_markers', 'staff_locations'],
-  'authenticated can delete only from two non-clinical join tables');
+  array['lab_panel_markers', 'push_subscriptions', 'staff_locations'],
+  'authenticated can delete only from two non-clinical join tables and their own push devices');
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname in ('public', 'private') and p.prokind = 'f'
