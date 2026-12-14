@@ -12,7 +12,7 @@ select ok(has_function_privilege('authenticated', 'public.text_names_patient(tex
 
 select ok(not has_function_privilege('authenticated', 'public.ghl_admin_summary(uuid)', 'execute'), 'nobody signed in reads the admin summary');
 select ok(has_function_privilege('service_role', 'public.ghl_admin_summary(uuid)', 'execute'), 'the server does');
-select ok(not has_function_privilege('authenticated', 'public.save_ghl_admin_note(uuid, text)', 'execute'), 'nobody signed in saves a note id');
+select ok(not has_function_privilege('authenticated', 'public.save_ghl_admin_note(uuid, text, text)', 'execute'), 'nobody signed in saves a note id');
 select ok(not has_function_privilege('authenticated', 'public.environment_alert_recipients(text)', 'execute'), 'nobody signed in lists alert recipients');
 select is((select (public.ghl_admin_summary('d0000000-0000-4000-8000-000000000001') ? 'orders')), true, 'the summary has its parts');
 select ok(not (public.ghl_admin_summary('d0000000-0000-4000-8000-000000000001')::text ~* 'ferritin|diagnos|result'), 'and no clinical detail');

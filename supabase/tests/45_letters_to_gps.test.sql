@@ -21,9 +21,12 @@ select throws_ok($$
   insert into public.letters (patient_id, author_id, appointment_id, title, content)
   values ('d0000000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001', 'Wrong', '{}')
 $$, '22023', null, 'a letter cannot follow another patient''s appointment');
+reset role;
+-- Seeded with a fixed id as the test owner: the doctors' insert grant does not include id.
 insert into public.letters (id, patient_id, author_id, appointment_id, title, content)
 values ('e9100000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001',
   'f0000000-0000-4000-8000-000000000001', 'Your consultation', '{"greeting": "Dear Patient,", "summary": "Thank you for coming in."}');
+select pg_temp.become('a0000000-0000-4000-8000-000000000001');
 select lives_ok($$ select public.sign_letter('e9100000-0000-4000-8000-000000000001') $$, 'the author signs it');
 reset role;
 select is(

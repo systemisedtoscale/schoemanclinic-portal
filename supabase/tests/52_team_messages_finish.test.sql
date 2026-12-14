@@ -35,7 +35,7 @@ select throws_ok($$ select public.set_chat_muted((select id from ids where name 
 reset role;
 
 -- @channel tells everyone who has not muted the conversation; a direct mention always tells.
-delete from public.notifications where user_id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000007');
+delete from public.notifications where user_id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000007');
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
 insert into ids values ('everyone', public.post_chat_message((select id from ids where name = 'private'), '@channel the clinic closes early today', null, null, null));
 reset role;

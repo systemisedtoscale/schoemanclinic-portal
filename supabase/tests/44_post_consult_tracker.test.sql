@@ -47,11 +47,12 @@ select throws_ok($$ select public.set_appointment_action('f0000000-0000-4000-800
 reset role;
 
 -- Drafting with Claude is logged by the letter's author only, and never with the note's text.
-select pg_temp.become('a0000000-0000-4000-8000-000000000001');
+-- The rows are seeded with fixed ids as the test owner: the doctors' insert grants do not include id.
 insert into public.clinical_notes (id, patient_id, author_id, title, body)
 values ('e9000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'Consultation', 'Fictional note text.');
 insert into public.letters (id, patient_id, author_id, note_id, title, content)
 values ('e9000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'e9000000-0000-4000-8000-000000000001', 'Your consultation', '{}');
+select pg_temp.become('a0000000-0000-4000-8000-000000000001');
 select lives_ok($$ select public.log_letter_draft('e9000000-0000-4000-8000-000000000002', 'claude-opus-5-5') $$, 'the author logs a draft');
 reset role;
 select is(
