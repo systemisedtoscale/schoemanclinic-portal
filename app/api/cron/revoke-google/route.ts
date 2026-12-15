@@ -6,6 +6,7 @@ import { sendTomorrowLists } from "@/lib/booking/clinician-day";
 import { revokeLeaverTokens } from "@/lib/calendar/leavers";
 import { runNightly } from "@/lib/intelligence/nightly";
 import { collectTdlResults } from "@/lib/labs/tdl-feed";
+import { syncGhlContacts } from "@/lib/contacts/sync";
 
 // The nightly look at what is new needs most of the minute this plan allows.
 export const maxDuration = 60;
@@ -43,7 +44,9 @@ export async function GET(request: NextRequest) {
   });
   // The day's TDL results, so a doctor sees them first thing (also collected at 9am).
   const tdlResults = await collectTdlResults(8_000).catch(() => null);
+  // Professional contacts tagged in GoHighLevel (pharmacy, specialist, doctor, gp, lab).
+  const contacts = await syncGhlContacts(6_000).catch(() => 0);
   const nightly = await runNightly(start);
   // A failed withdrawal of a leaver's access must show as a failed run.
-  return NextResponse.json({ google, tomorrow, nightly, tdlResults }, { status: google === "failed" ? 500 : 200 });
+  return NextResponse.json({ google, tomorrow, nightly, tdlResults, contacts }, { status: google === "failed" ? 500 : 200 });
 }
