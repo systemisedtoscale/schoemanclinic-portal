@@ -176,6 +176,67 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: Tables["patient_profiles"]["Relationships"];
       };
       appointment_actions: { Row: ActionRow; Insert: never; Update: never; Relationships: [] };
+      contacts: {
+        Row: {
+          id: string;
+          kind: string;
+          name: string;
+          organisation: string | null;
+          email: string | null;
+          phone: string | null;
+          address: string | null;
+          notes: string | null;
+          ghl_contact_id: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+          archived_at: string | null;
+        };
+        Insert: { kind: string; name: string; organisation?: string | null; email?: string | null; phone?: string | null; address?: string | null; notes?: string | null; created_by: string };
+        Update: { kind?: string; name?: string; organisation?: string | null; email?: string | null; phone?: string | null; address?: string | null; notes?: string | null; archived_at?: string | null };
+        Relationships: [];
+      };
+      contact_sends: {
+        Row: {
+          id: string;
+          patient_id: string;
+          contact_id: string;
+          letter_id: string | null;
+          document_id: string | null;
+          recipient_name: string;
+          recipient_email: string;
+          sent_by: string;
+          created_at: string;
+          sent_at: string | null;
+          failed_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      patient_charges: {
+        Row: {
+          id: string;
+          patient_id: string;
+          appointment_id: string | null;
+          stripe_price_id: string;
+          description: string;
+          amount_pence: number;
+          status: string;
+          checkout_session_id: string | null;
+          checkout_url: string | null;
+          expires_at: string | null;
+          payment_intent: string | null;
+          created_by: string;
+          created_at: string;
+          sent_at: string | null;
+          paid_at: string | null;
+          cancelled_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       lab_feed_messages: {
         Row: {
           id: string;
@@ -307,6 +368,17 @@ export type PendingDatabase = Omit<Database, "public"> & {
         };
         Returns: { message_id: string; status: string; is_new: boolean }[];
       };
+      save_ghl_contact: { Args: { _ghl_id: string; _kind: string; _name: string; _organisation: string; _email: string; _phone: string }; Returns: undefined };
+      set_contact_ghl_id: { Args: { _contact: string; _ghl_id: string }; Returns: undefined };
+      start_contact_send: {
+        Args: { _contact: string; _letter: string | null; _document: string | null };
+        Returns: { send_id: string; recipient_email: string; recipient_name: string; storage_path: string | null; patient_id: string }[];
+      };
+      finish_contact_send: { Args: { _send: string; _sent: boolean }; Returns: undefined };
+      create_patient_charge: { Args: { _patient: string; _appointment: string | null; _price: string; _description: string; _amount: number }; Returns: string };
+      attach_charge_checkout: { Args: { _charge: string; _session: string; _url: string; _expires: string }; Returns: undefined };
+      cancel_patient_charge: { Args: { _charge: string }; Returns: undefined };
+      mark_patient_charge_paid: { Args: { _charge: string; _session: string; _payment_intent: string; _amount: number }; Returns: boolean };
       match_lab_feed: { Args: { _message: string; _patient: string }; Returns: string };
       reject_lab_feed: { Args: { _message: string; _reason: string }; Returns: undefined };
       set_appointment_action: { Args: { _appointment: string; _kind: string; _status: string; _note: string }; Returns: undefined };

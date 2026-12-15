@@ -267,3 +267,49 @@ export async function addContactTask(contactId: string, task: { title: string; d
   const result = await call<{ task?: { id?: string } }>(`/contacts/${contactId}/tasks`, { title: task.title, dueDate: task.dueDate, completed: false });
   return result.task?.id ?? "";
 }
+
+export type GhlDirectoryContact = { id: string; name: string; organisation: string | null; email: string | null; phone: string | null; tags: string[] };
+
+/**
+ * Contacts carrying one tag (such as "pharmacy"), for the clinic's address book. Up to 500 a tag; the
+ * caller decides which tags count. Throws a GhlError if the token cannot search contacts.
+ */
+export async function contactsWithTag(tag: string): Promise<GhlDirectoryContact[]> {
+  const env = getGhlEnv();
+  const out: GhlDirectoryContact[] = [];
+  for (let page = 1; page <= 5; page += 1) {
+    const result = await call<{ contacts?: Record<string, unknown>[]; total?: number }>("/contacts/search", {
+      locationId: env.GHL_LOCATION_ID,
+      page,
+      pageLimit: 100,
+      filters: [{ field: "tags", operator: "contains", value: tag }],
+    });
+    const batch = result.contacts ?? [];
+    for (const c of batch) {
+      const id = text(c.id);
+      if (!id || !CONTACT_ID.test(id)) continue;
+      const tags = Array.isArray(c.tags) ? c.tags.filter((t): t is string => typeof t === "string").map((t) => t.toLowerCase()) : [];
+      if (!tags.includes(tag.toLowerCase())) continue;
+      const name = text([c.firstName, c.lastName].filter((x) => typeof x === "string").join(" ")) ?? text(c.contactName) ?? text(c.companyName);
+      if (!name) continue;
+      out.push({ id, name, organisation: text(c.companyName), email: text(c.email), phone: text(c.phone), tags });
+    }
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
+/** Adds (or finds, by email or phone) a professional contact, with its tag. Returns the GoHighLevel id. */
+export async function upsertDirectoryContact(details: { name: string; organisation: string | null; email: string | null; phone: string | null; tag: string }): Promise<string> {
+  const env = getGhlEnv();
+  const result = await call<{ contact?: { id?: string } }>("/contacts/upsert", {
+    locationId: env.GHL_LOCATION_ID,
+    name: details.name,
+    ...(details.organisation ? { companyName: details.organisation } : {}),
+    ...(details.email ? { email: details.email } : {}),
+    ...(details.phone ? { phone: details.phone } : {}),
+    tags: [details.tag],
+  });
+  if (!result.contact?.id) throw new GhlError("GoHighLevel returned no contact id", 502);
+  return result.contact.id;
+}
