@@ -283,11 +283,19 @@ export function isLetterDraftingOn(): boolean {
 }
 
 function stripeInput() {
+  // Trimmed: a key pasted into Vercel with a trailing space or line break is still the key.
   return {
-    STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
-    STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
-    SITE_URL: process.env.SITE_URL,
+    STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY?.trim(),
+    STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET?.trim(),
+    SITE_URL: process.env.SITE_URL?.trim(),
   };
+}
+
+/** Which Stripe settings are missing or malformed, by name only, never the value. Empty when all are fine. */
+export function stripeConfigProblems(): string[] {
+  assertServer();
+  const parsed = stripeSchema.safeParse(stripeInput());
+  return parsed.success ? [] : [...new Set(parsed.error.issues.map((i) => String(i.path[0] ?? "unknown")))];
 }
 
 /** Server-only Stripe variables, for lib/stripe/. */

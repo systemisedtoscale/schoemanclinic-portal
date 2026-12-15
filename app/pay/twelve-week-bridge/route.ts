@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { allowAuthAttempt } from "@/lib/auth/throttle";
-import { isStripeConfigured } from "@/lib/env";
+import { isStripeConfigured, stripeConfigProblems } from "@/lib/env";
 import { createBridgeCheckout, websiteUrl } from "@/lib/offers/bridge";
 
 export const dynamic = "force-dynamic";
@@ -13,12 +13,19 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   const fallback = `${websiteUrl()}/twelve-week-bridge/#enquiry`;
-  if (!isStripeConfigured()) return NextResponse.redirect(fallback, 303);
-  if (!(await allowAuthAttempt("public-checkout", "anonymous"))) return NextResponse.redirect(fallback, 303);
+  if (!isStripeConfigured()) {
+    console.error(`Twelve-week bridge: Stripe settings missing or malformed (${stripeConfigProblems().join(", ")}).`);
+    return NextResponse.redirect(fallback, 303);
+  }
+  if (!(await allowAuthAttempt("public-checkout", "anonymous"))) {
+    console.error("Twelve-week bridge: visitor limit reached.");
+    return NextResponse.redirect(fallback, 303);
+  }
   try {
     return NextResponse.redirect(await createBridgeCheckout(), 303);
-  } catch {
-    console.error("The twelve-week bridge payment page could not be made.");
+  } catch (e) {
+    // Stripe's status code only (for example 403 when the key lacks a permission), never the key or the body.
+    console.error(`Twelve-week bridge: Stripe refused the payment page (${e instanceof Error ? e.message : "unknown"}).`);
     return NextResponse.redirect(fallback, 303);
   }
 }
