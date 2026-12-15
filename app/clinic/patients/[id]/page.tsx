@@ -17,6 +17,13 @@ import { FormList } from "@/components/forms/form-list";
 import { RecordQuickActions } from "@/components/record/quick-actions";
 import { QuickBrief, type Brief } from "@/components/record/quick-brief";
 import { RecordTabs } from "@/components/record/record-tabs";
+import { CancelPaymentButton, RequestPaymentForm } from "@/components/billing/forms";
+import { SendToContactForm } from "@/components/contacts/forms";
+import { listCharges } from "@/lib/data/charges";
+import { listContactSends, sendableContacts } from "@/lib/data/contacts";
+import { listLetters } from "@/lib/data/letters";
+import { isStripeConfigured } from "@/lib/env";
+import { listStripeProducts } from "@/lib/stripe/products";
 import { ClinicalSummarySection, ConsentsSection, DocumentsSection, QuestionsSection, SafeguardingSection, SpecialistReportsSection } from "@/components/record/record-sections";
 import { OrdersTable } from "@/components/orders/parts";
 import { RecordOrderForm, UpdateOrderForm } from "@/components/supply-orders/forms";
@@ -61,7 +68,7 @@ import { listQuestions } from "@/lib/data/questions";
 import { todayInLondon } from "@/lib/calendar/time";
 import { isTranscriptionConfigured } from "@/lib/env";
 import { RELATIONSHIP_LABELS as GUARDIAN_LABELS } from "@/lib/invitations/constants";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatDate, formatMoney, formatTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 type SignedNoteRow = NonNullable<Awaited<ReturnType<typeof getPatientRecord>>>["notes"][number];
@@ -206,6 +213,21 @@ export default async function PatientRecordPage({
   const todaysAppointment = noteAppointments.find((a) => todayInLondon(new Date(a.startsAt)) === today)?.id ?? null;
   const noteShortcuts = { orderLabs: canOrder, book: true, prescribe: isDoctor };
   const noteChoices = noteAppointments.map(({ id, label }) => ({ id, label }));
+
+  // Sending a letter or document to a contact (doctors and PAs), and payment requests (doctors, PAs, admins).
+  const canSend = user.roles.some((role) => role === "doctor" || role === "pa");
+  const canBill = user.roles.some((role) => role === "doctor" || role === "pa" || role === "admin");
+  const [sendContacts, sendLetters, contactSends, charges, products, billAppointments] = await Promise.all([
+    canSend ? sendableContacts() : Promise.resolve([]),
+    canSend ? listLetters(record.id).catch(() => []) : Promise.resolve([]),
+    canSend ? listContactSends(record.id) : Promise.resolve([]),
+    canBill ? listCharges(record.id) : Promise.resolve([]),
+    canBill && isStripeConfigured() ? listStripeProducts().catch(() => null) : Promise.resolve(null),
+    canBill ? (noteAppointments.length ? Promise.resolve(noteAppointments) : getNoteAppointments(record.id)) : Promise.resolve([]),
+  ]);
+  const sendableDocuments = documents.filter((d) => d.kind !== "lab_report").map((d) => ({ id: d.id, label: `${d.title} (${formatDate(d.createdAt)})` }));
+  const signedLetters = sendLetters.filter((l) => l.status === "signed").map((l) => ({ id: l.id, label: `${l.title} (${formatDate(l.letterDate)})` }));
+  const CHARGE_WORDS = { draft: "Not sent", sent: "Waiting for payment", paid: "Paid", cancelled: "Cancelled", expired: "Link expired" } as const;
   const signed = record.notes.filter((note) => note.status === "signed");
 
   // The header and the quick brief, from what is already loaded.
@@ -783,6 +805,57 @@ export default async function PatientRecordPage({
               </>
             ),
           },
+          ...(canBill
+            ? [
+                {
+                  key: "billing",
+                  label: "Billing",
+                  content: (
+                    <section aria-labelledby="billing" className="mb-12 flex flex-col gap-4">
+                      <SectionHeader id="billing" title="Payment " accent="requests" />
+                      <p className="type-small text-content-muted">
+                        Products and prices come from the clinic&apos;s Stripe account. The patient gets a Stripe payment link by email and WhatsApp, with the amount only; it is marked paid here when Stripe confirms it.
+                      </p>
+                      {products === null ? (
+                        <p className="type-small text-content-muted">
+                          {isStripeConfigured() ? "The product list could not be read from Stripe. Check the key can read products and prices." : "Stripe is not connected."}
+                        </p>
+                      ) : products.length === 0 ? (
+                        <p className="type-small text-content-muted">No products in Stripe yet: add them in Stripe (one-off prices in pounds) and they appear here.</p>
+                      ) : (
+                        <RequestPaymentForm patientId={record.id} products={products} appointments={billAppointments.map(({ id, label }) => ({ id, label }))} />
+                      )}
+                      {charges.length === 0 ? (
+                        <EmptyState>No payment requests yet.</EmptyState>
+                      ) : (
+                        <ul className="flex flex-col divide-y divide-surface-border border-y border-surface-border">
+                          {charges.map((c) => (
+                            <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                              <span>
+                                {c.description} <span className="tabular-nums">{formatMoney(c.amountPence)}</span>
+                                <span className="type-small text-content-muted">
+                                  {" "}
+                                  · {CHARGE_WORDS[c.status]} · asked {formatDate(c.createdAt)}
+                                  {c.paidAt ? ` · paid ${formatDate(c.paidAt)}` : ""}
+                                </span>
+                              </span>
+                              <span className="flex items-center gap-3">
+                                {c.url ? (
+                                  <a href={c.url} target="_blank" rel="noopener noreferrer" className="type-small">
+                                    Payment link<span className="sr-only"> (opens Stripe in a new tab)</span>
+                                  </a>
+                                ) : null}
+                                {c.status === "sent" || c.status === "expired" || c.status === "draft" ? <CancelPaymentButton chargeId={c.id} patientId={record.id} label={`${c.description}, ${formatMoney(c.amountPence)}`} /> : null}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  ),
+                },
+              ]
+            : []),
           {
             key: "details",
             label: "Details",
@@ -827,6 +900,29 @@ export default async function PatientRecordPage({
 
 
       <DocumentsSection patientId={record.id} documents={documents} canManage={canManageDocuments} signatures={signatures} />
+      {canSend ? (
+        <section aria-labelledby="send-contact" className="mb-12 flex flex-col gap-4">
+          <SectionHeader id="send-contact" title="Send to a " accent="contact" />
+          <p className="type-small text-content-muted">
+            A signed letter or a document, emailed to a pharmacy, specialist, doctor, GP practice or lab from <Link href="/clinic/contacts">Contacts</Link>. Lab results go out as the results PDF once released.
+          </p>
+          <SendToContactForm patientId={record.id} contacts={sendContacts} letters={signedLetters} documents={sendableDocuments} />
+          {contactSends.length ? (
+            <ul className="flex flex-col divide-y divide-surface-border border-y border-surface-border">
+              {contactSends.map((s) => (
+                <li key={s.id} className="type-small flex flex-wrap justify-between gap-2 py-2">
+                  <span>
+                    {s.what} to {s.to}
+                  </span>
+                  <span className="text-content-muted">
+                    {formatDate(s.when)} by {s.by} · {s.sent === true ? "sent" : s.sent === false ? <span className="text-status-danger">not sent</span> : "sending"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
       <ConsentsSection consents={consents} />
               </>
             ),

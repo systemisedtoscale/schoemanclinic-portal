@@ -8,6 +8,7 @@ import { announceRequest } from "@/lib/prescriptions/notify";
 import { verifyStripeSignature } from "@/lib/stripe/client";
 import { handleRefundEvent, REFUND_EVENTS } from "@/lib/stripe/refund-events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingAdmin } from "@/lib/supabase/pending";
 
 const PAID_EVENTS = new Set(["checkout.session.completed", "checkout.session.async_payment_succeeded"]);
 
@@ -26,12 +27,59 @@ const eventSchema = z.object({
   data: z.object({ object: z.unknown() }),
 });
 
+type PaidSession = z.infer<typeof sessionSchema>;
+
+/** A payment request was paid: recorded once, by the request's id and Stripe's page. */
+async function handleChargePaid(eventId: string, eventType: string, s: PaidSession, chargeId: string): Promise<NextResponse> {
+  if (s.payment_status !== "paid" || s.currency !== "gbp" || s.amount_total === null) return new NextResponse(null, { status: 200 });
+  const admin = createAdminClient();
+  const stored = await admin
+    .from("webhook_events")
+    .insert({ source: "stripe", external_event_id: eventId, event_type: eventType, payload: { session: s.id, patient_charge_id: chargeId, amount_total: s.amount_total } })
+    .select("id")
+    .single();
+  let rowId: string;
+  if (stored.error) {
+    if (stored.error.code !== "23505") return new NextResponse(null, { status: 500 });
+    const existing = await admin.from("webhook_events").select("id, status").eq("source", "stripe").eq("external_event_id", eventId).maybeSingle();
+    if (existing.error || !existing.data) return new NextResponse(null, { status: 500 });
+    if (existing.data.status !== "received") return new NextResponse(null, { status: 200 });
+    rowId = existing.data.id;
+  } else rowId = stored.data.id;
+  const before = await pendingAdmin(admin).from("patient_charges").select("status, patient_id").eq("id", chargeId).maybeSingle();
+  const paid = await pendingAdmin(admin).rpc("mark_patient_charge_paid", { _charge: chargeId, _session: s.id, _payment_intent: s.payment_intent ?? "", _amount: s.amount_total });
+  if (paid.error) {
+    if (paid.error.code !== "22023") return new NextResponse(null, { status: 500 });
+    await markFailed(admin, rowId, "A payment request was paid with a different amount. Check and refund it in Stripe.");
+    console.error("Stripe payment request not recorded: wrong amount.");
+    return new NextResponse(null, { status: 200 });
+  }
+  await admin.from("webhook_events").update({ status: "processed", processed_at: new Date().toISOString() }).eq("id", rowId);
+  // Paid after the team cancelled it: the money arrived, so it is recorded, and PAs and admins are told to check it.
+  if (paid.data && before.data?.status === "cancelled") {
+    const roles = await admin.from("user_roles").select("user_id").in("role", ["pa", "admin"]);
+    const people = [...new Set((roles.data ?? []).map((r) => r.user_id))];
+    if (people.length) {
+      await admin.from("notifications").insert(
+        people.map((userId) => ({
+          user_id: userId,
+          topic: "payments" as const,
+          title: "A cancelled payment request was paid",
+          body: "Check it on the patient's Billing tab, and refund it in Stripe if it should not have been paid.",
+          link: `/clinic/patients/${before.data!.patient_id}?tab=billing`,
+        })),
+      );
+    }
+  }
+  return new NextResponse(null, { status: 200 });
+}
+
 async function markFailed(admin: ReturnType<typeof createAdminClient>, id: string, error: string): Promise<void> {
   await admin.from("webhook_events").update({ status: "failed", error, processed_at: new Date().toISOString() }).eq("id", id);
 }
 
 /**
- * Stripe tells us a repeat prescription fee or a blood test order was paid, that one was refunded in its dashboard, or that a card was saved. The signature proves the call is from Stripe;
+ * Stripe tells us a repeat prescription fee, a blood test order or a payment request was paid, that one was refunded in its dashboard, or that a card was saved. The signature proves the call is from Stripe;
  * each event is stored once by its id, so a retried event is not handled twice; only the amount and
  * our request id are kept, never the customer's details.
  */
@@ -68,6 +116,9 @@ export async function POST(request: NextRequest) {
   const session = sessionSchema.safeParse(event.data.data.object);
   if (!session.success) return new NextResponse(null, { status: 200 });
   const s = session.data;
+  // A payment request from a patient's Billing tab.
+  const parsedCharge = z.uuid().safeParse(s.metadata?.patient_charge_id);
+  if (parsedCharge.success) return handleChargePaid(event.data.id, event.data.type, s, parsedCharge.data);
   const parsedId = z.uuid().safeParse(s.metadata?.repeat_request_id);
   const parsedOrder = z.uuid().safeParse(s.metadata?.lab_order_id);
   if (!parsedId.success && !parsedOrder.success) return new NextResponse(null, { status: 200 });

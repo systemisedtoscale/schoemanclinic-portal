@@ -894,3 +894,50 @@ export function teamMentionsEmail({
     text: `${hello}\n\n${line}\n\nOpen Team messages: ${messagesUrl}\n\n${textFooter(reason)}`,
   };
 }
+
+/**
+ * A signed letter or a document sent from a patient's record to a professional contact (a pharmacy,
+ * a specialist, another doctor). The patient's name is in the body, never the subject.
+ */
+export function contactDocumentEmail({ siteUrl, recipientName, patientName, dateOfBirth, what, senderName }: Base & { recipientName: string | null; patientName: string; dateOfBirth: string; what: "letter" | "document"; senderName: string }): EmailContent {
+  const lines = [
+    `Please find attached a ${what} from The Schoeman Clinic about our patient ${patientName}, born ${dateOfBirth}, sent by ${senderName}.`,
+    "If you have any questions, please call us on +44 (0)20 3006 3224 or reply to info@theschoemanclinic.com.",
+  ];
+  const hello = recipientName ? `Dear ${recipientName},` : "Dear colleague,";
+  const reason = "You are receiving this email because The Schoeman Clinic holds your details as a professional contact.";
+  return {
+    subject: `A ${what} from The Schoeman Clinic about a shared patient`,
+    html: renderEmail({
+      siteUrl,
+      preheader: `A ${what} about a patient is attached.`,
+      eyebrow: "Letters",
+      title: { before: "A ", accent: what },
+      body: paragraph(escapeHtml(hello)) + lines.map((line) => paragraph(escapeHtml(line))).join("") + paragraph(SIGN_OFF_HTML),
+      reason,
+    }),
+    text: `${hello}\n\n${lines.join("\n\n")}\n\n${textFooter(reason)}`,
+  };
+}
+
+/**
+ * A request to pay, with Stripe's payment page. Says the amount only, never what it is for: the
+ * product name is on Stripe's page, behind the link.
+ */
+export function paymentRequestEmail({ siteUrl, firstName, amount, payUrl }: Base & { firstName?: string | null; amount: string; payUrl: string }): EmailContent {
+  const hello = firstName ? `Hello ${firstName},` : "Hello,";
+  const line = `The Schoeman Clinic has sent you a payment request for ${amount}. You can pay securely by card on Stripe's page; the link works for 24 hours.`;
+  const reason = "You are receiving this email because you are a patient of The Schoeman Clinic.";
+  return {
+    subject: "A payment request from The Schoeman Clinic",
+    html: renderEmail({
+      siteUrl,
+      preheader: `A payment request for ${amount}.`,
+      eyebrow: "Payments",
+      title: { before: "A payment ", accent: "request" },
+      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + button("Pay securely", payUrl) + linkFallback(payUrl) + paragraph(SIGN_OFF_HTML),
+      reason,
+    }),
+    text: `${hello}\n\n${line}\n\n${payUrl}\n\n${SIGN_OFF_TEXT}\n\n${textFooter(reason)}`,
+  };
+}

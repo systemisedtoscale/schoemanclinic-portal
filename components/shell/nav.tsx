@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Clock,
+  Contact,
   FileText,
   Flag,
   Gauge,
@@ -126,6 +127,7 @@ const NAV: Record<PortalKind, NavGroup[]> = {
       items: [
         { label: "Flags", icon: Flag, href: "/clinic/flags", countKeys: ["flags"], roles: ["doctor", "nurse", "health_coach"] },
         { label: "Letters", icon: FileText, href: "/clinic/letters" },
+        { label: "Contacts", icon: Contact, href: "/clinic/contacts", roles: ["doctor", "nurse", "pa", "admin"] },
         { label: "Ask", icon: Sparkles, href: "/clinic/ask", roles: ["doctor", "nurse", "health_coach"] },
         { label: "Library", icon: Library, href: "/clinic/library" },
         { label: "Research", icon: LineChart, href: "/clinic/research", roles: ["doctor", "admin"] },
