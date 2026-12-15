@@ -89,3 +89,5 @@ After any change that touches the database, auth, a screen or a component, call 
 Subagents edit only their own document and report inconsistencies under "Findings" instead of silently fixing code.
 
 Commits follow Conventional Commits, one per logical change, on a branch.
+
+**Branches and merging.** Branch from `dev` and open the pull request into `dev`, never into `main`. `dev` goes to `main` only through a pull request whose GitHub checks pass (`.github/workflows/checks.yml`: typecheck, lint, build, every migration from scratch, `db:lint`, `db:advisors` and all pgTAP tests). A migration is run on the hosted database only after its pull request into `dev` is green. If you cannot run Docker locally, push and let the checks run the database tests; never merge on a red or skipped check.

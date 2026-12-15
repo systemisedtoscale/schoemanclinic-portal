@@ -1,0 +1,62 @@
+# Every pull request into dev or main, and every push to them, runs the same checks a person would:
+# the app (types, lint, a production build) and the database (every migration from scratch, the
+# Supabase linter and advisors, and all pgTAP tests). A pull request merges only when both pass:
+# require "App" and "Database" in the branch protection rules for dev and main.
+name: Checks
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: App
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm build
+        env:
+          # Placeholders: the build needs the public variables to exist, not to work.
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: placeholder
+
+  database:
+    name: Database
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # A local Supabase stack in Docker; nothing here connects to the hosted project.
+      - run: pnpm exec supabase start -x studio,imgproxy,logflare,vector,edge-runtime
+      - name: Migrations and seed from scratch
+        run: pnpm db:reset
+      - name: Database lint
+        run: pnpm db:lint
+      - name: Security and performance advisors
+        run: pnpm db:advisors
+      - name: pgTAP tests
+        run: pnpm db:test
