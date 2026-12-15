@@ -23,6 +23,7 @@ type ThrottledAction =
   | "online-booking"
   | "lab-webhook"
   | "bloods-order"
+  | "public-checkout"
   | "team-message"
   | "patient-message"
   | "ghl-webhook"
@@ -64,6 +65,8 @@ const LIMITS: Record<ThrottledAction, { windowSeconds: number; address: number; 
   "lab-webhook": { windowSeconds: 60 * 60, address: 600, addressAndAccount: 600, account: 600 },
   // Each order messages a patient and each payment opens a Stripe page, so a script must not be able to flood either.
   "bloods-order": { windowSeconds: 60 * 60, address: 200, addressAndAccount: 40, account: 40 },
+  // A campaign payment page opened from the website, by anyone: a few a visitor an hour.
+  "public-checkout": { windowSeconds: 60 * 60, address: 20, addressAndAccount: 20, account: 2000 },
   // Team messages are frequent by nature; this only stops a runaway script from flooding a channel or storage.
   "team-message": { windowSeconds: 60 * 60, address: 3000, addressAndAccount: 600, account: 600 },
   // Each one emails or messages a patient through GoHighLevel, so a script must not be able to flood patients.
