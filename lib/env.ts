@@ -93,7 +93,9 @@ const stripeSchema = z.object({
   // The clinic's Stripe secret key (Developers > API keys). sk_test_ while testing, sk_live_ when live.
   STRIPE_SECRET_KEY: z.string().regex(/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/, "must be a Stripe secret or restricted key"),
   // The signing secret of the webhook endpoint <SITE_URL>/api/stripe/webhook (Developers > Webhooks).
-  STRIPE_WEBHOOK_SECRET: z.string().regex(/^whsec_[A-Za-z0-9]+$/, "must be a Stripe webhook signing secret"),
+  // Stripe's own check is the signature itself (verifyStripeSignature); this only catches a value that is
+  // clearly not a signing secret. Newer event destinations may use characters beyond letters and digits.
+  STRIPE_WEBHOOK_SECRET: z.string().regex(/^whsec_\S{8,}$/, "must be a Stripe webhook signing secret (starts whsec_)"),
   SITE_URL: z.url(),
 });
 
