@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 
 import { handleCardSaved } from "@/lib/cards/webhook";
+import { handleBridgePaid } from "@/lib/offers/bridge-paid";
 import { isStripeConfigured } from "@/lib/env";
 import { announceOrderPaid } from "@/lib/orders/notify";
 import { announceRequest } from "@/lib/prescriptions/notify";
@@ -105,6 +106,10 @@ export async function POST(request: NextRequest) {
   }
   // Other events are acknowledged and left alone.
   if (!PAID_EVENTS.has(event.data.type)) return new NextResponse(null, { status: 200 });
+
+  // The twelve-week bridge, paid on the website.
+  const bridge = await handleBridgePaid(event.data.id, event.data.type, event.data.data.object);
+  if (bridge) return new NextResponse(null, { status: bridge === "retry" ? 500 : 200 });
 
   // A card saved for the cancellation fee: no money moves.
   const saved = await handleCardSaved(event.data.data.object);

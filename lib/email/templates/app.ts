@@ -941,3 +941,25 @@ export function paymentRequestEmail({ siteUrl, firstName, amount, payUrl }: Base
     text: `${hello}\n\n${line}\n\n${payUrl}\n\n${SIGN_OFF_TEXT}\n\n${textFooter(reason)}`,
   };
 }
+
+/** The clinic inbox hears that someone paid for the twelve-week bridge on the website, with who to contact to book the initial audit. */
+export function bridgePurchaseEmail({ siteUrl, name, email, phone, amount }: Base & { name: string; email: string | null; phone: string | null; amount: string }): EmailContent {
+  const reason = "You are receiving this email because this address receives the clinic's website payment alerts.";
+  const lines = [
+    `${name} has paid ${amount} for the twelve-week bridge with Cécile on the website.`,
+    `Email: ${email ?? "not given"}. Phone: ${phone ?? "not given"}.`,
+    "Please contact them within one working day to book the initial audit with Cécile (45 minutes by video). A task is on their GoHighLevel contact.",
+  ];
+  return {
+    subject: "Twelve-week bridge: new booking to arrange",
+    html: renderEmail({
+      siteUrl,
+      preheader: "Someone has paid for the twelve-week bridge.",
+      eyebrow: "Payments",
+      title: { before: "A new twelve-week ", accent: "bridge" },
+      body: paragraph("Hello,") + lines.map((l) => paragraph(escapeHtml(l))).join("") + paragraph(SIGN_OFF_HTML),
+      reason,
+    }),
+    text: `Hello,\n\n${lines.join("\n\n")}\n\n${textFooter(reason)}`,
+  };
+}
