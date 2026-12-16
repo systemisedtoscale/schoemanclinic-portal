@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, FileText } from "lucide-react";
 import { z } from "zod";
 
-import { CommentsForm, ReleaseForm, SignForm } from "@/components/results/review-forms";
+import { CommentsForm, ConfirmFeedForm, ReleaseForm, SignForm } from "@/components/results/review-forms";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PageHeader, SectionHeader } from "@/components/ui/page-header";
 import { ResultStatusPill } from "@/components/ui/status-pill";
@@ -77,6 +77,26 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           </a>
         ) : null}
       </PageHeader>
+
+      {feed?.warnings.length ? (
+        <Alert variant="warning" className="mb-6 max-w-3xl">
+          <AlertDescription className="flex flex-col gap-3">
+            {feed.warnings.map((w) => (
+              <p key={w.warning}>
+                {w.warning}
+                {w.checked ? " (checked by a doctor)" : ""}.
+              </p>
+            ))}
+            {!released && feed.warnings.some((w) => !w.checked) ? (
+              isDoctor ? (
+                <ConfirmFeedForm reportId={report.id} />
+              ) : (
+                <p>A doctor has to check these results before they can be released.</p>
+              )
+            ) : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       <Table>
         <TableHeader>
