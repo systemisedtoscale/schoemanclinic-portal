@@ -358,6 +358,8 @@ export type PendingDatabase = Omit<Database, "public"> & {
       note_lab_feed_failure: { Args: { _hash: string }; Returns: boolean };
       mark_lab_feed_failures_announced: { Args: { _hashes: string[] }; Returns: undefined };
       clear_lab_feed_failure: { Args: { _hash: string }; Returns: undefined };
+      report_feed_warnings: { Args: { _report: string }; Returns: { warning: string; checked: boolean }[] };
+      confirm_feed_report: { Args: { _report: string }; Returns: undefined };
       receive_lab_feed: {
         Args: {
           _provider: string;
