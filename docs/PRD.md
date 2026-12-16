@@ -482,7 +482,7 @@ Built, uncommitted on `feat/contacts-and-billing` (section 5 has the detail):
 
 - **Contacts:** the professional address book, kept in GoHighLevel by tag and copied nightly; one added in Clinic Hub goes to GoHighLevel too. Built.
 - **Sending from the record only to a listed contact,** never a typed address: a signed letter or a document, not lab reports, each sending logged. **Decided:** clinical documents go by Clinic Hub's own email, not GoHighLevel. Built.
-- **Decided: products and billing by Stripe, not GoHighLevel.** Products and prices live in the clinic's Stripe account; the Billing tab sends a 24-hour Stripe payment link by email and WhatsApp (amount only), marked paid automatically; cancel closes the link. Built. **Decided:** saved cards are not charged for this; their consent covers the late-cancellation fee only.
+- **Decided: products and billing by Stripe, not GoHighLevel.** Products and prices live in the clinic's Stripe account; the Billing tab sends a Stripe payment link that takes one payment and never expires (Dr Schoeman, 16 December 2026) by email and WhatsApp (amount only), marked paid automatically; cancel closes the link. Built. **Decided:** saved cards are not charged for this; their consent covers the late-cancellation fee only.
 - **Decided: the website keeps its SEO,** with the same domain and addresses (a DNS swap; no new sitemap needed). Nothing to build in Clinic Hub.
 - **Decided: the website hides its Patient Portal and Repeat Prescription links** until Clinic Hub opens to patients. A website change; nothing in Clinic Hub.
 
@@ -1360,3 +1360,6 @@ From `content/knowledge-base.md`. "Built" is checked against this branch's code;
   - **Emails.** `guardianAccessEmail` is unused. The Profile page says a changed email takes effect "once you confirm"; the sign-in service finished the change on one link locally (`docs/SECURITY.md` S-68).
   - **Sex at birth.** Only the SignatureRx send reads `patient_profiles.sex` [2026-11]; panels and cycle guidance do not; no screen edits `gender_identity`. A PA edits `sex` [2026-11].
   - **Profile table** has no nurse column.
+
+
+[2026-12] **16 December 2026, Dr Schoeman:** everything to be managed in Clinic Hub. Products and prices are added, renamed, repriced and archived at Products and prices (doctors, PAs, admins), kept in the clinic's Stripe account, with every change in the audit log. Payment requests go as Stripe Payment Links that take one payment and stay open until paid or cancelled. The Stripe key needs write access to Products, Prices and Payment Links.
