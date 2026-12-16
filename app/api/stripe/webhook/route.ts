@@ -20,6 +20,8 @@ const sessionSchema = z.object({
   currency: z.string().nullable(),
   payment_intent: z.string().max(255).nullable(),
   metadata: z.record(z.string(), z.string()).nullable(),
+  // Set when the session came from a payment link (payment requests sent from the Billing tab).
+  payment_link: z.string().max(255).nullable().optional(),
 });
 
 const eventSchema = z.object({
@@ -48,12 +50,40 @@ async function handleChargePaid(eventId: string, eventType: string, s: PaidSessi
     rowId = existing.data.id;
   } else rowId = stored.data.id;
   const before = await pendingAdmin(admin).from("patient_charges").select("status, patient_id").eq("id", chargeId).maybeSingle();
-  const paid = await pendingAdmin(admin).rpc("mark_patient_charge_paid", { _charge: chargeId, _session: s.id, _payment_intent: s.payment_intent ?? "", _amount: s.amount_total });
+  // A request sent as a payment link is matched on its link; an older one on its checkout page.
+  const paid = s.payment_link
+    ? await pendingAdmin(admin).rpc("mark_charge_link_paid", { _charge: chargeId, _link: s.payment_link, _payment_intent: s.payment_intent ?? "", _amount: s.amount_total })
+    : await pendingAdmin(admin).rpc("mark_patient_charge_paid", { _charge: chargeId, _session: s.id, _payment_intent: s.payment_intent ?? "", _amount: s.amount_total });
   if (paid.error) {
     if (paid.error.code !== "22023") return new NextResponse(null, { status: 500 });
     await markFailed(admin, rowId, "A payment request was paid with a different amount. Check and refund it in Stripe.");
     console.error("Stripe payment request not recorded: wrong amount.");
     return new NextResponse(null, { status: 200 });
+  }
+  // Money arrived that did not pay the request: a second payment on one already paid, or a page or link
+  // that is not the request's. It is never silently accepted (S-496): the event is marked failed and PAs
+  // and admins are told to refund it in Stripe.
+  if (!paid.data) {
+    const after = await pendingAdmin(admin).from("patient_charges").select("status, payment_intent, patient_id").eq("id", chargeId).maybeSingle();
+    const sameIntent = after.data?.status === "paid" && after.data.payment_intent === (s.payment_intent ?? null);
+    if (!sameIntent) {
+      await markFailed(admin, rowId, "A payment arrived for a payment request that was already paid, or from a page that is not the request's. Refund it in Stripe.");
+      const roles = await admin.from("user_roles").select("user_id").in("role", ["pa", "admin"]);
+      const people = [...new Set((roles.data ?? []).map((r) => r.user_id))];
+      if (people.length && after.data) {
+        const { error } = await admin.from("notifications").insert(
+          people.map((userId) => ({
+            user_id: userId,
+            topic: "payments" as const,
+            title: "A payment request was paid twice",
+            body: "A second payment arrived for a request already paid. Refund one in Stripe.",
+            link: `/clinic/patients/${after.data!.patient_id}?tab=billing`,
+          })),
+        );
+        if (error) console.error("Second payment notice not sent.");
+      }
+      return new NextResponse(null, { status: 200 });
+    }
   }
   await admin.from("webhook_events").update({ status: "processed", processed_at: new Date().toISOString() }).eq("id", rowId);
   // Paid after the team cancelled it: the money arrived, so it is recorded, and PAs and admins are told to check it.
@@ -124,6 +154,12 @@ export async function POST(request: NextRequest) {
   // A payment request from a patient's Billing tab.
   const parsedCharge = z.uuid().safeParse(s.metadata?.patient_charge_id);
   if (parsedCharge.success) return handleChargePaid(event.data.id, event.data.type, s, parsedCharge.data);
+  // A payment link's own metadata may not be copied to its session: find the request by the link.
+  if (s.payment_link && /^plink_[A-Za-z0-9]{1,250}$/.test(s.payment_link)) {
+    const byLink = await pendingAdmin(createAdminClient()).from("patient_charges").select("id").eq("payment_link_id", s.payment_link).maybeSingle();
+    if (byLink.error) return new NextResponse(null, { status: 500 });
+    if (byLink.data) return handleChargePaid(event.data.id, event.data.type, s, byLink.data.id);
+  }
   const parsedId = z.uuid().safeParse(s.metadata?.repeat_request_id);
   const parsedOrder = z.uuid().safeParse(s.metadata?.lab_order_id);
   if (!parsedId.success && !parsedOrder.success) return new NextResponse(null, { status: 200 });

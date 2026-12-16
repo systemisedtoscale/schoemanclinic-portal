@@ -232,6 +232,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
           sent_at: string | null;
           paid_at: string | null;
           cancelled_at: string | null;
+          payment_link_id: string | null;
         };
         Insert: never;
         Update: never;
@@ -378,6 +379,9 @@ export type PendingDatabase = Omit<Database, "public"> & {
       create_patient_charge: { Args: { _patient: string; _appointment: string | null; _price: string; _description: string; _amount: number }; Returns: string };
       attach_charge_checkout: { Args: { _charge: string; _session: string; _url: string; _expires: string }; Returns: undefined };
       cancel_patient_charge: { Args: { _charge: string }; Returns: undefined };
+      log_product_change: { Args: { _action: string; _product: string; _metadata: Json }; Returns: undefined };
+      attach_charge_link: { Args: { _charge: string; _link: string; _url: string }; Returns: undefined };
+      mark_charge_link_paid: { Args: { _charge: string; _link: string; _payment_intent: string; _amount: number }; Returns: boolean };
       mark_patient_charge_paid: { Args: { _charge: string; _session: string; _payment_intent: string; _amount: number }; Returns: boolean };
       match_lab_feed: { Args: { _message: string; _patient: string }; Returns: string };
       reject_lab_feed: { Args: { _message: string; _reason: string }; Returns: undefined };

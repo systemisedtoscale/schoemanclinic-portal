@@ -13,7 +13,7 @@ export type ChargeRow = {
   expiresAt: string | null;
 };
 
-/** A patient's payment requests, newest first, through the person's session. A sent one past its 24 hours shows as expired. */
+/** A patient's payment requests, newest first, through the person's session. A request sent as an older 24-hour checkout page shows as expired once past it; a payment link never expires. */
 export async function listCharges(patientId: string): Promise<ChargeRow[]> {
   const supabase = await pendingClient();
   const { data } = await supabase
