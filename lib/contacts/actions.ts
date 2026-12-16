@@ -13,7 +13,7 @@ import { sendEmail } from "@/lib/email/send";
 import { contactDocumentEmail } from "@/lib/email/templates/app";
 import { getSiteUrl, isGhlConfigured } from "@/lib/env";
 import { formatDate } from "@/lib/format";
-import { findContact, upsertDirectoryContact } from "@/lib/ghl/client";
+import { createDirectoryContact, findContact } from "@/lib/ghl/client";
 import { letterPdf } from "@/lib/letters/pdf";
 import { writesAboutResults } from "@/lib/letters/sections";
 import { UnprintableCharacter } from "@/lib/pdf/writer";
@@ -82,22 +82,24 @@ export async function addContact(_state: ContactFormState, formData: FormData): 
   if (error || !data) return { error: error ? friendly(error) : GENERIC_FAILURE };
 
   let inGhl = false;
+  let alreadyThere = false;
   const tag = CONTACT_TAGS[parsed.data.kind];
   if (tag && isGhlConfigured() && (parsed.data.email || parsed.data.phone)) {
     try {
-      // GoHighLevel's upsert matches on email or phone: if that is a patient's contact, leave GoHighLevel alone (S-484).
-      const existing = await findContact({ email: parsed.data.email, phone: parsed.data.phone });
-      const admin = createAdminClient();
-      const isPatient = existing ? Boolean((await admin.from("patient_profiles").select("id").eq("ghl_contact_id", existing).maybeSingle()).data) : false;
-      if (isPatient) throw new Error("patient contact");
-      const ghlId = await upsertDirectoryContact({ name: parsed.data.name, organisation: parsed.data.organisation, email: parsed.data.email, phone: parsed.data.phone, tag });
-      const linked = await pendingAdmin(createAdminClient()).rpc("set_contact_ghl_id", { _contact: data.id, _ghl_id: ghlId });
-      inGhl = !linked.error;
+      // A GoHighLevel contact with this email or phone may be a patient's (a shared number or address),
+      // so it is left exactly as it is and not linked here. Only a new one is created (S-484).
+      alreadyThere = Boolean(await findContact({ email: parsed.data.email, phone: parsed.data.phone }));
+      if (!alreadyThere) {
+        const ghlId = await createDirectoryContact({ name: parsed.data.name, organisation: parsed.data.organisation, email: parsed.data.email, phone: parsed.data.phone, tag });
+        const linked = await pendingAdmin(createAdminClient()).rpc("set_contact_ghl_id", { _contact: data.id, _ghl_id: ghlId });
+        inGhl = !linked.error;
+      }
     } catch {
       console.error("A new contact was not added to GoHighLevel.");
     }
   }
   revalidatePath("/clinic/contacts");
+  if (alreadyThere) return { saved: "Added here. GoHighLevel already has a contact with this email or phone, so nothing was changed there." };
   return { saved: inGhl ? "Added, and added to GoHighLevel with its tag." : "Added." };
 }
 
