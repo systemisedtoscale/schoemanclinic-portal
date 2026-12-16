@@ -11,7 +11,7 @@ import { formatMoney } from "@/lib/format";
 
 const initial: BillingFormState = {};
 
-/** Asks the patient to pay for a product from the clinic's Stripe catalogue, by a 24-hour payment link. */
+/** Asks the patient to pay for a product from the clinic's Stripe catalogue, by a payment link that stays open until paid or cancelled. */
 export function RequestPaymentForm({
   patientId,
   products,
@@ -53,7 +53,7 @@ export function RequestPaymentForm({
       </div>
       <FormMessage state={state} />
       <div>
-        <ConfirmButton loading={pending} confirmTitle="Send this payment request?" confirmText="The patient is sent a Stripe payment link by email and WhatsApp, with the amount only. The link works for 24 hours." confirmLabel="Send">
+        <ConfirmButton loading={pending} confirmTitle="Send this payment request?" confirmText="The patient is sent a Stripe payment link by email and WhatsApp, with the amount only. It stays open until it is paid or you cancel it." confirmLabel="Send">
           Send payment link
         </ConfirmButton>
       </div>

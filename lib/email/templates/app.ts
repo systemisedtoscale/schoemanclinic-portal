@@ -926,7 +926,7 @@ export function contactDocumentEmail({ siteUrl, recipientName, patientName, date
  */
 export function paymentRequestEmail({ siteUrl, firstName, amount, payUrl }: Base & { firstName?: string | null; amount: string; payUrl: string }): EmailContent {
   const hello = firstName ? `Hello ${firstName},` : "Hello,";
-  const line = `The Schoeman Clinic has sent you a payment request for ${amount}. You can pay securely by card on Stripe's page; the link works for 24 hours.`;
+  const line = `The Schoeman Clinic has sent you a payment request for ${amount}. You can pay securely by card on Stripe's page, using the link below.`;
   const reason = "You are receiving this email because you are a patient of The Schoeman Clinic.";
   return {
     subject: "A payment request from The Schoeman Clinic",

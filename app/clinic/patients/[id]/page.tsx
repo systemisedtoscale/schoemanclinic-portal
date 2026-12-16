@@ -814,14 +814,14 @@ export default async function PatientRecordPage({
                     <section aria-labelledby="billing" className="mb-12 flex flex-col gap-4">
                       <SectionHeader id="billing" title="Payment " accent="requests" />
                       <p className="type-small text-content-muted">
-                        Products and prices come from the clinic&apos;s Stripe account. The patient gets a Stripe payment link by email and WhatsApp, with the amount only; it is marked paid here when Stripe confirms it.
+                        Products and prices are managed under Products and prices, in the clinic&apos;s Stripe account. The patient gets a Stripe payment link by email and WhatsApp, with the amount only; it stays open until it is paid or cancelled, and is marked paid here when Stripe confirms it.
                       </p>
                       {products === null ? (
                         <p className="type-small text-content-muted">
                           {isStripeConfigured() ? "The product list could not be read from Stripe. Check the key can read products and prices." : "Stripe is not connected."}
                         </p>
                       ) : products.length === 0 ? (
-                        <p className="type-small text-content-muted">No products in Stripe yet: add them in Stripe (one-off prices in pounds) and they appear here.</p>
+                        <p className="type-small text-content-muted">No products yet: add them under Products and prices, and they appear here.</p>
                       ) : (
                         <RequestPaymentForm patientId={record.id} products={products} appointments={billAppointments.map(({ id, label }) => ({ id, label }))} />
                       )}

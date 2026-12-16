@@ -8,7 +8,7 @@ import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { paymentRequestEmail } from "@/lib/email/templates/app";
 import { getSiteUrl, isStripeConfigured } from "@/lib/env";
 import { notifyPatient } from "@/lib/notify/patient";
-import { createChargeCheckout, expireChargeCheckout, getStripeProduct } from "@/lib/stripe/products";
+import { createChargePaymentLink, deactivatePaymentLink, expireChargeCheckout, getStripeProduct } from "@/lib/stripe/products";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pendingAdmin, pendingClient } from "@/lib/supabase/pending";
 
@@ -29,8 +29,9 @@ async function requireBiller() {
 
 /**
  * Asks a patient to pay for one product from the clinic's Stripe catalogue. The price is read from
- * Stripe, never taken from the form; the request is kept, then Stripe's 24-hour payment page is made
- * and sent to the patient by email and WhatsApp with the amount only, never what it is for.
+ * Stripe, never taken from the form; the request is kept, then a Stripe payment link is made (one
+ * payment, open until it is paid or cancelled) and sent to the patient by email and WhatsApp with the
+ * amount only, never what it is for.
  */
 export async function requestPayment(_state: BillingFormState, formData: FormData): Promise<BillingFormState> {
   const user = await requireBiller();
@@ -57,16 +58,16 @@ export async function requestPayment(_state: BillingFormState, formData: FormDat
   const chargeId = created.data;
 
   const siteUrl = getSiteUrl();
-  let page: { id: string; url: string; expiresAt: string };
+  let page: { id: string; url: string };
   try {
-    page = await createChargeCheckout({ chargeId, priceId: product.priceId, successUrl: `${siteUrl}/paid?done=1`, cancelUrl: `${siteUrl}/paid` });
+    page = await createChargePaymentLink({ chargeId, priceId: product.priceId, successUrl: `${siteUrl}/paid?done=1` });
   } catch {
     await supabase.rpc("cancel_patient_charge", { _charge: chargeId });
-    return { error: "Stripe could not make the payment page. Check the key can create Checkout Sessions, then try again." };
+    return { error: "Stripe could not make the payment link. Check the key can write Payment Links, then try again." };
   }
-  const attached = await pendingAdmin(createAdminClient()).rpc("attach_charge_checkout", { _charge: chargeId, _session: page.id, _url: page.url, _expires: page.expiresAt });
+  const attached = await pendingAdmin(createAdminClient()).rpc("attach_charge_link", { _charge: chargeId, _link: page.id, _url: page.url });
   if (attached.error) {
-    await expireChargeCheckout(page.id);
+    await deactivatePaymentLink(page.id);
     await supabase.rpc("cancel_patient_charge", { _charge: chargeId });
     return { error: friendly(attached.error) };
   }
@@ -78,7 +79,7 @@ export async function requestPayment(_state: BillingFormState, formData: FormDat
     const delivery = await notifyPatient(parsed.data.patientId, {
       topic: "payments",
       email: paymentRequestEmail({ siteUrl, firstName: patient.data?.first_name, amount, payUrl: page.url }),
-      whatsapp: `Hello ${patient.data?.first_name ?? ""}, The Schoeman Clinic has sent you a payment request for ${amount}. Pay securely here (the link works for 24 hours): ${page.url}`,
+      whatsapp: `Hello ${patient.data?.first_name ?? ""}, The Schoeman Clinic has sent you a payment request for ${amount}. Pay securely here: ${page.url}`,
     });
     told = delivery.email === "sent" || delivery.whatsapp === "sent";
   } catch {
@@ -99,13 +100,16 @@ export async function cancelPayment(_state: BillingFormState, formData: FormData
   const parsed = z.object({ chargeId: z.uuid(), patientId: z.uuid() }).safeParse({ chargeId: formData.get("chargeId"), patientId: formData.get("patientId") });
   if (!parsed.success) return { error: GENERIC_FAILURE };
   const supabase = await pendingClient();
-  const { data: charge } = await supabase.from("patient_charges").select("checkout_session_id, status").eq("id", parsed.data.chargeId).maybeSingle();
+  const { data: charge } = await supabase.from("patient_charges").select("checkout_session_id, payment_link_id, status").eq("id", parsed.data.chargeId).maybeSingle();
   if (!charge || !["draft", "sent"].includes(charge.status)) return { error: "Only a payment request not yet paid can be cancelled." };
+  if (charge.payment_link_id && !(await deactivatePaymentLink(charge.payment_link_id))) {
+    return { error: "Stripe could not close the payment link. Please try again." };
+  }
   if (charge.checkout_session_id && !(await expireChargeCheckout(charge.checkout_session_id))) {
     return { error: "Stripe could not close the payment page. Please try again." };
   }
   const { error } = await supabase.rpc("cancel_patient_charge", { _charge: parsed.data.chargeId });
   if (error) return { error: friendly(error) };
   revalidatePath(`/clinic/patients/${parsed.data.patientId}`);
-  return { saved: "Cancelled. The payment page no longer works." };
+  return { saved: "Cancelled. The payment link no longer works." };
 }
