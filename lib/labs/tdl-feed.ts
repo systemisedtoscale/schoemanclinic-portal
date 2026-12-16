@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import type { Json } from "@/lib/database.types";
 import { Hl7Error, holdReason, parseHl7Result } from "@/lib/labs/hl7";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -88,6 +90,26 @@ async function listFiles(container: URL): Promise<string[]> {
   return names;
 }
 
+const nameHash = (name: string) => createHash("sha256").update(name).digest("hex");
+
+/**
+ * New files first, in the order listed; then files that failed before, the longest untried first.
+ * So a file that can never be filed cannot use up a run's time ahead of a new result. If the record
+ * of failures cannot be read, the listed order is kept.
+ */
+async function freshFirst(admin: ReturnType<typeof pendingAdmin>, names: string[]): Promise<string[]> {
+  if (names.length === 0) return names;
+  const { data, error } = await admin.rpc("lab_feed_failures_among", { _hashes: names.map(nameHash) });
+  if (error || !data) {
+    console.error("The record of failed TDL results files could not be read.");
+    return names;
+  }
+  const failed = new Map(data.map((f) => [f.name_hash, f.last_failed_at]));
+  const fresh = names.filter((n) => !failed.has(nameHash(n)));
+  const again = names.filter((n) => failed.has(nameHash(n))).sort((a, b) => failed.get(nameHash(a))!.localeCompare(failed.get(nameHash(b))!));
+  return [...fresh, ...again];
+}
+
 /**
  * Reads every waiting TDL results file, within a time budget. Never throws: a failure is logged and
  * counted, and the file stays in the container for the next run.
@@ -105,7 +127,9 @@ export async function collectTdlResults(budgetMs = 20_000): Promise<FeedRun> {
     return run;
   }
   const admin = pendingAdmin(createAdminClient());
-  for (const name of names) {
+  // Failed files PAs are due to hear about: new ones, and stuck ones once a day.
+  const toAnnounce: string[] = [];
+  for (const name of await freshFirst(admin, names)) {
     if (Date.now() > deadline) break;
     try {
       const response = await azure(blobUrl(container, name), "GET");
@@ -132,34 +156,45 @@ export async function collectTdlResults(budgetMs = 20_000): Promise<FeedRun> {
       if (!row.is_new) run.duplicates += 1;
       else if (row.status === "imported") run.imported += 1;
       else run.waiting += 1;
-      // Filed (or already filed): TDL asks for processed files to be deleted.
-      const removed = await azure(blobUrl(container, name), "DELETE");
-      if (!removed.ok && removed.status !== 404) console.error("A filed TDL results file could not be deleted from the container.");
+      const cleared = await admin.rpc("clear_lab_feed_failure", { _hash: nameHash(name) });
+      if (cleared.error) console.error("A filed TDL results file could not be cleared from the failure record.");
+      // Filed (or already filed): TDL asks for processed files to be deleted. A failed delete is not
+      // a failed file: the next run finds it already filed and tries again.
+      const removed = await azure(blobUrl(container, name), "DELETE").catch(() => null);
+      if (!removed || (!removed.ok && removed.status !== 404)) console.error("A filed TDL results file could not be deleted from the container.");
     } catch (e) {
       run.unreadable += 1;
+      const noted = await admin.rpc("note_lab_feed_failure", { _hash: nameHash(name) });
+      // If it cannot be noted, say so rather than stay quiet.
+      if (noted.error || noted.data) toAnnounce.push(nameHash(name));
       // The file name only: never its contents, which name the patient.
       console.error(`TDL results file ${name.slice(0, 120)} not filed (${e instanceof Hl7Error ? "unreadable" : "error"}).`);
     }
   }
-  if (run.imported + run.waiting + run.unreadable > 0) await announceFeed(run);
+  if (run.imported + run.waiting + toAnnounce.length > 0) {
+    const told = await announceFeed({ ...run, unreadable: toAnnounce.length });
+    // Marked only once the alert is saved, so a lost alert is tried again on the next run.
+    if (told && toAnnounce.length > 0) await admin.rpc("mark_lab_feed_failures_announced", { _hashes: toAnnounce });
+  }
   return run;
 }
 
-/** Tells PAs and doctors in Clinic Hub: counts and a link only, never a name or a test. */
-async function announceFeed(run: FeedRun): Promise<void> {
+/** Tells PAs and doctors in Clinic Hub: counts and a link only, never a name or a test. True once saved. */
+async function announceFeed(run: FeedRun): Promise<boolean> {
   try {
     const admin = createAdminClient();
     const roles = await admin.from("user_roles").select("user_id, role, profile:profiles!user_roles_user_id_fkey!inner(status)").in("role", ["pa", "doctor"]);
+    if (roles.error) throw new Error("no recipients");
     const recipients = new Set<string>();
     // PAs hear about everything; doctors only when there is something for them to review.
     for (const row of roles.data ?? []) if (row.profile?.status !== "suspended" && (row.role === "pa" || run.imported > 0)) recipients.add(row.user_id);
-    if (recipients.size === 0) return;
+    if (recipients.size === 0) return false;
     const parts = [
       run.imported ? `${run.imported} filed for a doctor's review` : null,
       run.waiting ? `${run.waiting} waiting for a PA` : null,
-      run.unreadable ? `${run.unreadable} could not be read and stay with TDL (ask TDL to check them)` : null,
+      run.unreadable ? `${run.unreadable} could not be filed and stay with TDL (ask TDL to check them)` : null,
     ].filter(Boolean);
-    await admin.from("notifications").insert(
+    const saved = await admin.from("notifications").insert(
       [...recipients].map((userId) => ({
         user_id: userId,
         topic: "results" as const,
@@ -168,7 +203,10 @@ async function announceFeed(run: FeedRun): Promise<void> {
         link: "/clinic/results",
       })),
     );
+    if (saved.error) throw new Error("not saved");
+    return true;
   } catch {
     console.error("TDL results alert not sent.");
+    return false;
   }
 }
