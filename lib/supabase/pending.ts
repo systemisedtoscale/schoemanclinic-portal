@@ -354,6 +354,10 @@ export type PendingDatabase = Omit<Database, "public"> & {
       };
     };
     Functions: Omit<Pub["Functions"], "my_chat_conversations"> & ChatFunctions & {
+      lab_feed_failures_among: { Args: { _hashes: string[] }; Returns: { name_hash: string; last_failed_at: string }[] };
+      note_lab_feed_failure: { Args: { _hash: string }; Returns: boolean };
+      mark_lab_feed_failures_announced: { Args: { _hashes: string[] }; Returns: undefined };
+      clear_lab_feed_failure: { Args: { _hash: string }; Returns: undefined };
       receive_lab_feed: {
         Args: {
           _provider: string;
