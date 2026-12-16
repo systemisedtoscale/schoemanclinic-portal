@@ -299,10 +299,13 @@ export async function contactsWithTag(tag: string): Promise<GhlDirectoryContact[
   return out;
 }
 
-/** Adds (or finds, by email or phone) a professional contact, with its tag. Returns the GoHighLevel id. */
-export async function upsertDirectoryContact(details: { name: string; organisation: string | null; email: string | null; phone: string | null; tag: string }): Promise<string> {
+/**
+ * Creates a professional contact with its tag and returns the GoHighLevel id. Create only, never
+ * upsert: an existing contact (perhaps a patient's) is never renamed or tagged (S-484).
+ */
+export async function createDirectoryContact(details: { name: string; organisation: string | null; email: string | null; phone: string | null; tag: string }): Promise<string> {
   const env = getGhlEnv();
-  const result = await call<{ contact?: { id?: string } }>("/contacts/upsert", {
+  const result = await call<{ contact?: { id?: string } }>("/contacts/", {
     locationId: env.GHL_LOCATION_ID,
     name: details.name,
     ...(details.organisation ? { companyName: details.organisation } : {}),
