@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { releaseReport, saveComments, signReport, type ResultsFormState } from "@/lib/results/actions";
+import { confirmFeedReport, releaseReport, saveComments, signReport, type ResultsFormState } from "@/lib/results/actions";
 
 const initial: ResultsFormState = {};
 
@@ -94,6 +94,22 @@ export function SignForm({ reportId, orderedBy }: { reportId: string; orderedBy:
       <div>
         <ConfirmButton loading={pending} confirmTitle="Sign off this report?" confirmText="Your sign-off is recorded for audit and cannot be changed. The patient sees nothing until the report is released.">
           Sign off
+        </ConfirmButton>
+      </div>
+    </form>
+  );
+}
+
+/** Shown while a lab feed report is flagged as not final: release is refused until a doctor confirms. */
+export function ConfirmFeedForm({ reportId }: { reportId: string }) {
+  const [state, action, pending] = useActionState(confirmFeedReport, initial);
+  return (
+    <form action={action} className="flex flex-col gap-3">
+      <input type="hidden" name="reportId" value={reportId} />
+      <FormMessage state={state} />
+      <div>
+        <ConfirmButton variant="outline" loading={pending} confirmTitle="Allow these results to be released?" confirmText="Confirm you have read every line below and checked with the lab if needed.">
+          I have checked these results
         </ConfirmButton>
       </div>
     </form>

@@ -13,6 +13,7 @@ import { getSiteUrl } from "@/lib/env";
 import { extensionFor, fileKind, MAX_FILE_BYTES } from "@/lib/files";
 import { notifyPatient } from "@/lib/notify/patient";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type ResultsFormState = { error?: string; saved?: string };
@@ -195,6 +196,20 @@ export async function signReport(_state: ResultsFormState, formData: FormData): 
 
   revalidatePath("/clinic", "layout");
   return { saved: "Signed off. The patient cannot see it until it is released." };
+}
+
+/** A doctor confirms that results the lab marked as not final, or wrote about again, may be released. */
+export async function confirmFeedReport(_state: ResultsFormState, formData: FormData): Promise<ResultsFormState> {
+  await requireStaff(["doctor"]);
+  const reportId = idSchema.safeParse(formData.get("reportId"));
+  if (!reportId.success) return { error: GENERIC_FAILURE };
+
+  const supabase = await pendingClient();
+  const { error } = await supabase.rpc("confirm_feed_report", { _report: reportId.data });
+  if (error) return { error: friendly(error) };
+
+  revalidatePath("/clinic", "layout");
+  return { saved: "Confirmed. The report can now be released." };
 }
 
 /** A doctor releases a signed report to the patient, usually after seeing them. */
