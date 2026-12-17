@@ -10,7 +10,7 @@ import { button, escapeHtml, fineprint, linkFallback, paragraph, renderEmail } f
 import { emailTheme } from "@/lib/email/theme";
 
 const SITE = "https://schoemanclinic.systemizedtoscale.com"; // where the logo is served
-const CECILE_BOOKING = "https://api.leadconnectorhq.com/widget/bookings/ask-cecile";
+const CECILE_BOOKING = "https://api.leadconnectorhq.com/widget/bookings/book-with-cecile";
 const SITE_WEB = "https://theschoemanclinic.com";
 const GUIDE_PAGE = `${SITE_WEB}/womens-health-guide/`;
 const GUIDE_PDF = "https://files.leadconnectorhq.com/file/6b24142ef58d5b79e4fe898a/schoeman-longevity-guide-womens-health.pdf";
@@ -282,7 +282,10 @@ const emails: Record<string, { subject: string; html: string }> = {
 
 const dir = path.join(process.cwd(), "ghl/emails");
 for (const [name, { subject, html }] of Object.entries(emails)) {
-  writeFileSync(path.join(dir, `${name}.html`), html);
+  // ASCII only: GoHighLevel's code box (and a clipboard without a UTF-8 locale) turns "é" into "√©",
+  // so every other character goes out as a numeric entity, which survives any paste.
+  const ascii = html.replace(/[^\x00-\x7F]/gu, (c) => `&#${c.codePointAt(0)};`);
+  writeFileSync(path.join(dir, `${name}.html`), ascii);
   writeFileSync(path.join(dir, `${name}.subject.txt`), `${subject}\n`);
 }
 console.log(`Wrote ${Object.keys(emails).length} emails to ghl/emails/`);

@@ -12,14 +12,14 @@ sends the messages twice. Clinic Hub adds it when Stripe confirms the £445
 payment (`lib/offers/bridge-paid.ts`), on the contact matched by the payer's email, or on a new one. A
 contact matched by phone alone gets only a task asking a PA to confirm who paid and add the tag by hand.
 
-**Goal:** an appointment booked in the "Ask Cécile" calendar
-(`https://api.leadconnectorhq.com/widget/bookings/ask-cecile`). Booking at any point ends the workflow.
+**Goal:** an appointment booked in the "Book with Cécile" calendar
+(`https://api.leadconnectorhq.com/widget/bookings/book-with-cecile`). Booking at any point ends the workflow.
 
 1. **WhatsApp** (AutoWA, through the SMS action), straight away:
 
    > Hi {{contact.first_name}}, thank you for joining The twelve-week bridge with Cécile Vallée at The Schoeman Clinic. Your place is confirmed and your receipt is on its way by email.
    >
-   > Your first step is the initial audit with Cécile. Please choose a time that suits you here: https://api.leadconnectorhq.com/widget/bookings/ask-cecile
+   > Your first step is the initial audit with Cécile. Please choose a time that suits you here: https://api.leadconnectorhq.com/widget/bookings/book-with-cecile
    >
    > Before your audit, please keep a simple three-day food diary: what you eat and drink, and when.
    >
@@ -31,7 +31,7 @@ contact matched by phone alone gets only a task asking a PA to confirm who paid 
 3. **Wait** 2 days.
 4. **WhatsApp** reminder (only reached if nothing is booked, because of the goal):
 
-   > Hi {{contact.first_name}}, a gentle reminder to book your initial audit with Cécile so your twelve weeks can begin: https://api.leadconnectorhq.com/widget/bookings/ask-cecile
+   > Hi {{contact.first_name}}, a gentle reminder to book your initial audit with Cécile so your twelve weeks can begin: https://api.leadconnectorhq.com/widget/bookings/book-with-cecile
    > The Schoeman Clinic
 
 Clinic Hub also adds a "Book the initial audit with Cécile" task to the contact, due the next day, and emails
