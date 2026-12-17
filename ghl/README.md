@@ -53,37 +53,45 @@ which forwards to this webhook; its address goes into the website's Vercel proje
 | `consent_at` | ISO date and time |
 | `consent_version` | `2026-12-17`: the date of the wording on the page |
 
-Double opt-in, so nobody is added to the list by someone else typing their address:
+Double opt-in, so nobody is added to the list by someone else typing their address. Built as three
+workflows in GoHighLevel, in the folder "1 Built, awaiting clinic approval", all still **Draft**:
 
-1. **Find the contact** by email. If one exists, keep it as it is (never overwrite an existing contact's
-   name, which may be a patient's, from what was typed). If none exists, **create** it from `first_name` and
-   `email`.
-2. **Add tag** `womens-health-guide-pending`.
-3. **Email**, straight away: `emails/womens-health-list-confirm.html` ("Please confirm"). Its button is a
-   GoHighLevel **trigger link** called "Confirm women's health list": paste the trigger link's merge field
-   where the template says `{{trigger_link.CONFIRM_WOMENS_HEALTH_LIST}}`.
-4. A second workflow, **"Women's health list: confirmed"**, triggered by that trigger link being clicked:
-   remove `womens-health-guide-pending`, add `womens-health-list`, then the welcome email and the series
-   below. Store `consent_version` (the date of the signup wording, today `2026-12-17`) and the click time in
-   the contact's notes or custom fields, as the record of consent.
+**Workflow "Women's health list: 1 signup (find or create, tag pending)"**
+- Trigger: inbound webhook "Website: women's health guide signup".
+- Find contact by email (`{{inboundWebhookRequest.email}}`). If found, keep it exactly as it is (never
+  overwrite an existing contact's name, which may be a patient's). If not found, create it from
+  `first_name` and `email`.
+- Add tag `womens-health-guide-pending`.
 
-4. **The education series**, sent only while the contact still has the `womens-health-list` tag (a "Remove
-   from workflow if the tag is removed" or an If/Else check before each email), and never to anyone who has
-   unsubscribed. Each email links to an article on the website and ends with a discreet invitation to a
-   discovery call (`/book/`). Wait steps are counted from joining:
+**Workflow "Women's health list: 2 confirm email (double opt-in)"**
+- Trigger: tag added, `womens-health-guide-pending`.
+- Email `emails/womens-health-list-confirm.html` ("Please confirm: the women's health list"). Its button
+  is the trigger link "Women's health list: confirm signup" (`{{trigger_link.Vhy67IeepE1SPZiXKSAl}}`),
+  which lands on `/womens-health-guide/confirmed/`.
 
-   | Day | File | Subject |
-   |---|---|---|
-   | 0 (on confirming) | `womens-health-list-welcome` | Your Women's Health & Longevity Guide |
-   | 3 | `womens-health-list-day-03` | Why your hormones are only part of the story |
-   | 7 | `womens-health-list-day-07` | Eating well but still gaining weight? |
-   | 12 | `womens-health-list-day-12` | What brain fog and poor sleep may be telling you |
-   | 18 | `womens-health-list-day-18` | The health markers every woman should understand |
-   | 25 | `womens-health-list-day-25` | What does your future health look like? |
-   | 35 | `womens-health-list-day-35` | Is personalised medicine right for you? |
+**Workflow "Women's health list: 3 confirmed (welcome and education series)"**, re-entry off:
+- Trigger: that trigger link clicked.
+- Remove tag `womens-health-guide-pending`, add tag `womens-health-list`.
+- The welcome email, then the series. Each email links to an article on the website and ends with a
+  discreet invitation to a discovery call (`/book/`):
 
-   Every email says the reader can unsubscribe with the link in the email: check GoHighLevel adds its
-   unsubscribe link to these sends (a test send to yourself shows it).
+  | Wait before | File | Subject |
+  |---|---|---|
+  | none (on confirming) | `womens-health-list-welcome` | Your Women's Health & Longevity Guide |
+  | 3 days | `womens-health-list-day-03` | Why your hormones are only part of the story |
+  | 4 days (day 7) | `womens-health-list-day-07` | Eating well but still gaining weight? |
+  | 5 days (day 12) | `womens-health-list-day-12` | What brain fog and poor sleep may be telling you |
+  | 6 days (day 18) | `womens-health-list-day-18` | The health markers every woman should understand |
+  | 7 days (day 25) | `womens-health-list-day-25` | What does your future health look like? |
+  | 10 days (day 35) | `womens-health-list-day-35` | Is personalised medicine right for you? |
+
+Before publishing:
+- Send a test of each email to yourself and check GoHighLevel adds its unsubscribe link; every email tells
+  the reader they can unsubscribe with it. GoHighLevel stops emails to anyone who has unsubscribed.
+- The record of consent is the webhook's `consent`, `consent_at` and `consent_version` (`2026-12-17`, the
+  date of the signup wording) plus the trigger link click in the contact's activity. Map the three webhook
+  fields to contact custom fields in workflow 1 if the clinic wants them on the contact itself.
+- Publish in the order 3, 2, 1, so nothing is sent into a workflow that is not live yet.
 
 ## The magazine QR code
 

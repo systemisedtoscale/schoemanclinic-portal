@@ -19,7 +19,7 @@ const { colour, font } = emailTheme;
  * GoHighLevel's trigger link for "Confirm my place on the list" (Marketing, Trigger links). Replace this
  * with the trigger link's merge field, for example {{trigger_link.AbC123}}, when pasting the template.
  */
-const CONFIRM_LINK = "{{trigger_link.CONFIRM_WOMENS_HEALTH_LIST}}";
+const CONFIRM_LINK = "{{trigger_link.Vhy67IeepE1SPZiXKSAl}}";
 
 function heading(text: string): string {
   return `<p style="margin:28px 0 8px;font-family:${font.display};font-size:22px;line-height:28px;font-weight:400;color:${colour.content}">${escapeHtml(text)}</p>`;
@@ -99,7 +99,7 @@ const emails: Record<string, { subject: string; html: string }> = {
         paragraph("How hormones, metabolism, sleep, the gut, the heart, bone and the brain connect from your mid-thirties onwards, with one practical step at the end of each chapter and a healthspan checklist to plan your next 90 days."),
         heading("What to expect from us"),
         list([
-          "A short, evidence-based note from our doctors, about once a month",
+          "Six short, evidence-based notes from our doctors over your first five weeks, then about one a month",
           "Clear answers to the questions women ask us most: hormones, sleep, weight and energy",
           "First notice of talks, events and new services",
         ]),
