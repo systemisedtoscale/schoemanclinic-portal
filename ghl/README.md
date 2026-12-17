@@ -54,8 +54,23 @@ which forwards to this webhook; its address goes into the website's Vercel proje
 2. **Add tags** `womens-health-list` and `womens-health-guide`.
 3. **Email**, straight away: `emails/womens-health-list-welcome.html`, subject in
    `emails/womens-health-list-welcome.subject.txt`. It includes the guide's download link.
-4. Later (by March): Dr Schoeman's follow-up series (day 3 to day 35), sent only to contacts tagged
-   `womens-health-list`. Every marketing email needs GoHighLevel's unsubscribe link.
+4. **The education series**, sent only while the contact still has the `womens-health-list` tag (a "Remove
+   from workflow if the tag is removed" or an If/Else check before each email), and never to anyone who has
+   unsubscribed. Each email links to an article on the website and ends with a discreet invitation to a
+   discovery call (`/book/`). Wait steps are counted from joining:
+
+   | Day | File | Subject |
+   |---|---|---|
+   | 0 | `womens-health-list-welcome` | Your Women's Health & Longevity Guide |
+   | 3 | `womens-health-list-day-03` | Why your hormones are only part of the story |
+   | 7 | `womens-health-list-day-07` | Eating well but still gaining weight? |
+   | 12 | `womens-health-list-day-12` | What brain fog and poor sleep may be telling you |
+   | 18 | `womens-health-list-day-18` | The health markers every woman should understand |
+   | 25 | `womens-health-list-day-25` | What does your future health look like? |
+   | 35 | `womens-health-list-day-35` | Is personalised medicine right for you? |
+
+   Every email says the reader can unsubscribe with the link in the email: check GoHighLevel adds its
+   unsubscribe link to these sends (a test send to yourself shows it).
 
 ## The magazine QR code
 
