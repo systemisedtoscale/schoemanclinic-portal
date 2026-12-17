@@ -261,6 +261,16 @@ export async function deleteContactNote(contactId: string, noteId: string): Prom
   await call(`/contacts/${contactId}/notes/${noteId}`, undefined, { method: "DELETE" });
 }
 
+/**
+ * Adds tags to a contact, keeping the tags it has. A tag can start a GoHighLevel workflow, so callers add
+ * only tags that say what happened (for example a purchase), never clinical detail.
+ */
+export async function addContactTags(contactId: string, tags: string[]): Promise<void> {
+  if (!CONTACT_ID.test(contactId)) throw new GhlError("Not a contact id", 400);
+  if (!tags.length || tags.some((t) => !/^[a-z0-9-]{1,60}$/.test(t))) throw new GhlError("Not a tag", 400);
+  await call(`/contacts/${contactId}/tags`, { tags });
+}
+
 /** Adds an open task to a contact, due at the given time. Returns its id. */
 export async function addContactTask(contactId: string, task: { title: string; dueDate: string }): Promise<string> {
   if (!CONTACT_ID.test(contactId)) throw new GhlError("Not a contact id", 400);
