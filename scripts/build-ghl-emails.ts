@@ -15,6 +15,11 @@ const SITE_WEB = "https://theschoemanclinic.com";
 const GUIDE_PAGE = `${SITE_WEB}/womens-health-guide/`;
 const GUIDE_PDF = "https://files.leadconnectorhq.com/file/6b24142ef58d5b79e4fe898a/schoeman-longevity-guide-womens-health.pdf";
 const { colour, font } = emailTheme;
+/**
+ * GoHighLevel's trigger link for "Confirm my place on the list" (Marketing, Trigger links). Replace this
+ * with the trigger link's merge field, for example {{trigger_link.AbC123}}, when pasting the template.
+ */
+const CONFIRM_LINK = "{{trigger_link.CONFIRM_WOMENS_HEALTH_LIST}}";
 
 function heading(text: string): string {
   return `<p style="margin:28px 0 8px;font-family:${font.display};font-size:22px;line-height:28px;font-weight:400;color:${colour.content}">${escapeHtml(text)}</p>`;
@@ -61,6 +66,23 @@ const emails: Record<string, { subject: string; html: string }> = {
       reason: "You are receiving this email because you joined The twelve-week bridge on theschoemanclinic.com.",
     }),
   },
+  "womens-health-list-confirm": {
+    subject: "Please confirm: the women's health list",
+    html: renderEmail({
+      siteUrl: SITE,
+      preheader: "One click to confirm, and your welcome email will follow.",
+      eyebrow: "The women's health list",
+      title: { before: "Please confirm ", accent: "your place" },
+      body: [
+        paragraph("Dear {{contact.first_name}},"),
+        paragraph("Thank you for asking to join the women's health list at The Schoeman Clinic. Please confirm that this is your email address, and your welcome email, with the Women's Health &amp; Longevity Guide, will follow straight away."),
+        button("Confirm my place", CONFIRM_LINK),
+        fineprint("If you did not ask to join, you can ignore this email: you will not be added to the list or hear from us again."),
+        paragraph("Warm regards,<br />The Schoeman Clinic team"),
+      ].join("\n"),
+      reason: "You are receiving this email because this address was entered on theschoemanclinic.com/womens-health-guide/.",
+    }),
+  },
   "womens-health-list-welcome": {
     subject: "Your Women's Health & Longevity Guide",
     html: renderEmail({
@@ -77,7 +99,7 @@ const emails: Record<string, { subject: string; html: string }> = {
         paragraph("How hormones, metabolism, sleep, the gut, the heart, bone and the brain connect from your mid-thirties onwards, with one practical step at the end of each chapter and a healthspan checklist to plan your next 90 days."),
         heading("What to expect from us"),
         list([
-          "A short, evidence-based note from our doctors each month",
+          "A short, evidence-based note from our doctors, about once a month",
           "Clear answers to the questions women ask us most: hormones, sleep, weight and energy",
           "First notice of talks, events and new services",
         ]),

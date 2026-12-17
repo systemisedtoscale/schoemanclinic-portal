@@ -7,8 +7,10 @@ Code editor). None of these messages carry clinical detail.
 
 ## 1. Twelve-week bridge: paid
 
-**Trigger:** tag added, `twelve-week-bridge-paid`. Clinic Hub adds it when Stripe confirms the £445
-payment (`lib/offers/bridge-paid.ts`), on the payer's existing contact, or on a new one.
+**Trigger:** tag added, `twelve-week-bridge-paid`. Turn **Allow re-entry** off, so a Stripe retry never
+sends the messages twice. Clinic Hub adds it when Stripe confirms the £445
+payment (`lib/offers/bridge-paid.ts`), on the contact matched by the payer's email, or on a new one. A
+contact matched by phone alone gets only a task asking a PA to confirm who paid and add the tag by hand.
 
 **Goal:** an appointment booked in the "Ask Cécile" calendar
 (`https://api.leadconnectorhq.com/widget/bookings/ask-cecile`). Booking at any point ends the workflow.
@@ -49,11 +51,22 @@ which forwards to this webhook; its address goes into the website's Vercel proje
 | `list` | `womens-health-list` |
 | `consent` | Joined the women's health list on theschoemanclinic.com/womens-health-guide/ |
 | `consent_at` | ISO date and time |
+| `consent_version` | `2026-12-17`: the date of the wording on the page |
 
-1. **Create or update contact** from `first_name` and `email`.
-2. **Add tags** `womens-health-list` and `womens-health-guide`.
-3. **Email**, straight away: `emails/womens-health-list-welcome.html`, subject in
-   `emails/womens-health-list-welcome.subject.txt`. It includes the guide's download link.
+Double opt-in, so nobody is added to the list by someone else typing their address:
+
+1. **Find the contact** by email. If one exists, keep it as it is (never overwrite an existing contact's
+   name, which may be a patient's, from what was typed). If none exists, **create** it from `first_name` and
+   `email`.
+2. **Add tag** `womens-health-guide-pending`.
+3. **Email**, straight away: `emails/womens-health-list-confirm.html` ("Please confirm"). Its button is a
+   GoHighLevel **trigger link** called "Confirm women's health list": paste the trigger link's merge field
+   where the template says `{{trigger_link.CONFIRM_WOMENS_HEALTH_LIST}}`.
+4. A second workflow, **"Women's health list: confirmed"**, triggered by that trigger link being clicked:
+   remove `womens-health-guide-pending`, add `womens-health-list`, then the welcome email and the series
+   below. Store `consent_version` (the date of the signup wording, today `2026-12-17`) and the click time in
+   the contact's notes or custom fields, as the record of consent.
+
 4. **The education series**, sent only while the contact still has the `womens-health-list` tag (a "Remove
    from workflow if the tag is removed" or an If/Else check before each email), and never to anyone who has
    unsubscribed. Each email links to an article on the website and ends with a discreet invitation to a
@@ -61,7 +74,7 @@ which forwards to this webhook; its address goes into the website's Vercel proje
 
    | Day | File | Subject |
    |---|---|---|
-   | 0 | `womens-health-list-welcome` | Your Women's Health & Longevity Guide |
+   | 0 (on confirming) | `womens-health-list-welcome` | Your Women's Health & Longevity Guide |
    | 3 | `womens-health-list-day-03` | Why your hormones are only part of the story |
    | 7 | `womens-health-list-day-07` | Eating well but still gaining weight? |
    | 12 | `womens-health-list-day-12` | What brain fog and poor sleep may be telling you |
