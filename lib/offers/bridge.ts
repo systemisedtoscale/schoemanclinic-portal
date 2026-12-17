@@ -56,3 +56,6 @@ export async function createBridgeCheckout(): Promise<string> {
   if (typeof data.url !== "string" || !data.url.startsWith("https://checkout.stripe.com/")) throw new Error("Stripe sent back an unexpected payment page.");
   return data.url;
 }
+
+/** The GoHighLevel tag a twelve-week bridge payer gets; it starts the clinic's welcome workflow there. */
+export const BRIDGE_PAID_TAG = "twelve-week-bridge-paid";

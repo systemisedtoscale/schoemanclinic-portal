@@ -7,9 +7,9 @@ import { sendEmail } from "@/lib/email/send";
 import { bridgePurchaseEmail } from "@/lib/email/templates/app";
 import { getSiteUrl, isGhlConfigured } from "@/lib/env";
 import { formatMoney } from "@/lib/format";
-import { addContactTask, findContact, upsertContact } from "@/lib/ghl/client";
+import { addContactTags, addContactTask, findContact, upsertContact } from "@/lib/ghl/client";
 import { LAB_ALERT_TO_DEFAULT } from "@/lib/labs/constants";
-import { BRIDGE_OFFER, BRIDGE_PRICE_PENCE } from "@/lib/offers/bridge";
+import { BRIDGE_OFFER, BRIDGE_PAID_TAG, BRIDGE_PRICE_PENCE } from "@/lib/offers/bridge";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const sessionSchema = z.object({
@@ -93,12 +93,22 @@ export async function handleBridgePaid(eventId: string, eventType: string, objec
     try {
       // An existing contact (perhaps a patient) is never renamed or given a new phone from what was typed
       // on Stripe's page: the task goes on it as it is. A new contact is made only when none matches (S-490).
-      const existing = await findContact({ email, phone });
+      // Matched by email, or new: this is the payer, so the welcome workflow may start. Matched by phone
+      // alone (an unverified number, perhaps a shared one): only the task, so a PA confirms who paid (S-506).
+      const byEmail = email ? await findContact({ email }) : null;
+      const byPhone = byEmail ? null : await findContact({ phone });
       const [firstName, ...rest] = name.split(/\s+/);
-      const contactId = existing ?? (await upsertContact({ firstName: firstName ?? name, lastName: rest.join(" "), email, phone }));
-      await addContactTask(contactId, { title: "Book the initial audit with Cécile (twelve-week bridge, paid on the website)", dueDate: londonInstant(tomorrow(), "10:00") });
+      const contactId = byEmail ?? byPhone ?? (await upsertContact({ firstName: firstName ?? name, lastName: rest.join(" "), email, phone }));
+      const confirmedPayer = !byPhone;
+      await addContactTask(contactId, { title: confirmedPayer ? "Book the initial audit with Cécile (twelve-week bridge, paid on the website)" : "Twelve-week bridge paid by someone using this phone number: confirm who paid, then add the tag twelve-week-bridge-paid to send them the booking link", dueDate: londonInstant(tomorrow(), "10:00") }).catch(() => {
+        console.error("Twelve-week bridge task not added to GoHighLevel.");
+      });
+      // Starts the clinic's "Twelve-week bridge: paid" workflow in GoHighLevel: the welcome WhatsApp and
+      // email with the link to book the initial audit, and a reminder if nothing is booked. A Stripe retry
+      // adds the same tag again, which does not start the workflow twice.
+      if (confirmedPayer) await addContactTags(contactId, [BRIDGE_PAID_TAG]);
     } catch {
-      console.error("Twelve-week bridge task not added to GoHighLevel.");
+      console.error("Twelve-week bridge contact not tagged in GoHighLevel.");
     }
   }
   await admin
