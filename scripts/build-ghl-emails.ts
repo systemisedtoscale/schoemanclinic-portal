@@ -38,7 +38,44 @@ function discreetCall(): string {
 const signOff = paragraph("Warm regards,<br />Dr Gina Schoeman<br />Founder and Medical Director, The Schoeman Clinic");
 const LIST_REASON = "You are receiving this email because you joined the women's health list on theschoemanclinic.com. You can unsubscribe at any time with the unsubscribe link in this email.";
 
+const BRIDGE_PAGE = `${SITE_WEB}/twelve-week-bridge/?utm_source=email&utm_medium=newsletter&utm_campaign=twelve-week-bridge`;
+const CECILE_PHOTO = `${SITE_WEB}/wp-content/uploads/2026/12/cecile-intro-poster-2.jpg`;
+/** A full-width photograph, linked: plain img with width and alt, so it degrades well in every inbox. */
+function photo(src: string, alt: string, href: string): string {
+  return `<p style="margin:8px 0 24px"><a href="${href}" target="_blank"><img src="${src}" alt="${escapeHtml(alt)}" width="520" style="display:block;width:100%;max-width:520px;height:auto;border:0" /></a></p>`;
+}
+
 const emails: Record<string, { subject: string; html: string }> = {
+  "twelve-week-bridge-announcement": {
+    subject: "Turn your health resolutions into habits this year",
+    html: renderEmail({
+      siteUrl: SITE,
+      preheader: "Introducing the twelve-week bridge, our new health coaching programme with Cécile Vallée.",
+      eyebrow: "New: health coaching",
+      title: { before: "This year, turn your health resolutions ", accent: "into habits" },
+      body: [
+        paragraph("Introducing the twelve-week bridge, our new health coaching programme."),
+        paragraph("You already know what would make the difference: deeper sleep, more strength, steadier energy, healthier eating, a calmer mind. The hard part is still doing it in March and beyond."),
+        photo(CECILE_PHOTO, "Cécile Vallée, Longevity and Functional Medicine Health Coach at The Schoeman Clinic", BRIDGE_PAGE),
+        paragraph("The twelve-week bridge puts a coach in your corner for the weeks when most resolutions fade. Cécile Vallée, our Longevity and Functional Medicine Health Coach, helps you turn your health resolutions into habits, with a plan that fits your real life. She checks in on WhatsApp every fortnight and adjusts it as you go."),
+        paragraph("Along the way, Cécile brings her extensive knowledge of longevity and functional health, from nervous system regulation to circadian rhythm, light and evidence-based techniques, with practical guides and insights on turning your doctor's protocol into everyday practice."),
+        heading("What you gain"),
+        list([
+          "Habits built to become routine, so they stop relying on willpower",
+          "A plan that fits around work, travel and family",
+          "A food audit that identifies the habits holding you back, with a personalised food guide you can start using straight away",
+          "The confidence that you are following your doctor's advice properly",
+          "Someone to keep you accountable, every fortnight",
+        ]),
+        paragraph("UCL research found that a new habit takes 66 days on average to become automatic. Twelve weeks takes you past that point, towards a stronger, calmer, more energised version of you."),
+        paragraph("The programme is £445, with the fortnightly check-ins included."),
+        button("Start your twelve weeks", BRIDGE_PAGE),
+        linkFallback(BRIDGE_PAGE),
+        paragraph("Warm regards,<br />The Schoeman Clinic team"),
+      ].join("\n"),
+      reason: "You are receiving this email because you are on The Schoeman Clinic's mailing list. You can unsubscribe at any time with the unsubscribe link in this email.",
+    }),
+  },
   "twelve-week-bridge-welcome": {
     subject: "Your place on The twelve-week bridge is confirmed",
     html: renderEmail({
