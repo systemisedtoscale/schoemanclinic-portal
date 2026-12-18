@@ -10,6 +10,10 @@ import { mapGarminPush } from "@/lib/wearables/providers/garmin";
 
 // Garmin pushes a batch of summaries for many users at once; a larger body is refused unread.
 const MAX_BYTES = 2_000_000;
+// More Garmin users than this in one push is not a real batch for one clinic: refused before any work.
+const MAX_USERS = 500;
+
+export const maxDuration = 60;
 
 function sameValue(a: string, b: string): boolean {
   const left = Buffer.from(a);
@@ -42,19 +46,26 @@ export async function POST(request: NextRequest) {
   }
 
   const { readings, withdrawn } = mapGarminPush(body);
+  if (readings.size + withdrawn.size > MAX_USERS) return new NextResponse(null, { status: 413 });
   const admin = pendingAdmin(createAdminClient());
+  // A database failure is answered 503 so Garmin sends the batch again; storing a figure twice is harmless.
+  let failed = false;
 
   for (const user of withdrawn) {
     const dropped = await admin.rpc("drop_wearable_for_external", { _provider: "garmin", _external: user });
-    if (dropped.error) console.error("A Garmin withdrawal was not recorded.");
+    if (dropped.error) failed = true;
   }
 
   const today = londonDay(new Date());
   for (const [user, rows] of readings) {
     if (withdrawn.has(user)) continue;
     const link = await admin.rpc("wearable_link_for_external", { _provider: "garmin", _external: user });
+    if (link.error) {
+      failed = true;
+      continue;
+    }
     const found = link.data?.[0];
-    if (link.error || !found) continue;
+    if (!found) continue;
     let ok = true;
     for (let i = 0; i < rows.length; i += 500) {
       const chunk = rows.slice(i, i + 500).map((r) => ({ metric: r.metric, value: r.value, measured_on: r.measuredOn }));
@@ -62,11 +73,16 @@ export async function POST(request: NextRequest) {
       if (stored.error) ok = false;
     }
     // Nothing from Garmin is written to the log, only that a store failed.
-    if (!ok) console.error("Some Garmin readings were not stored.");
+    if (!ok) failed = true;
     else {
       const done = await admin.rpc("record_wearable_sync", { _connection: found.connection_id, _through: today, _error: null as unknown as string, _needs_reconnect: false });
       if (done.error) console.error("A Garmin sync result was not recorded.");
     }
+  }
+  // Nothing from Garmin is written to the log, only that a step failed.
+  if (failed) {
+    console.error("A Garmin push was not fully stored; Garmin is asked to send it again.");
+    return new NextResponse(null, { status: 503 });
   }
   return new NextResponse(null, { status: 200 });
 }

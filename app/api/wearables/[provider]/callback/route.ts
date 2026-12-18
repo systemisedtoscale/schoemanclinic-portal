@@ -81,10 +81,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       }
       if (!kept) {
         await admin.rpc("remove_wearable_connection", { _connection: saved.data });
-        try {
-          await provider.revoke?.(tokens.accessToken);
-        } catch {
-          // Best effort: the link is already gone on our side.
+        // Not when the account is linked to another record: ending Garmin's registration would end that
+        // record's link too.
+        if (!taken) {
+          try {
+            await provider.revoke?.(tokens.accessToken);
+          } catch {
+            // Best effort: the link is already gone on our side.
+          }
         }
         return back(taken ? "error=taken" : "error=failed");
       }
