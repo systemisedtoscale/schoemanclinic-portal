@@ -1,11 +1,14 @@
 import "server-only";
 
 import { addDays, isoWeekday, todayInLondon } from "@/lib/calendar/time";
+import { CONTACT_TAGS } from "@/lib/contacts/constants";
 import { getContactInbox, getPatientInbox } from "@/lib/data/patient-messages";
+import { contactsAddedSince } from "@/lib/ghl/client";
+import { BRIDGE_PAID_TAG } from "@/lib/offers/bridge";
 import { pendingClient } from "@/lib/supabase/pending";
 
 export const STAGES = [
-  { key: "not_booked", title: "Enquiry", hint: "Enquiries in GoHighLevel and patients not yet booked" },
+  { key: "not_booked", title: "Enquiry", hint: "Waiting for a reply, new in GoHighLevel in the last 30 days, or registered and never booked" },
   { key: "booked", title: "Booked", hint: "Next appointment booked, bloods in or not needed" },
   { key: "bloods_pending", title: "Bloods pending", hint: "Booked, and bloods needed before the appointment are not in" },
   { key: "seen", title: "Seen", hint: "Seen in the last two weeks, nothing booked yet" },
@@ -113,4 +116,42 @@ export async function getUpcomingBirthdays(today = todayInLondon()): Promise<{ p
       return on ? [{ patientId: p.patientId, name: p.name, on, age: Number(on.slice(0, 4)) - Number(p.dateOfBirth.slice(0, 4)) }] : [];
     })
     .sort((a, b) => a.on.localeCompare(b.on));
+}
+
+/** Someone new in GoHighLevel who is not a patient in Clinic Hub yet. */
+export type NewEnquiry = { key: string; contactId: string; name: string; href: string; addedAt: string; source: string | null };
+
+// Contacts that are not enquiries: the clinic's professional contacts, the women's health email list and
+// twelve-week bridge buyers (Cécile books those).
+const NOT_ENQUIRY_TAGS = new Set<string>([...Object.values(CONTACT_TAGS), "womens-health-list", "womens-health-guide-pending", BRIDGE_PAID_TAG]);
+
+/**
+ * Every contact added to GoHighLevel in the last 30 days who is not linked to a patient in Clinic Hub, newest
+ * first: website forms, calls and WhatsApp alike, whether or not the clinic has replied. Empty if GoHighLevel
+ * cannot be reached, so the rest of the pipeline still shows.
+ */
+export async function getNewEnquiries(): Promise<NewEnquiry[]> {
+  const since = new Date(Date.now() - 30 * 86_400_000);
+  const contacts = await contactsAddedSince(since).catch(() => []);
+  if (!contacts.length) return [];
+  const supabase = await pendingClient();
+  const { data, error } = await supabase
+    .from("patient_profiles")
+    .select("ghl_contact_id")
+    .in(
+      "ghl_contact_id",
+      contacts.map((c) => c.id),
+    );
+  if (error) return [];
+  const patients = new Set(data.map((p) => p.ghl_contact_id));
+  return contacts
+    .filter((c) => !patients.has(c.id) && !c.tags.some((t) => NOT_ENQUIRY_TAGS.has(t)))
+    .map((c) => ({
+      key: `n-${c.id}`,
+      contactId: c.id,
+      name: c.name,
+      href: `/clinic/patient-messages/contact/${encodeURIComponent(c.id)}`,
+      addedAt: c.addedAt,
+      source: c.source,
+    }));
 }
