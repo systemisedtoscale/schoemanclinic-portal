@@ -48,8 +48,8 @@ create temporary view due as
 
 select results_eq(
   $$ select n || ' ' || kind from due order by 1 $$,
-  array['1 bloods_4_weeks', '2 bloods_1_week', '2 team_bloods', '3 team_bloods', '3 three_days'],
-  'each appointment gets the reminders for the time left, and none beyond four weeks');
+  array['1 bloods_4_weeks', '2 bloods_1_week', '2 team_bloods', '3 team_bloods', '3 three_days', '4 bloods_6_weeks'],
+  'each appointment gets the reminders for the time left, and six weeks out the first one (18 December 2026)');
 
 select throws_ok(
   $$ select t.run('a0000000-0000-4000-8000-000000000011', 'select * from public.due_appointment_reminders()') $$,

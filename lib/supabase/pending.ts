@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/server";
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
- * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql), typed here until
+ * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -409,6 +409,22 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Returns: { patient_id: string; needed: boolean; first_name: string; last_name: string; date_of_birth: string; sex: string | null; may_complete: boolean; is_own: boolean }[];
       };
       submit_questionnaire: { Args: { _d: Json }; Returns: string };
+      log_admin_pipeline: { Args: { _action: string; _patients?: string[] }; Returns: undefined };
+      admin_pipeline: {
+        Args: Record<string, never>;
+        Returns: {
+          patient_id: string;
+          patient_name: string;
+          date_of_birth: string;
+          ghl_contact_id: string | null;
+          stage: string;
+          next_appointment_at: string | null;
+          next_appointment_type: string | null;
+          last_seen_at: string | null;
+          follow_up_in: string | null;
+          follow_up_due_on: string | null;
+        }[];
+      };
       mark_charge_link_paid: { Args: { _charge: string; _link: string; _payment_intent: string; _amount: number }; Returns: boolean };
       mark_patient_charge_paid: { Args: { _charge: string; _session: string; _payment_intent: string; _amount: number }; Returns: boolean };
       match_lab_feed: { Args: { _message: string; _patient: string }; Returns: string };
