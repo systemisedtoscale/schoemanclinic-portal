@@ -1,5 +1,6 @@
 import "server-only";
 
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type MyRegistration = {
@@ -65,8 +66,17 @@ export type RegistrationDetail = {
   occupation: string;
   mainReason: string;
   concernDuration: string;
-  alreadyTried: string;
+  alreadyTried: string | null;
   healthGoals: string;
+  preferredName: string | null;
+  /** May the clinic share letters and results with the GP: Yes, No or Ask each time. Null on forms before December 2026. */
+  gpSharing: string | null;
+  otherSpecialists: string | null;
+  heardAbout: string | null;
+  referredBy: string | null;
+  cardAgreed: boolean;
+  /** The drawn signature, as a PNG data URL, and the name typed with it. Null on forms before December 2026. */
+  signature: { image: string; name: string; on: string | null } | null;
   newsOptOut: boolean;
   whatsappConsent: boolean;
   identityCheckedAt: string | null;
@@ -77,11 +87,11 @@ export type RegistrationDetail = {
 
 /** A patient's registration, for the team that can open their record. Row-level security decides. */
 export async function getRegistration(patientId: string): Promise<RegistrationDetail | null> {
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { data, error } = await supabase
     .from("patient_registrations")
     .select(
-      "id, submitted_at, version, title, address_line1, address_line2, town, postcode, country, next_of_kin_name, next_of_kin_relationship, next_of_kin_phone, gp_name, gp_practice, occupation, main_reason, concern_duration, already_tried, health_goals, news_opt_out, whatsapp_consent, identity_checked_at, identity_checked_by, completed_by",
+      "id, submitted_at, version, title, address_line1, address_line2, town, postcode, country, next_of_kin_name, next_of_kin_relationship, next_of_kin_phone, gp_name, gp_practice, occupation, main_reason, concern_duration, already_tried, health_goals, news_opt_out, whatsapp_consent, identity_checked_at, identity_checked_by, completed_by, preferred_name, gp_sharing, other_specialists, heard_about, referred_by, card_agreed, signature_png, signed_name, signed_on",
     )
     .eq("patient_id", patientId)
     .maybeSingle();
@@ -101,6 +111,13 @@ export async function getRegistration(patientId: string): Promise<RegistrationDe
     concernDuration: data.concern_duration,
     alreadyTried: data.already_tried,
     healthGoals: data.health_goals,
+    preferredName: data.preferred_name,
+    gpSharing: data.gp_sharing === "yes" ? "Yes" : data.gp_sharing === "no" ? "No" : data.gp_sharing === "ask" ? "Ask each time" : null,
+    otherSpecialists: data.other_specialists,
+    heardAbout: data.heard_about,
+    referredBy: data.referred_by,
+    cardAgreed: data.card_agreed,
+    signature: data.signature_png && data.signed_name ? { image: data.signature_png, name: data.signed_name, on: data.signed_on } : null,
     newsOptOut: data.news_opt_out,
     whatsappConsent: data.whatsapp_consent,
     identityCheckedAt: data.identity_checked_at,

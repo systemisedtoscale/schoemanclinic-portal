@@ -85,7 +85,7 @@ No WhatsApp: the person has no account yet.
 
 ### Reminders to have the blood test taken
 
-**When:** about 4, 2 and 1 weeks before the appointment, while no bloods are in. The due date for the sample stays at 14 days before the appointment. **To:** the patient, for every appointment booked in Clinic Hub that needs bloods: initial appointments do, and the doctor, nurse, PA or admin can say otherwise for any appointment. **Status:** Built, not yet switched on. We switch it on once you agree the wording and Semble has stopped sending its own.
+**When:** about 6, 4, 2 and 1 weeks before the appointment, while no bloods are in. The due date for the sample stays at 14 days before the appointment. **To:** the patient, for every appointment booked in Clinic Hub that needs bloods: initial appointments do, and the doctor, nurse, PA or admin can say otherwise for any appointment. **Status:** Built, not yet switched on. We switch it on once you agree the wording and Semble has stopped sending its own.
 
 > **Email.** Subject: *A reminder to have your blood test*
 > Dear [first name], your appointment with [doctor] is in [number] weeks. Please have your blood test taken by [date], so your doctor has your results at your appointment. Your order is in your portal: [link].

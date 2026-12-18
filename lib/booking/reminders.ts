@@ -9,7 +9,7 @@ import { LAB_ALERT_TO_DEFAULT } from "@/lib/labs/constants";
 import { notifyPatient } from "@/lib/notify/patient";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-const WEEKS: Record<string, number> = { bloods_4_weeks: 4, bloods_2_weeks: 2, bloods_1_week: 1 };
+const WEEKS: Record<string, number> = { bloods_6_weeks: 6, bloods_4_weeks: 4, bloods_2_weeks: 2, bloods_1_week: 1 };
 /** The date by which bloods are taken: this many days before the appointment. */
 const BLOODS_DUE_DAYS = 14;
 

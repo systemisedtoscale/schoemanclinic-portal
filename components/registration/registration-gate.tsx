@@ -15,8 +15,8 @@ export function RegistrationGate({ me }: { me: MyRegistration }) {
         accent="form"
         description={
           me.isOwn
-            ? "Sharing a little about yourself now means that, from your very first appointment, our full attention can be on you and what matters most to your health. It takes about ten minutes, and you only do it once."
-            : `Please complete this for ${me.firstName} ${me.lastName}. Telling us about them now means that, from the first appointment, our full attention can be on their health. It takes about ten minutes, and you only do it once.`
+            ? "Sharing a little about yourself now means that, from your very first appointment, our full attention can be on you and what matters most to your health. It takes about five minutes, and you only do it once. A separate medical history questionnaire follows."
+            : `Please complete this for ${me.firstName} ${me.lastName}. Telling us about them now means that, from the first appointment, our full attention can be on their health. It takes about five minutes, and you only do it once. A separate medical history questionnaire follows.`
         }
       />
       <RegistrationForm key={me.patientId} me={me} />

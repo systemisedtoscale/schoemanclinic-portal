@@ -754,7 +754,7 @@ export default async function PatientRecordPage({
       <section aria-labelledby="forms" className="mb-12 flex flex-col gap-4">
         <SectionHeader id="forms" title="Submitted " accent="forms" />
         {forms.length === 0 ? (
-          <EmptyState>No forms yet. Repeat requests, questions and feedback appear here as they are sent.</EmptyState>
+          <EmptyState>No forms yet. Registration, the medical history questionnaire, repeat requests, questions and feedback appear here as they are sent.</EmptyState>
         ) : (
           <FormList forms={forms} submitterName={(form) => formSubmitters.get(form.submittedBy) ?? null} />
         )}

@@ -26,13 +26,15 @@ export function RegistrationSummary({ registration }: { registration: Registrati
       <dl className="grid gap-x-8 gap-y-4 border border-surface-border bg-surface-raised p-5 sm:grid-cols-2">
         <Line label="Main reason for the visit">{registration.mainReason}</Line>
         <Line label="How long they have had it">{registration.concernDuration}</Line>
-        <Line label="What they have already tried">{registration.alreadyTried}</Line>
+        {registration.alreadyTried ? <Line label="What they have already tried">{registration.alreadyTried}</Line> : null}
         <Line label="Health goals for the next 12 months">{registration.healthGoals}</Line>
         <Line label="GP">
           {registration.gp.name}
           {"\n"}
           {registration.gp.practice}
         </Line>
+        {registration.gpSharing ? <Line label="Share letters and results with the GP">{registration.gpSharing}</Line> : null}
+        {registration.otherSpecialists ? <Line label="Other specialists or practitioners">{registration.otherSpecialists}</Line> : null}
         <Line label="Next of kin">
           {registration.nextOfKin.name}, {registration.nextOfKin.relationship}. {registration.nextOfKin.phone}
         </Line>
@@ -73,11 +75,32 @@ export function RegistrationPanel({
           </p>
           <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
             {registration.title ? <Line label="Title">{registration.title}</Line> : null}
+            {registration.preferredName ? <Line label="Preferred name">{registration.preferredName}</Line> : null}
             {registration.address ? <Line label="Address">{registration.address}</Line> : null}
             <Line label="Occupation">{registration.occupation}</Line>
             <Line label="News and insights from the doctors">{registration.newsOptOut ? "The patient prefers not to receive them" : "The patient may receive them"}</Line>
-            <Line label="WhatsApp about their care">{registration.whatsappConsent ? "Consent given" : "No consent given"}</Line>
+            <Line label="WhatsApp about their care">
+              {registration.version >= "2026-12" ? "Part of the terms agreed on the December 2026 form" : registration.whatsappConsent ? "Consent given" : "No consent given"}
+            </Line>
+            {registration.heardAbout ? (
+              <Line label="How they heard about us">
+                {registration.heardAbout}
+                {registration.referredBy ? `, referred by ${registration.referredBy}` : ""}
+              </Line>
+            ) : null}
+            {registration.cardAgreed ? <Line label="Payment card">Agreed to register a card as a condition of booking</Line> : null}
           </dl>
+          {registration.signature ? (
+            <div className="flex flex-col gap-2 border-t border-surface-border pt-4">
+              <h3 className="type-eyebrow text-content-muted">Signature</h3>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a stored data URL, not a file Next can optimise */}
+              <img src={registration.signature.image} alt={`Signature of ${registration.signature.name}`} className="h-24 w-auto max-w-full self-start border border-surface-border bg-surface-raised" />
+              <p className="type-small text-content-muted">
+                Signed by {registration.signature.name}
+                {registration.signature.on ? ` on ${formatDate(registration.signature.on)}` : ""}.
+              </p>
+            </div>
+          ) : null}
           <div className="flex flex-col gap-3 border-t border-surface-border pt-4">
             <h3 className="type-eyebrow text-content-muted">Photo ID</h3>
             <div className="flex flex-wrap items-center gap-4">
