@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/server";
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
- * 20261216130000_team_messages_finish.sql), typed here until
+ * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -144,7 +144,24 @@ type ChatFunctions = {
 
 export type PendingDatabase = Omit<Database, "public"> & {
   public: Omit<Pub, "Tables" | "Functions"> & {
-    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments" | "clinical_notes"> & ChatTables & {
+    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments" | "clinical_notes" | "patient_registrations"> & ChatTables & {
+      patient_registrations: {
+        Row: Omit<Tables["patient_registrations"]["Row"], "already_tried"> & {
+          already_tried: string | null;
+          preferred_name: string | null;
+          gp_sharing: string | null;
+          other_specialists: string | null;
+          heard_about: string | null;
+          referred_by: string | null;
+          card_agreed: boolean;
+          signature_png: string | null;
+          signed_name: string | null;
+          signed_on: string | null;
+        };
+        Insert: Tables["patient_registrations"]["Insert"];
+        Update: Tables["patient_registrations"]["Update"];
+        Relationships: Tables["patient_registrations"]["Relationships"];
+      };
       clinical_notes: {
         Row: Tables["clinical_notes"]["Row"] & { sections: Json | null };
         Insert: Tables["clinical_notes"]["Insert"] & { sections?: Json | null };
@@ -387,6 +404,11 @@ export type PendingDatabase = Omit<Database, "public"> & {
       cancel_patient_charge: { Args: { _charge: string }; Returns: undefined };
       log_product_change: { Args: { _action: string; _product: string; _metadata: Json }; Returns: undefined };
       attach_charge_link: { Args: { _charge: string; _link: string; _url: string }; Returns: undefined };
+      my_questionnaire: {
+        Args: { _patient?: string };
+        Returns: { patient_id: string; needed: boolean; first_name: string; last_name: string; date_of_birth: string; sex: string | null; may_complete: boolean; is_own: boolean }[];
+      };
+      submit_questionnaire: { Args: { _d: Json }; Returns: string };
       mark_charge_link_paid: { Args: { _charge: string; _link: string; _payment_intent: string; _amount: number }; Returns: boolean };
       mark_patient_charge_paid: { Args: { _charge: string; _session: string; _payment_intent: string; _amount: number }; Returns: boolean };
       match_lab_feed: { Args: { _message: string; _patient: string }; Returns: string };
