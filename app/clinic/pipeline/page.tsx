@@ -9,7 +9,7 @@ import { StatCard } from "@/components/ui/stat-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getCurrentUser } from "@/lib/auth/session";
 import { todayInLondon } from "@/lib/calendar/time";
-import { getAdminPipeline, getAwaitingReply, getUpcomingBirthdays, STAGES, type AwaitingReply, type PipelinePatient } from "@/lib/data/pipeline";
+import { getAdminPipeline, getAwaitingReply, getNewEnquiries, getUpcomingBirthdays, STAGES, type AwaitingReply, type NewEnquiry, type PipelinePatient } from "@/lib/data/pipeline";
 import { formatDate, formatDayDate, formatTime } from "@/lib/format";
 import { REACTIVATION_TAG } from "@/lib/pipeline/constants";
 import { pendingClient } from "@/lib/supabase/pending";
@@ -56,6 +56,20 @@ function EnquiryCard({ e }: { e: AwaitingReply }) {
   );
 }
 
+function NewEnquiryCard({ e }: { e: NewEnquiry }) {
+  return (
+    <li className="flex flex-col gap-1 border border-surface-border bg-surface-raised p-3">
+      <Link href={e.href} className="type-body font-semibold text-content underline-offset-4 hover:underline">
+        {e.name}
+      </Link>
+      <span className="type-small tabular-nums text-content-muted">
+        New {formatDate(e.addedAt)}
+        {e.source ? ` · ${e.source}` : ""}
+      </span>
+    </li>
+  );
+}
+
 /**
  * The office's pipeline, in place of the admin spreadsheet (Dr Schoeman, 16 December 2026). Every column fills
  * itself from appointments, bloods, signed notes and the GoHighLevel conversations, so nobody moves cards.
@@ -69,9 +83,12 @@ export default async function AdminPipelinePage() {
   const logged = await (await pendingClient()).rpc("log_admin_pipeline", { _action: "viewed" });
   if (logged.error) throw new Error("Could not write to the activity log.");
 
-  const [patients, awaiting, birthdays] = await Promise.all([getAdminPipeline(), getAwaitingReply(), getUpcomingBirthdays()]);
+  const [patients, awaiting, birthdays, newContacts] = await Promise.all([getAdminPipeline(), getAwaitingReply(), getUpcomingBirthdays(), getNewEnquiries()]);
   const today = todayInLondon();
   const enquiries = awaiting.filter((a) => !a.isPatient);
+  // New GoHighLevel contacts not already shown as waiting for a reply.
+  const waiting = new Set(enquiries.map((e) => e.key.slice(2)));
+  const newEnquiries = newContacts.filter((n) => !waiting.has(n.contactId));
   const notCalledBack = awaiting.filter((a) => a.overdue);
   const lapsed = patients.filter((p) => p.stage === "lapsed");
   const inStage = (key: string) => patients.filter((p) => p.stage === key);
@@ -98,7 +115,7 @@ export default async function AdminPipelinePage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           {STAGES.map((s) => {
             const rows = inStage(s.key);
-            const count = rows.length + (s.key === "not_booked" ? enquiries.length : 0);
+            const count = rows.length + (s.key === "not_booked" ? enquiries.length + newEnquiries.length : 0);
             return (
               <section key={s.key} aria-labelledby={`stage-${s.key}`} className="flex min-w-0 flex-col gap-3">
                 <div className="flex flex-col gap-1 border-b border-surface-border pb-2">
@@ -112,6 +129,7 @@ export default async function AdminPipelinePage() {
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {s.key === "not_booked" ? enquiries.map((e) => <EnquiryCard key={e.key} e={e} />) : null}
+                    {s.key === "not_booked" ? newEnquiries.map((e) => <NewEnquiryCard key={e.key} e={e} />) : null}
                     {rows.map((p) => (
                       <PatientCard key={p.patientId} p={p} today={today} />
                     ))}

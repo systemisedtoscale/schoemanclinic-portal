@@ -278,6 +278,42 @@ export async function addContactTask(contactId: string, task: { title: string; d
   return result.task?.id ?? "";
 }
 
+export type GhlNewContact = { id: string; name: string; addedAt: string; source: string | null; tags: string[] };
+
+/**
+ * Contacts added to GoHighLevel since a time, newest first, up to 300: website forms, calls, WhatsApp and
+ * anyone the team added. Only the name, when, where from and tags are kept; no message or form content.
+ * Throws a GhlError if the token cannot search contacts.
+ */
+export async function contactsAddedSince(since: Date): Promise<GhlNewContact[]> {
+  const env = getGhlEnv();
+  const out: GhlNewContact[] = [];
+  for (let page = 1; page <= 3; page += 1) {
+    const result = await call<{ contacts?: Record<string, unknown>[] }>("/contacts/search", {
+      locationId: env.GHL_LOCATION_ID,
+      page,
+      pageLimit: 100,
+      sort: [{ field: "dateAdded", direction: "desc" }],
+    });
+    const batch = result.contacts ?? [];
+    let older = false;
+    for (const c of batch) {
+      const id = text(c.id);
+      const addedAt = text(c.dateAdded);
+      if (!id || !CONTACT_ID.test(id) || !addedAt || Number.isNaN(Date.parse(addedAt))) continue;
+      if (Date.parse(addedAt) < since.getTime()) {
+        older = true;
+        continue;
+      }
+      const name = text([c.firstName, c.lastName].filter((x) => typeof x === "string").join(" ")) ?? text(c.contactName) ?? text(c.email) ?? text(c.phone) ?? "Unnamed contact";
+      const tags = Array.isArray(c.tags) ? c.tags.filter((t): t is string => typeof t === "string").map((t) => t.toLowerCase()) : [];
+      out.push({ id, name, addedAt, source: text(c.source), tags });
+    }
+    if (older || batch.length < 100) break;
+  }
+  return out;
+}
+
 export type GhlDirectoryContact = { id: string; name: string; organisation: string | null; email: string | null; phone: string | null; tags: string[] };
 
 /**
