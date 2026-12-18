@@ -10,18 +10,24 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { getMyRegistration } from "@/lib/data/registration";
 import { extensionFor, fileKind, MAX_FILE_BYTES } from "@/lib/files";
-import { DEFAULT_COUNTRY, REGISTRATION_VERSION } from "@/lib/registration/constants";
+import { DEFAULT_COUNTRY, GENDERS, GP_SHARING, HEARD_ABOUT, REGISTRATION_VERSION, TITLES } from "@/lib/registration/constants";
 import { createClient } from "@/lib/supabase/server";
 
 export type RegistrationFormState = { error?: string; saved?: string; sentAt?: number };
 
 const GENERIC_FAILURE = "We could not save that. Please try again.";
 const PHONE = /^\+?[0-9 ()-]{7,20}$/;
+/** A drawn signature: a PNG from the signing pad, at most about 300 KB. */
+const SIGNATURE = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
+const MAX_SIGNATURE_CHARS = 400_000;
 
 /** The database's messages are written for people; anything else becomes a plain failure. */
 function friendly(message: string | undefined): string {
   const known = [
     "Confirm your details and agree to continue.",
+    "Agree to register a payment card to continue.",
+    "Choose how you would like to hear from us.",
+    "Sign the form to continue.",
     "Choose your sex at birth.",
     "Upload a copy of your photo ID.",
     "Answer every question marked as needed.",
@@ -46,26 +52,37 @@ const optional = (label: string, max: number) =>
     .optional();
 
 const schema = z.object({
-  title: optional("the title", 40),
-  addressLine1: optional("the first line of the address", 200),
+  title: z.enum(TITLES, { message: "Choose a title." }),
+  preferredName: optional("the preferred name", 80),
+  addressLine1: required("Enter the first line of the address.", 200),
   addressLine2: optional("the second line of the address", 200),
-  town: optional("the town or city", 120),
-  postcode: optional("the postcode", 20),
+  town: required("Enter the town or city.", 120),
+  postcode: required("Enter the postcode.", 20),
   country: optional("the country", 80),
-  gender: optional("gender", 100),
-  phone: z.string().trim().regex(PHONE, "Enter a phone number we can call, or leave it empty.").optional(),
+  gender: z.enum(GENDERS).optional(),
+  phone: z.string({ message: "Enter a mobile number, including the country code." }).trim().regex(PHONE, "Enter a mobile number, including the country code."),
   nextOfKinName: required("Enter your next of kin's name.", 120),
   nextOfKinRelationship: required("Enter your next of kin's relationship to you.", 80),
   nextOfKinPhone: z.string({ message: "Enter your next of kin's telephone number." }).trim().regex(PHONE, "Enter your next of kin's telephone number."),
   gpName: required("Enter your GP's name.", 120),
   gpPractice: required("Enter your GP practice's name and address.", 400),
+  gpSharing: z.enum(GP_SHARING.map((g) => g.value) as ["yes", "no", "ask"], { message: "Tell us whether we may share letters and results with your GP." }),
+  otherSpecialists: optional("other specialists", 1000),
   sex: z.enum(["F", "M"], { message: "Choose your sex at birth." }),
   occupation: required("Enter your occupation.", 120),
   mainReason: required("Tell us the main reason for your visit.", 2000),
   concernDuration: required("Tell us how long you have had this concern.", 500),
-  alreadyTried: required("Tell us what you have already tried. If nothing, say so.", 2000),
   healthGoals: required("Tell us your top three health goals for the next 12 months.", 2000),
-  agreed: z.literal("on", { message: "Confirm your details and agree to the Privacy Notice and the Terms of Treatment and Fees to continue." }),
+  heardAbout: z.enum(HEARD_ABOUT, { message: "Tell us how you heard about us." }),
+  referredBy: optional("who referred you", 200),
+  agreed: z.literal("on", { message: "Confirm and agree to the consent statements to continue." }),
+  cardAgreed: z.literal("on", { message: "Agree to register a payment card to continue." }),
+  news: z.enum(["yes", "no"], { message: "Choose how you would like to hear from us." }),
+  signedName: required("Type your full name as your signature.", 200),
+  signature: z
+    .string({ message: "Sign the form to continue." })
+    .max(MAX_SIGNATURE_CHARS, "That signature is too large. Clear it and sign again.")
+    .regex(SIGNATURE, "Sign the form to continue."),
 });
 
 /**
@@ -83,6 +100,7 @@ export async function submitRegistration(_state: RegistrationFormState, formData
 
   const parsed = schema.safeParse({
     title: field(formData, "title"),
+    preferredName: field(formData, "preferredName"),
     addressLine1: field(formData, "addressLine1"),
     addressLine2: field(formData, "addressLine2"),
     town: field(formData, "town"),
@@ -95,13 +113,20 @@ export async function submitRegistration(_state: RegistrationFormState, formData
     nextOfKinPhone: field(formData, "nextOfKinPhone"),
     gpName: field(formData, "gpName"),
     gpPractice: field(formData, "gpPractice"),
+    gpSharing: field(formData, "gpSharing"),
+    otherSpecialists: field(formData, "otherSpecialists"),
     sex: field(formData, "sex"),
     occupation: field(formData, "occupation"),
     mainReason: field(formData, "mainReason"),
     concernDuration: field(formData, "concernDuration"),
-    alreadyTried: field(formData, "alreadyTried"),
     healthGoals: field(formData, "healthGoals"),
+    heardAbout: field(formData, "heardAbout"),
+    referredBy: field(formData, "referredBy"),
     agreed: field(formData, "agreed"),
+    cardAgreed: field(formData, "cardAgreed"),
+    news: field(formData, "news"),
+    signedName: field(formData, "signedName"),
+    signature: field(formData, "signature"),
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC_FAILURE };
 
@@ -122,36 +147,43 @@ export async function submitRegistration(_state: RegistrationFormState, formData
   const { error } = await supabase.rpc("submit_registration", {
     _d: {
       patient_id: named.success ? me.patientId : "",
-      title: d.title ?? "",
-      address_line1: d.addressLine1 ?? "",
+      title: d.title,
+      preferred_name: d.preferredName ?? "",
+      address_line1: d.addressLine1,
       address_line2: d.addressLine2 ?? "",
-      town: d.town ?? "",
-      postcode: d.postcode ?? "",
+      town: d.town,
+      postcode: d.postcode,
       country: d.country ?? DEFAULT_COUNTRY,
       gender: d.gender ?? "",
-      phone: d.phone ?? "",
+      phone: d.phone,
       sex: d.sex,
       next_of_kin_name: d.nextOfKinName,
       next_of_kin_relationship: d.nextOfKinRelationship,
       next_of_kin_phone: d.nextOfKinPhone,
       gp_name: d.gpName,
       gp_practice: d.gpPractice,
+      gp_sharing: d.gpSharing,
+      other_specialists: d.otherSpecialists ?? "",
       occupation: d.occupation,
       main_reason: d.mainReason,
       concern_duration: d.concernDuration,
-      already_tried: d.alreadyTried,
       health_goals: d.healthGoals,
+      heard_about: d.heardAbout,
+      referred_by: d.referredBy ?? "",
       identity_path: path,
       agreed: true,
-      news_opt_out: formData.get("newsOptOut") === "on",
-      whatsapp_consent: formData.get("whatsapp") === "on",
+      card_agreed: true,
+      news: d.news,
+      signed_name: d.signedName,
+      signature_png: d.signature,
       version: REGISTRATION_VERSION,
     },
   });
   if (error) return { error: friendly(error.message) };
 
   revalidatePath("/portal", "layout");
-  redirect("/portal");
+  // The medical history questionnaire follows straight away (Dr Schoeman, 16 December 2026).
+  redirect(named.success ? `/portal/questionnaire?patient=${me.patientId}` : "/portal/questionnaire");
 }
 
 /** A PA or admin marks a patient's photo ID as checked, once. */

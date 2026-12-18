@@ -13,10 +13,11 @@ import {
   Contact,
   FileText,
   Flag,
-  Gauge,
   FlaskConical,
+  Gauge,
   GraduationCap,
   Home,
+  KanbanSquare,
   LayoutGrid,
   Library,
   LineChart,
@@ -32,10 +33,10 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
-  type LucideIcon,
   Upload,
   Users,
   Watch,
+  type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -141,6 +142,7 @@ const NAV: Record<PortalKind, NavGroup[]> = {
       eyebrow: "Admin",
       items: [
         { label: "Admin overview", icon: Gauge, href: "/clinic/overview", roles: ["pa", "admin"] },
+        { label: "Admin pipeline", icon: KanbanSquare, href: "/clinic/pipeline", roles: ["pa", "admin"] },
         { label: "Team and settings", icon: Settings, href: "/clinic/team", roles: ["pa", "admin", "doctor"] },
         { label: "Booking settings", icon: Clock, href: "/clinic/booking", alsoCurrent: ["/clinic/calendar", "/clinic/late-fees"] },
         { label: "Products and prices", icon: Receipt, href: "/clinic/products", roles: ["doctor", "pa", "admin"] },

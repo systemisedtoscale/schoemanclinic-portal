@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, MapPin, MessageSquareText } from "lucide-react";
+import { ArrowRight, CalendarDays, ClipboardList, MapPin, MessageSquareText } from "lucide-react";
 
 import { AlertBar } from "@/components/ui/alert-bar";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { Sparkline } from "@/components/ui/sparkline";
 import { ResultStatusPill } from "@/components/ui/status-pill";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getOpenSurvey } from "@/lib/data/feedback";
+import { getMyQuestionnaire } from "@/lib/data/questionnaire";
 import { getPortalHome, type MarkerGlance } from "@/lib/data/portal";
 import {
   formatDate,
@@ -77,7 +78,11 @@ export default async function PortalHomePage() {
   const greetName = patient.is_self ? patient.first_name : user?.fullName.split(" ")[0];
   // A guardian reads about the person they look after, not about themselves.
   const whose = patient.is_self ? "your" : `${patient.first_name}'s`;
-  const survey = patient.can_act ? await getOpenSurvey(patient.id) : null;
+  const [survey, questionnaire] = await Promise.all([
+    patient.can_act ? getOpenSurvey(patient.id) : null,
+    getMyQuestionnaire(patient.is_self ? undefined : patient.id).catch(() => null),
+  ]);
+  const questionnaireDue = questionnaire?.needed && questionnaire.mayComplete;
 
   return (
     <>
@@ -93,7 +98,23 @@ export default async function PortalHomePage() {
         </AlertBar>
       ) : null}
 
-      {survey ? (
+      {questionnaireDue ? (
+        <AlertBar
+          tone="warning"
+          icon={ClipboardList}
+          lead="Medical history questionnaire."
+          className="mb-6"
+          action={
+            <Button variant="secondary" size="sm" asChild>
+              <Link href={patient.is_self ? "/portal/questionnaire" : `/portal/questionnaire?patient=${patient.id}`}>Complete it</Link>
+            </Button>
+          }
+        >
+          Please complete it before {whose} first appointment, so the doctor has the full picture.
+        </AlertBar>
+      ) : null}
+
+      {survey && !questionnaireDue ? (
         <AlertBar
           tone="info"
           icon={MessageSquareText}

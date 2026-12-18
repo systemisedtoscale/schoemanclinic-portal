@@ -52,12 +52,18 @@ create temp table payload as select jsonb_build_object(
   'gp_name', 'Dr A. Smith', 'gp_practice', 'Example Surgery, 2 Example Road, London', 'occupation', 'Teacher',
   'main_reason', 'Tired all the time', 'concern_duration', 'Two years', 'already_tried', 'Iron and sleep hygiene', 'health_goals', 'Energy, sleep, weight',
   'identity_path', 'd0000000-0000-4000-8000-000000000001/f1000000-0000-4000-8000-0000000000aa.png',
-  'agreed', true, 'news_opt_out', true, 'whatsapp_consent', true, 'version', '2026-11') as d;
+  'agreed', true, 'gp_sharing', 'ask', 'heard_about', 'Google search', 'card_agreed', true, 'signed_name', 'Test Signer', 'signature_png', 'data:image/png;base64,iVBORw0KGgo=', 'news', 'no', 'version', '2026-12') as d;
 grant select on payload to public;
 select throws_ok($$ select public.submit_registration((select d - 'agreed' from payload)) $$, '22023', 'Confirm your details and agree to continue.', 'the agreement is needed');
 select throws_ok($$ select public.submit_registration((select d - 'gp_name' from payload)) $$, '22023', 'Answer every question marked as needed.', 'every required answer is needed');
 select throws_ok($$ select public.submit_registration((select d || '{"main_reason": "   "}'::jsonb from payload)) $$, '22023', 'Answer every question marked as needed.', 'a blank answer does not count');
 select throws_ok($$ select public.submit_registration((select d || '{"sex": "X"}'::jsonb from payload)) $$, '22023', 'Choose your sex at birth.', 'sex at birth is Female or Male');
+select throws_ok($$ select public.submit_registration((select d - 'card_agreed' from payload)) $$, '22023', 'Agree to register a payment card to continue.', 'the payment card agreement is needed (December 2026 form)');
+select throws_ok($$ select public.submit_registration((select d - 'signature_png' from payload)) $$, '22023', 'Sign the form to continue.', 'a drawn signature is needed');
+select throws_ok($$ select public.submit_registration((select d || '{"signature_png": "data:image/svg+xml;base64,PHN2Zz4="}'::jsonb from payload)) $$, '22023', 'Sign the form to continue.', 'and it must be a PNG');
+select throws_ok($$ select public.submit_registration((select d - 'heard_about' from payload)) $$, '22023', 'Answer every question marked as needed.', 'how they heard about us is needed');
+select throws_ok($$ select public.submit_registration((select d || '{"gp_sharing": "maybe"}'::jsonb from payload)) $$, '22023', 'Answer every question marked as needed.', 'sharing with the GP is one of the three choices');
+select throws_ok($$ select public.submit_registration((select d - 'news' from payload)) $$, '22023', 'Choose how you would like to hear from us.', 'the news choice is needed');
 select throws_ok($$ select public.submit_registration((select d || '{"identity_path": "d0000000-0000-4000-8000-000000000001/f1000000-0000-4000-8000-0000000000cc.png"}'::jsonb from payload)) $$, '22023', 'Upload a copy of your photo ID.', 'the ID file must exist');
 select throws_ok($$ select public.submit_registration((select d || '{"identity_path": "d0000000-0000-4000-8000-000000000002/f1000000-0000-4000-8000-0000000000aa.png"}'::jsonb from payload)) $$, '22023', 'Upload a copy of your photo ID.', 'and be in their own folder');
 select throws_ok($$ insert into public.patient_registrations (patient_id, submitted_by, version, next_of_kin_name, next_of_kin_relationship, next_of_kin_phone, gp_name, gp_practice, occupation, main_reason, concern_duration, already_tried, health_goals, identity_path) values ('d0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000011', 'x', 'a', 'b', '12345', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j') $$, '42501', null, 'the form cannot be written around the function');
@@ -70,10 +76,13 @@ select is((select count(*)::int from public.patient_registrations where patient_
 select is((select sex from public.patient_profiles where id = 'd0000000-0000-4000-8000-000000000001'), (select sex from before), 'what the record already held is not overwritten');
 select is((select gender_identity from public.patient_profiles where id = 'd0000000-0000-4000-8000-000000000001'), coalesce((select gender_identity from before), 'Woman'), 'what the record lacked is filled in');
 select is((select address_line1 from public.patient_profiles where id = 'd0000000-0000-4000-8000-000000000001'), coalesce((select address_line1 from before), '1 Example Road'), 'the address on the record is kept, or filled in when it was empty');
-select is((select count(*)::int from public.notification_preferences where user_id = 'a0000000-0000-4000-8000-000000000011' and channel = 'whatsapp' and enabled), 4, 'WhatsApp consent turns on WhatsApp for the four kinds of message');
+select is((select count(*)::int from public.notification_preferences where user_id = 'a0000000-0000-4000-8000-000000000011' and channel = 'whatsapp' and enabled), 4, 'registering turns on WhatsApp for the four kinds of care message, as the December 2026 form states');
 select is((select news_opt_out from public.patient_registrations where patient_id = 'd0000000-0000-4000-8000-000000000001'), true, 'the choice not to get news is kept');
 select is((select kind::text from public.form_submissions where source_id = (select id from public.patient_registrations where patient_id = 'd0000000-0000-4000-8000-000000000001')), 'registration', 'a permanent copy of the form is kept');
 select ok((select answers @> '[{"question": "Next of kin, name", "answer": "Sam Hart"}]'::jsonb from public.form_submissions where kind = 'registration' and patient_id = 'd0000000-0000-4000-8000-000000000001'), 'as asked and answered');
+select is((select signed_name from public.patient_registrations where patient_id = 'd0000000-0000-4000-8000-000000000001'), 'Test Signer', 'the signature is kept with the typed name');
+select is((select card_agreed from public.patient_registrations where patient_id = 'd0000000-0000-4000-8000-000000000001'), true, 'and the payment card agreement');
+select ok((select not (answers::text like '%iVBORw0KGgo%') from public.form_submissions where kind = 'registration' and patient_id = 'd0000000-0000-4000-8000-000000000001'), 'the signature image is not copied into the answers');
 select ok((select not (answers::text like '%f1000000%') from public.form_submissions where kind = 'registration' and patient_id = 'd0000000-0000-4000-8000-000000000001'), 'without the ID file''s path');
 
 -- Reading

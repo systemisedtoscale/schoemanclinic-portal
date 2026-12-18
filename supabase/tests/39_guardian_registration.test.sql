@@ -17,9 +17,9 @@ create temp table who as select
   (select g.guardian_user_id from public.patient_guardians g where g.patient_id = 'd0000000-0000-4000-8000-000000000006' and not g.can_act and g.can_view and g.verified_by is not null limit 1) as views;
 grant select on who to public;
 create temp table payload as select jsonb_build_object(
-  'patient_id', 'd0000000-0000-4000-8000-00000000000a', 'sex', 'F', 'next_of_kin_name', 'Sam Hart', 'next_of_kin_relationship', 'Brother', 'next_of_kin_phone', '07700 900222',
+  'patient_id', 'd0000000-0000-4000-8000-00000000000a', 'sex', 'F', 'phone', '07700 900333', 'address_line1', '1 Example Road', 'town', 'London', 'postcode', 'W1G 9XX', 'next_of_kin_name', 'Sam Hart', 'next_of_kin_relationship', 'Brother', 'next_of_kin_phone', '07700 900222',
   'gp_name', 'Dr A. Smith', 'gp_practice', 'Example Surgery', 'occupation', 'School', 'main_reason', 'Tired', 'concern_duration', 'A year', 'already_tried', 'Nothing', 'health_goals', 'Energy',
-  'identity_path', 'd0000000-0000-4000-8000-00000000000a/f1000000-0000-4000-8000-0000000000dd.png', 'agreed', true, 'whatsapp_consent', true, 'version', '2026-11') as d;
+  'identity_path', 'd0000000-0000-4000-8000-00000000000a/f1000000-0000-4000-8000-0000000000dd.png', 'agreed', true, 'gp_sharing', 'ask', 'heard_about', 'Google search', 'card_agreed', true, 'signed_name', 'Test Signer', 'signature_png', 'data:image/png;base64,iVBORw0KGgo=', 'news', 'yes', 'version', '2026-12') as d;
 grant select on payload to public;
 create temp table prefs as select count(*)::int as n from public.notification_preferences where user_id = (select acts from who) and channel = 'whatsapp';
 

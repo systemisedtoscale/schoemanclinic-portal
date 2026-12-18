@@ -66,6 +66,23 @@ const emails: Record<string, { subject: string; html: string }> = {
       reason: "You are receiving this email because you joined The twelve-week bridge on theschoemanclinic.com.",
     }),
   },
+  "not-seen-6-months-invitation": {
+    subject: "It has been a while. We would love to see you",
+    html: renderEmail({
+      siteUrl: SITE,
+      preheader: "Reply \"schedule\" and we will be in touch to find a time.",
+      eyebrow: "The Schoeman Clinic",
+      title: { before: "We would love to ", accent: "see you" },
+      body: [
+        paragraph("Dear {{contact.first_name}},"),
+        paragraph("It has been a little while since we last saw you at The Schoeman Clinic, and we wanted to say hello."),
+        paragraph("Health changes over time, and so do our goals. A check-in is a chance to look at how you are feeling now, review what is working, and plan what comes next, at a pace that suits you."),
+        paragraph("<strong>If you would like to come in, simply reply to this email with the word &ldquo;schedule&rdquo;</strong> and one of the team will reach out to find a time that works for you."),
+        paragraph("With warm regards,<br />The team at The Schoeman Clinic"),
+      ].join("\n"),
+      reason: "You are receiving this because you are a patient of The Schoeman Clinic. You can unsubscribe at any time with the unsubscribe link in this email.",
+    }),
+  },
   "womens-health-list-confirm": {
     subject: "Please confirm: the women's health list",
     html: renderEmail({
