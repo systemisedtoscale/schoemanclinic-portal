@@ -83,6 +83,59 @@ const emails: Record<string, { subject: string; html: string }> = {
       reason: "You are receiving this because you are a patient of The Schoeman Clinic. You can unsubscribe at any time with the unsubscribe link in this email.",
     }),
   },
+  "enquiry-follow-up-day-02": {
+    subject: "How we work at The Schoeman Clinic",
+    html: renderEmail({
+      siteUrl: SITE,
+      preheader: "One doctor, the whole picture, and a plan made for you.",
+      eyebrow: "The Schoeman Clinic",
+      title: { before: "How we ", accent: "work" },
+      body: [
+        paragraph("Dear {{contact.first_name}},"),
+        paragraph("Thank you again for getting in touch. Many people come to us after a long search for answers, so we wanted to share how we work."),
+        paragraph("Every patient sees one doctor who looks at the whole picture: hormones, metabolism, gut, brain and heart health together, rather than one part at a time. Your journey starts with blood tests and an initial consultation, followed by a plan made for you."),
+        paragraph("<strong>If you would like to talk it through, simply reply to this email with the word &ldquo;schedule&rdquo;</strong> and one of the team will be in touch to arrange your free 15-minute discovery call."),
+        paragraph("Warm regards,<br />The Schoeman Clinic team"),
+      ].join("\n"),
+      reason: "You are receiving this email because you contacted The Schoeman Clinic. You can unsubscribe at any time with the unsubscribe link in this email.",
+    }),
+  },
+  "enquiry-follow-up-day-10": {
+    subject: "Your questions, answered",
+    html: renderEmail({
+      siteUrl: SITE,
+      preheader: "A few things people often ask before they book.",
+      eyebrow: "The Schoeman Clinic",
+      title: { before: "Your questions, ", accent: "answered" },
+      body: [
+        paragraph("Dear {{contact.first_name}},"),
+        paragraph("A few things people often ask before booking with us."),
+        paragraph("<strong>Do I need a GP referral?</strong> No."),
+        paragraph("<strong>Can I be seen online?</strong> Yes. We offer online consultations, as well as appointments at Harley Street and in Wimbledon."),
+        paragraph("<strong>What happens first?</strong> A short registration, your blood tests, and then your initial consultation with your doctor."),
+        paragraph("<strong>What does it cost?</strong> Our fees are on our website, and our team is happy to talk you through them."),
+        paragraph("<strong>If you would like to talk it through, simply reply to this email with the word &ldquo;schedule&rdquo;</strong> and one of the team will be in touch to arrange your free 15-minute discovery call."),
+        paragraph("Warm regards,<br />The Schoeman Clinic team"),
+      ].join("\n"),
+      reason: "You are receiving this email because you contacted The Schoeman Clinic. You can unsubscribe at any time with the unsubscribe link in this email.",
+    }),
+  },
+  "enquiry-follow-up-day-21": {
+    subject: "We are here when you are ready",
+    html: renderEmail({
+      siteUrl: SITE,
+      preheader: "Reply \"schedule\" whenever the time is right.",
+      eyebrow: "The Schoeman Clinic",
+      title: { before: "Here when ", accent: "you are ready" },
+      body: [
+        paragraph("Dear {{contact.first_name}},"),
+        paragraph("We will not keep filling your inbox. When the time is right, we would be glad to help."),
+        paragraph("<strong>Simply reply to this email with the word &ldquo;schedule&rdquo;</strong> and one of the team will be in touch to arrange your free 15-minute discovery call. You can also call us on +44 (0)20 3006 3224."),
+        paragraph("Warm regards,<br />The Schoeman Clinic team"),
+      ].join("\n"),
+      reason: "You are receiving this email because you contacted The Schoeman Clinic. You can unsubscribe at any time with the unsubscribe link in this email.",
+    }),
+  },
   "womens-health-list-confirm": {
     subject: "Please confirm: the women's health list",
     html: renderEmail({
