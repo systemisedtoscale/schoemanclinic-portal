@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, CalendarPlus, ChartLine, FileText, FlaskConical, Lock, Mail, Pill } from "lucide-react";
+import { ArrowLeft, CalendarPlus, ChartLine, FlaskConical, Lock, Mail, Microscope, Pill } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { z } from "zod";
 
@@ -24,6 +24,9 @@ import { listContactSends, sendableContacts } from "@/lib/data/contacts";
 import { listLetters } from "@/lib/data/letters";
 import { isStripeConfigured } from "@/lib/env";
 import { listStripeProducts } from "@/lib/stripe/products";
+import { SpecialistTestsSection } from "@/components/specialist-tests/section";
+import { listSpecialistTests } from "@/lib/data/specialist-tests";
+import { AWAITING_STATUSES } from "@/lib/specialist-tests/constants";
 import { ClinicalSummarySection, ConsentsSection, DocumentsSection, QuestionsSection, SafeguardingSection, SpecialistReportsSection } from "@/components/record/record-sections";
 import { OrdersTable } from "@/components/orders/parts";
 import { RecordOrderForm, UpdateOrderForm } from "@/components/supply-orders/forms";
@@ -162,6 +165,9 @@ export default async function PatientRecordPage({
   const myStaffId = canWrite ? await getMyStaffId(user.id) : null;
   const canOrder = user.roles.some((role) => role === "doctor" || role === "pa");
   const canAddResults = user.roles.some((role) => role === "doctor" || role === "pa" || role === "nurse");
+  const canManageTests = user.roles.some((role) => role === "doctor" || role === "nurse" || role === "pa" || role === "admin");
+  const specialistTests = await listSpecialistTests(record.id);
+  const awaitedTests = specialistTests.filter((t) => AWAITING_STATUSES.includes(t.status));
   const [reports, orders, assignments, library, readings, appointments, summary, documents, questions, safeguarding, consents, medicineList, forms, registration] = await Promise.all([
     getPatientReports(record.id),
     canOrder ? listPatientOrders(record.id) : Promise.resolve([]),
@@ -251,6 +257,7 @@ export default async function PatientRecordPage({
       newReports.length ? `${newReports.length} new lab ${newReports.length === 1 ? "report" : "reports"}${outOfRange ? `, ${outOfRange} ${outOfRange === 1 ? "result" : "results"} out of range` : ""}.` : null,
       startedSince.length ? `Started since: ${startedSince.map((m) => m.name).join(", ")}.` : null,
       awaited.length ? `${awaited.length} paid blood ${awaited.length === 1 ? "test" : "tests"} waiting for results.` : null,
+      awaitedTests.length ? `${awaitedTests.length} specialist ${awaitedTests.length === 1 ? "test" : "tests"} waiting for results: ${awaitedTests.map((t) => t.testName).join(", ")}.` : null,
       questions.length ? `${questions.length} open ${questions.length === 1 ? "question" : "questions"} from the patient.` : null,
       newFlags ? `${newFlags} new ${newFlags === 1 ? "thing" : "things"} spotted by Clinic Hub.` : null,
       drafts.length ? `${drafts.length} draft ${drafts.length === 1 ? "note" : "notes"} not yet signed.` : null,
@@ -301,10 +308,10 @@ export default async function PatientRecordPage({
               </Link>
             </Button>
           ) : null}
-          {canManageDocuments ? (
+          {canManageTests ? (
             <Button asChild size="sm" variant="outline">
-              <Link href={`/clinic/patients/${record.id}?tab=results#test-reports`}>
-                <FileText aria-hidden />
+              <Link href={`/clinic/patients/${record.id}?tab=results#specialist-tests`}>
+                <Microscope aria-hidden />
                 Specialist tests
               </Link>
             </Button>
@@ -601,6 +608,7 @@ export default async function PatientRecordPage({
         )}
       </section>
 
+      <SpecialistTestsSection patientId={record.id} tests={specialistTests} documents={documents} canManage={canManageTests} isDoctor={isDoctor} today={today} />
       <SpecialistReportsSection patientId={record.id} documents={documents} canManage={canManageDocuments} />
       {canOrder ? (
         <section aria-labelledby="bloods" className="mb-12 flex flex-col gap-4">

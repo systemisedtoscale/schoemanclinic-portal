@@ -790,7 +790,7 @@ The clinic answered the rest on 11 November. Those answers are under Decisions a
 - A possible duplicate record from an online booking is shown to the team, with the likely record, and nobody is merged automatically. If it is a duplicate, the team archives the extra record: nothing is deleted. Built.
 - Releasing results: only a doctor releases, one doctor is enough, and no marker is held back. This can be revisited with the clinic. (Question 11)
 - Identity and consent (changed on 19 November 2026): the clinic's registration form is built, so a new patient uploads a photo ID and gives the consent on the form before using the portal. The decision of 18 November, that no ID was needed, is replaced. (Question 29)
-- Questions to the clinic are answered by any team member who can open the patient, and the portal promises a reply within two working days.
+- Questions to the clinic are answered by any team member who can open the patient. The portal tells the patient their reply will appear there and that they will be told when it arrives; it promises no reply time until the clinic agrees one.
 - Feedback: 9 to 10 is green, 7 to 8 amber and 0 to 6 red. Admins and PAs own the follow-ups.
 - Appointments: a visit that has ended counts as completed on its own. A PA, doctor or admin marks a no-show with "Did not attend" on the booking page. Built.
 - Lab files nobody matched are kept until the team clears them (changed 3 December 2026; before, 30 days).
