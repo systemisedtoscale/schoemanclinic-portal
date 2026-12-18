@@ -93,6 +93,30 @@ Before publishing:
   fields to contact custom fields in workflow 1 if the clinic wants them on the contact itself.
 - Publish in the order 3, 2, 1, so nothing is sent into a workflow that is not live yet.
 
+## 3. Not seen for six months: invitation
+
+Clinic Hub's Admin pipeline adds the tag `not-seen-6-months` to patients last seen more than six months ago
+(with no follow-up still to come, and never to anyone who chose not to hear from the clinic). Both workflows
+below are published (18 December 2026).
+
+**"Not seen 6 months: invitation (reply schedule)"**
+- Trigger: tag `not-seen-6-months` added. Re-entry on. Sends Monday to Friday, 8am to 5pm, London.
+- Email `not-seen-6-months-invitation.html` straight away (from the account name and email).
+- Wait up to 3 days for a reply.
+  - Replied: wait 1 hour, then remove the tag.
+  - No reply: WhatsApp (SMS step, sent by AutoWA), wait 7 days, then remove the tag.
+
+**"Not seen 6 months: reply schedule, call task"**
+- Trigger: customer replied, has tag `not-seen-6-months`, message contains "schedule".
+- Task "Call to schedule an appointment", due the next working day, assigned to The Schoeman Clinic Info.
+- Remove the tag, so a second reply makes no second task.
+
+WhatsApp wording:
+
+> Hello {{contact.first_name}}, it's The Schoeman Clinic. It has been a while since we last saw you, so we
+> wanted to check in. If you'd like to come in, just reply "schedule" and one of the team will be in touch to
+> find a time that suits you. Reply STOP if you'd rather not hear from us.
+
 ## The magazine QR code
 
 In the website repository: `marketing/womens-health-magazine/`. It points at
