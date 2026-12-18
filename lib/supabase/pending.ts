@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/server";
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
- * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql), typed here until
+ * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -231,6 +231,31 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Update: never;
         Relationships: [];
       };
+      specialist_tests: {
+        Row: {
+          id: string;
+          patient_id: string;
+          provider: string;
+          provider_name: string | null;
+          category: string;
+          test_name: string;
+          status: string;
+          ordered_on: string;
+          kit_sent_at: string | null;
+          sample_sent_at: string | null;
+          results_at: string | null;
+          reviewed_at: string | null;
+          report_document_id: string | null;
+          notes: string | null;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+          archived_at: string | null;
+        };
+        Insert: { patient_id: string; provider: string; provider_name?: string | null; category: string; test_name: string; ordered_on?: string; notes?: string | null; created_by: string };
+        Update: { status?: string; test_name?: string; notes?: string | null; report_document_id?: string | null; archived_at?: string | null };
+        Relationships: [];
+      };
       patient_charges: {
         Row: {
           id: string;
@@ -409,6 +434,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Returns: { patient_id: string; needed: boolean; first_name: string; last_name: string; date_of_birth: string; sex: string | null; may_complete: boolean; is_own: boolean }[];
       };
       submit_questionnaire: { Args: { _d: Json }; Returns: string };
+      pipeline_invite_exclusions: { Args: Record<string, never>; Returns: { patient_id: string; reason: string }[] };
       log_admin_pipeline: { Args: { _action: string; _patients?: string[] }; Returns: undefined };
       admin_pipeline: {
         Args: Record<string, never>;
