@@ -12,9 +12,17 @@ export class ProviderAuthError extends Error {}
 export interface WearableProvider {
   id: WearableProviderId;
   label: string;
-  /** Where the patient goes to allow access. `state` ties the callback to their browser. */
-  authorisationUrl(state: string): string;
-  exchangeCode(code: string): Promise<TokenSet>;
+  /**
+   * Where the patient goes to allow access. `state` ties the callback to their browser. `codeChallenge`
+   * is the PKCE challenge, for providers that use it.
+   */
+  authorisationUrl(state: string, codeChallenge: string): string;
+  /** `codeVerifier` is the PKCE verifier kept in the browser's cookie since the patient left. */
+  exchangeCode(code: string, codeVerifier: string): Promise<TokenSet>;
+  /** The provider sends figures to us instead of being read: the daily run only keeps its token fresh. */
+  pushOnly?: boolean;
+  /** After linking: the provider's own id for the person, for providers that send figures to us. */
+  externalUserId?(accessToken: string): Promise<string>;
   /** Refresh tokens are used once: the answer holds the next one, which must be stored. */
   refresh(refreshToken: string): Promise<TokenSet>;
   /** Daily figures from `from` to `to`, both days included, as YYYY-MM-DD. */

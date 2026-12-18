@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { getConsents } from "@/lib/data/consents";
 import { getPortalPatientId } from "@/lib/data/education";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingAdmin } from "@/lib/supabase/pending";
 import { encryptWearableToken, tokenBinding } from "@/lib/wearables/crypto";
 import { WEARABLE_STATE_COOKIE, WEARABLE_STATE_PATH } from "@/lib/wearables/oauth";
 import { getWearableProvider } from "@/lib/wearables/providers";
@@ -35,9 +36,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!user || user.isSuspended || !user.hasPatientView) return NextResponse.redirect(new URL("/login", request.url));
 
   const search = request.nextUrl.searchParams;
-  const [cookieUser, cookiePatient, cookieProvider, cookieNonce] = (request.cookies.get(WEARABLE_STATE_COOKIE)?.value ?? "").split(".");
+  const [cookieUser, cookiePatient, cookieProvider, cookieNonce, cookieVerifier] = (request.cookies.get(WEARABLE_STATE_COOKIE)?.value ?? "").split(".");
   const state = search.get("state") ?? "";
-  if (!cookieNonce || cookieUser !== user.id || cookieProvider !== provider.id || !sameValue(state, cookieNonce)) return back("error=expired");
+  if (!cookieNonce || !cookieVerifier || cookieUser !== user.id || cookieProvider !== provider.id || !sameValue(state, cookieNonce)) return back("error=expired");
   if (search.get("error")) return back("error=cancelled");
   const code = search.get("code");
   if (!code) return back("error=failed");
@@ -47,11 +48,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!(await getConsents(patient.id)).wearables?.granted) return back("error=consent");
 
   try {
-    const tokens = await provider.exchangeCode(code);
+    const tokens = await provider.exchangeCode(code, cookieVerifier);
     const binding = tokenBinding(patient.id, provider.id);
     const accessEncrypted = encryptWearableToken(tokens.accessToken, binding);
     const refreshEncrypted = encryptWearableToken(tokens.refreshToken, binding);
-    const admin = createAdminClient();
+    const admin = pendingAdmin(createAdminClient());
     const saved = await admin.rpc("save_wearable_connection", {
       _patient: patient.id,
       _provider: provider.id,
@@ -64,6 +65,33 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (saved.error || !saved.data) {
       console.error("A wearable connection was not saved.");
       return back("error=failed");
+    }
+    // A provider that sends figures to us (Garmin) marks them with its own id for the person: keep it on
+    // the link. If that fails, or the account is already linked to another record, the link is undone.
+    if (provider.externalUserId) {
+      let kept = false;
+      let taken = false;
+      try {
+        const external = await provider.externalUserId(tokens.accessToken);
+        const set = await admin.rpc("set_wearable_external_user", { _connection: saved.data, _external: external });
+        kept = !set.error;
+        taken = set.error?.code === "23505";
+      } catch {
+        kept = false;
+      }
+      if (!kept) {
+        await admin.rpc("remove_wearable_connection", { _connection: saved.data });
+        // Not when the account is linked to another record: ending Garmin's registration would end that
+        // record's link too.
+        if (!taken) {
+          try {
+            await provider.revoke?.(tokens.accessToken);
+          } catch {
+            // Best effort: the link is already gone on our side.
+          }
+        }
+        return back(taken ? "error=taken" : "error=failed");
+      }
     }
     await syncConnection({
       id: saved.data,

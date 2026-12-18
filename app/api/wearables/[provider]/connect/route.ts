@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -10,9 +10,11 @@ import { getWearableProvider } from "@/lib/wearables/providers";
 import { WEARABLE_STATE_COOKIE, WEARABLE_STATE_PATH } from "@/lib/wearables/oauth";
 
 /**
- * Sends a patient, or a guardian who can act for them, to Oura or WHOOP to allow access to their daily
+ * Sends a patient, or a guardian who can act for them, to Oura, WHOOP or Garmin to allow access to their daily
  * figures. A link, not a form, so the page's form-action policy does not block the hop. The patient must
  * have agreed to wearables first. The state ties the callback to this person, this patient and this browser.
+ * A PKCE verifier rides in the same httpOnly cookie, for providers that use it (Garmin); its challenge goes
+ * to the provider, the verifier only to the token exchange.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
   const back = (outcome: string) => NextResponse.redirect(new URL(`/portal/wearables?${outcome}`, request.url));
@@ -28,8 +30,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!consents.wearables?.granted) return back("error=consent");
 
   const nonce = randomBytes(32).toString("base64url");
-  const response = NextResponse.redirect(provider.authorisationUrl(nonce));
-  response.cookies.set(WEARABLE_STATE_COOKIE, `${user.id}.${patient.id}.${provider.id}.${nonce}`, {
+  const verifier = randomBytes(48).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const response = NextResponse.redirect(provider.authorisationUrl(nonce, challenge));
+  response.cookies.set(WEARABLE_STATE_COOKIE, `${user.id}.${patient.id}.${provider.id}.${nonce}.${verifier}`, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     // Lax: the provider's redirect back is a top-level GET, which still carries it.

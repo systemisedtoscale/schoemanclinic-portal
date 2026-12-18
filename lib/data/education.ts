@@ -238,7 +238,7 @@ export async function getPortalCourseIds(): Promise<Set<string>> {
 
 export type WearableConnection = {
   id: string;
-  provider: "oura" | "whoop";
+  provider: "oura" | "whoop" | "garmin";
   connectedAt: string;
   lastSyncedAt: string | null;
   needsReconnect: boolean;
