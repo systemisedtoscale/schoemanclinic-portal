@@ -182,7 +182,7 @@ export function isGoogleConfigured(): boolean {
 }
 
 /** The wearable accounts Clinic Hub can link. */
-export type WearableProviderId = "oura" | "whoop";
+export type WearableProviderId = "oura" | "whoop" | "garmin";
 
 const wearableKeySchema = z
   .string()
@@ -202,12 +202,23 @@ export function getWearableTokenKey(): string {
 /** The OAuth app of one provider, or null when it is not fully set up. The callback address is built from SITE_URL, never from a request. */
 export function getWearableProviderEnv(provider: WearableProviderId): { clientId: string; clientSecret: string; redirectUri: string } | null {
   assertServer();
-  const prefix = provider === "oura" ? "OURA" : "WHOOP";
+  const prefix = provider === "oura" ? "OURA" : provider === "whoop" ? "WHOOP" : "GARMIN";
   const clientId = process.env[`${prefix}_CLIENT_ID`];
   const clientSecret = process.env[`${prefix}_CLIENT_SECRET`];
   const site = z.url().safeParse(process.env.SITE_URL);
   if (!clientId || !clientSecret || !site.success || !wearableKeySchema.safeParse(process.env.WEARABLE_TOKEN_ENCRYPTION_KEY).success) return null;
   return { clientId, clientSecret, redirectUri: `${site.data.replace(/\/$/, "")}/api/wearables/${provider}/callback` };
+}
+
+/**
+ * The secret Garmin adds to every push of a patient's figures, as `?key=` on the push address set in
+ * Garmin's endpoint configuration. Garmin does not sign its pushes, so without it the push route refuses
+ * everything. At least 32 characters.
+ */
+export function getGarminPushSecret(): string | null {
+  assertServer();
+  const value = process.env.GARMIN_PUSH_SECRET?.trim();
+  return value && value.length >= 32 ? value : null;
 }
 
 /** Server-only Nordic variables, for lib/labs/nordic.ts. */

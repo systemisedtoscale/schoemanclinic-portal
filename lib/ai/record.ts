@@ -3,6 +3,7 @@ import "server-only";
 import { redactNote } from "@/lib/letters/redact";
 import { readContent, SECTIONS } from "@/lib/letters/sections";
 import { WEARABLE_METRICS, type WearableMetric } from "@/lib/wearables/metrics";
+import { AI_WEARABLES_CONSENT_VERSION } from "@/lib/consents/constants";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { PendingDatabase } from "@/lib/supabase/pending";
@@ -51,7 +52,7 @@ export async function recordForAi(patientId: string, options: { anonymous?: bool
     }));
 
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
-  const [allergies, diagnoses, medicines, results, notes, letters, readings, environment] = await Promise.all([
+  const [allergies, diagnoses, medicines, results, notes, letters, readings, environment, wearableConsent] = await Promise.all([
     supabase.from("patient_allergies").select("substance, reaction, severity").eq("patient_id", patientId).is("archived_at", null),
     supabase.from("diagnoses").select("label, status, diagnosed_on, notes").eq("patient_id", patientId).is("archived_at", null),
     supabase.from("medications").select("name, dose, instructions, kind, status, start_date").eq("patient_id", patientId).is("archived_at", null).order("start_date", { ascending: false }),
@@ -64,9 +65,15 @@ export async function recordForAi(patientId: string, options: { anonymous?: bool
     // Signed notes only: an unchecked transcript is not sent.
     supabase.from("clinical_notes").select("id, title, body, status, created_at").eq("patient_id", patientId).eq("status", "signed").is("archived_at", null).order("created_at", { ascending: false }).limit(12),
     supabase.from("letters").select("id, title, letter_date, content").eq("patient_id", patientId).eq("status", "signed").order("signed_at", { ascending: false }).limit(5),
-    supabase.from("wearable_readings").select("metric, value, measured_on").eq("patient_id", patientId).is("archived_at", null).gte("measured_on", since),
+    supabase.from("wearable_readings").select("metric, value, measured_on, source").eq("patient_id", patientId).is("archived_at", null).gte("measured_on", since),
     supabase.rpc("patient_environment", { _patient: patientId, _days: 14 }),
+    // The latest wearables consent: figures read from a linked device go to the assistant only while the
+    // patient agrees to wording that names it (version 2026-12-18 or later). Readings typed in by hand are
+    // part of the record.
+    supabase.from("consents").select("granted, version").eq("patient_id", patientId).eq("consent_type", "wearables").order("changed_at", { ascending: false }).order("created_at", { ascending: false }).limit(1),
   ]);
+  const latestWearables = wearableConsent.data?.[0];
+  const deviceAllowed = latestWearables?.granted === true && latestWearables.version >= AI_WEARABLES_CONSENT_VERSION;
 
   const sources = new Map<string, RecordSource>();
   const parts: string[] = [];
@@ -116,7 +123,7 @@ export async function recordForAi(patientId: string, options: { anonymous?: bool
   });
 
   const metrics = new Map<string, number[]>();
-  for (const r of readings.data ?? []) metrics.set(r.metric, [...(metrics.get(r.metric) ?? []), Number(r.value)]);
+  for (const r of (readings.data ?? []).filter((x) => x.source === "manual" || deviceAllowed)) metrics.set(r.metric, [...(metrics.get(r.metric) ?? []), Number(r.value)]);
   if (metrics.size > 0) {
     sources.set("W", { id: "W", label: "Wearable readings, last 60 days", href: `${base}#wearables` });
     parts.push(

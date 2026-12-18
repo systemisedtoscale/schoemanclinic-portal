@@ -5,6 +5,7 @@ import { decryptWearableToken, encryptWearableToken, tokenBinding } from "@/lib/
 import { getWearableProvider } from "@/lib/wearables/providers";
 import { londonDay, ProviderAuthError } from "@/lib/wearables/providers/types";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingAdmin } from "@/lib/supabase/pending";
 
 /** A linked account as the database lists it, with its tokens still encrypted. */
 export type DueConnection = {
@@ -62,6 +63,9 @@ export async function syncConnection(row: DueConnection): Promise<"synced" | "re
       accessToken = next.accessToken;
     }
 
+    // Figures for this provider arrive by push, which records the sync itself: the token is now fresh.
+    if (provider.pushOnly) return "synced";
+
     const today = londonDay(new Date());
     let from = row.synced_through ? shiftDay(row.synced_through, -OVERLAP_DAYS) : shiftDay(today, -FIRST_DAYS);
     if (from < shiftDay(today, -MAX_DAYS)) from = shiftDay(today, -MAX_DAYS);
@@ -69,7 +73,7 @@ export async function syncConnection(row: DueConnection): Promise<"synced" | "re
 
     for (let i = 0; i < readings.length; i += 500) {
       const chunk = readings.slice(i, i + 500).map((r) => ({ metric: r.metric, value: r.value, measured_on: r.measuredOn }));
-      const stored = await admin.rpc("upsert_wearable_readings", { _patient: row.patient_id, _provider: row.provider, _rows: chunk });
+      const stored = await pendingAdmin(admin).rpc("upsert_wearable_readings", { _patient: row.patient_id, _provider: row.provider, _rows: chunk });
       if (stored.error) throw new Error("Readings were not stored.");
     }
     await record(today, null, false);
