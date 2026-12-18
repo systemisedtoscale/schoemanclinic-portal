@@ -11,11 +11,12 @@ import { createClient } from "@/lib/supabase/server";
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
- * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql), typed here until
+ * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
 type Pub = Database["public"];
+type WearableProvider = "oura" | "whoop" | "garmin";
 type Tables = Pub["Tables"];
 
 type ActionRow = {
@@ -395,7 +396,18 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: [];
       };
     };
-    Functions: Omit<Pub["Functions"], "my_chat_conversations"> & ChatFunctions & {
+    Functions: Omit<Pub["Functions"], "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & {
+      // 20270103120000_garmin_provider.sql adds "garmin" to wearable_provider.
+      upsert_wearable_readings: { Args: { _patient: string; _provider: WearableProvider; _rows: Json }; Returns: number };
+      save_wearable_connection: {
+        Args: { _access_encrypted: string; _by: string; _expires_at: string; _patient: string; _provider: WearableProvider; _refresh_encrypted: string; _scope: string };
+        Returns: string;
+      };
+      disconnect_wearable: { Args: { _patient: string; _provider: WearableProvider }; Returns: undefined };
+      set_wearable_external_user: { Args: { _connection: string; _external: string }; Returns: undefined };
+      wearable_link_for_external: { Args: { _provider: WearableProvider; _external: string }; Returns: { connection_id: string; patient_id: string }[] };
+      drop_wearable_for_external: { Args: { _provider: WearableProvider; _external: string }; Returns: number };
+      remove_wearable_connection: { Args: { _connection: string }; Returns: undefined };
       lab_feed_failures_among: { Args: { _hashes: string[] }; Returns: { name_hash: string; last_failed_at: string }[] };
       note_lab_feed_failure: { Args: { _hash: string }; Returns: boolean };
       mark_lab_feed_failures_announced: { Args: { _hashes: string[] }; Returns: undefined };

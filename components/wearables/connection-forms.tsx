@@ -9,7 +9,7 @@ import { disconnectWearable, type WearableFormState } from "@/lib/wearables/acti
 const initial: WearableFormState = {};
 
 /** Unlinks one wearable. The readings already saved stay on the record. */
-export function DisconnectButton({ patientId, provider, label }: { patientId: string; provider: "oura" | "whoop"; label: string }) {
+export function DisconnectButton({ patientId, provider, label }: { patientId: string; provider: "oura" | "whoop" | "garmin"; label: string }) {
   const [state, action, pending] = useActionState(disconnectWearable, initial);
   return (
     <form action={action} className="flex flex-col items-start gap-2">

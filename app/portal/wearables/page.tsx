@@ -19,7 +19,7 @@ export default async function WearablesPage({ searchParams }: { searchParams: Pr
   const [patient, user, query] = await Promise.all([getPortalPatientId(), getCurrentUser(), searchParams]);
   if (!patient) return <EmptyState>Your record is not ready yet.</EmptyState>;
   const [readings, connections, consents] = await Promise.all([getReadings(patient.id), getWearableConnections(patient.id), getConsents(patient.id)]);
-  const configured = { oura: getWearableProviderEnv("oura") !== null, whoop: getWearableProviderEnv("whoop") !== null };
+  const configured = { oura: getWearableProviderEnv("oura") !== null, whoop: getWearableProviderEnv("whoop") !== null, garmin: getWearableProviderEnv("garmin") !== null };
 
   return (
     <>
@@ -27,7 +27,7 @@ export default async function WearablesPage({ searchParams }: { searchParams: Pr
         eyebrow="Wearables"
         title="Your "
         accent="wearables"
-        description="Connect your Oura or WHOOP account, or add readings from another device by hand. Your clinic team sees them on your record."
+        description="Connect your Oura, WHOOP or Garmin account, or add readings from another device by hand. Your clinic team sees them on your record."
       />
       <ConnectionsCard
         patientId={patient.id}

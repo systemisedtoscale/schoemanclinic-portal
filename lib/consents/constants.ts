@@ -4,8 +4,12 @@ import type { Database } from "@/lib/database.types";
 export type ConsentType = Database["public"]["Enums"]["consent_type"] | "environment";
 
 /** The wording below is this version. Change the version whenever the wording changes. */
-export const CONSENT_VERSION = "2026-12";
+export const CONSENT_VERSION = "2026-12-18";
 export const PRIVACY_POLICY_URL = "https://theschoemanclinic.com/privacy/";
+/** The public notice on wearable data and the AI assistant, which Garmin's terms require. */
+export const CONNECTED_DEVICES_NOTICE_URL = "https://theschoemanclinic.com/privacy/connected-devices/";
+/** The first wearables wording that names the AI assistant: an earlier "yes" does not cover it. */
+export const AI_WEARABLES_CONSENT_VERSION = "2026-12-18";
 export const PRIVACY_CONTACT = "info@theschoemanclinic.com";
 
 export const CONSENTS: Record<ConsentType, { title: string; description: string }> = {
@@ -21,7 +25,7 @@ export const CONSENTS: Record<ConsentType, { title: string; description: string 
   wearables: {
     title: "Connecting my wearables",
     description:
-      "Clinic Hub reads your daily figures, such as sleep, heart rate and steps, from the Oura or WHOOP account you link, and shows them to your clinic team on your record. You can disconnect at any time. Withdrawing this consent disconnects your wearables. Readings already saved stay on your record.",
+      "Clinic Hub reads your daily figures, such as sleep, heart rate and steps, from the Oura, WHOOP or Garmin account you link, and shows them to your clinic team on your record. Your clinic team may also use Clinic Hub's AI assistant, provided by Anthropic, to summarise your record including these figures; your name and contact details are removed first, and a clinician checks everything. You can disconnect at any time. Withdrawing this consent disconnects your wearables and stops these figures going to the AI assistant. Readings already saved stay on your record.",
   },
   environment: {
     title: "Environmental data from my area",

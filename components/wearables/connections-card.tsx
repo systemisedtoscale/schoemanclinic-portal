@@ -7,13 +7,14 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusPill } from "@/components/ui/status-pill";
-import { CONSENTS } from "@/lib/consents/constants";
+import { CONNECTED_DEVICES_NOTICE_URL, CONSENTS } from "@/lib/consents/constants";
 import type { WearableConnection } from "@/lib/data/education";
 import { formatDate, formatTime } from "@/lib/format";
 
 const PROVIDERS = [
   { id: "oura", label: "Oura" },
   { id: "whoop", label: "WHOOP" },
+  { id: "garmin", label: "Garmin" },
 ] as const;
 
 const ERRORS: Record<string, string> = {
@@ -23,9 +24,10 @@ const ERRORS: Record<string, string> = {
   cancelled: "The connection was cancelled. Nothing was changed.",
   expired: "That took too long, or came from another browser. Please try again.",
   failed: "We could not connect that wearable. Please try again.",
+  taken: "That account is already linked to another record. Please ask the clinic.",
 };
 
-/** Linking Oura or WHOOP: consent first, then a button for each, and the state of those already linked. */
+/** Linking Oura, WHOOP or Garmin: consent first, then a button for each, and the state of those already linked. */
 export function ConnectionsCard({
   patientId,
   canAct,
@@ -39,7 +41,7 @@ export function ConnectionsCard({
   canAct: boolean;
   consented: boolean;
   connections: WearableConnection[];
-  configured: Record<"oura" | "whoop", boolean>;
+  configured: Record<"oura" | "whoop" | "garmin", boolean>;
   connectedNow?: string;
   error?: string;
 }) {
@@ -47,7 +49,7 @@ export function ConnectionsCard({
     <Card className="mb-8">
       <CardHeader>
         <CardTitle>Connect a wearable</CardTitle>
-        <CardDescription>Link your Oura or WHOOP account and your daily figures arrive on their own, once a day.</CardDescription>
+        <CardDescription>Link your Oura, WHOOP or Garmin account and your daily figures arrive on their own.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {error && ERRORS[error] ? (
@@ -56,7 +58,7 @@ export function ConnectionsCard({
             <AlertDescription>{ERRORS[error]}</AlertDescription>
           </Alert>
         ) : null}
-        {connectedNow === "oura" || connectedNow === "whoop" ? (
+        {connectedNow === "oura" || connectedNow === "whoop" || connectedNow === "garmin" ? (
           <Alert variant="success">
             <CircleCheck aria-hidden />
             <AlertDescription>Connected. Your latest figures are on this page.</AlertDescription>
@@ -66,6 +68,11 @@ export function ConnectionsCard({
         {!consented ? (
           <div className="flex flex-col gap-3">
             <p className="type-body">{CONSENTS.wearables.description}</p>
+            <p className="type-small text-content-muted">
+              <a href={CONNECTED_DEVICES_NOTICE_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+                How we use device data and the AI assistant
+              </a>
+            </p>
             {canAct ? <ConsentChoice patientId={patientId} type="wearables" granted={false} /> : <p className="type-small text-content-muted">Only you, or a guardian who can act for you, can agree to this.</p>}
           </div>
         ) : (
@@ -88,7 +95,7 @@ export function ConnectionsCard({
                   </div>
                   {linked ? (
                     <p className="type-small text-content-muted">
-                      {linked.lastSyncedAt ? `Last read ${formatDate(linked.lastSyncedAt)} at ${formatTime(linked.lastSyncedAt)}.` : "Not read yet. The first read happens today."}
+                      {linked.lastSyncedAt ? `Last read ${formatDate(linked.lastSyncedAt)} at ${formatTime(linked.lastSyncedAt)}.` : "Not read yet. Your figures appear after your device next syncs."}
                     </p>
                   ) : null}
                   {canAct ? (
