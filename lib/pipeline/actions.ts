@@ -31,9 +31,17 @@ export async function tagLapsedPatients(): Promise<TagState> {
     if (read.error) return { error: "Could not check who chose not to hear from the clinic, so nobody was tagged. Please try again." };
     optedOut = new Set(read.data.map((r) => r.patient_id));
   }
-  const invited = lapsed.filter((r) => !optedOut.has(r.patient_id));
+  // Suspended or archived patients, and anyone invited in the last 90 days, are skipped. If that cannot
+  // be read, nobody is tagged.
+  let excluded = new Set<string>();
+  if (lapsed.length) {
+    const skip = await supabase.rpc("pipeline_invite_exclusions");
+    if (skip.error) return { error: "Could not check who was invited recently, so nobody was tagged. Please try again." };
+    excluded = new Set(skip.data.map((r) => r.patient_id));
+  }
+  const invited = lapsed.filter((r) => !optedOut.has(r.patient_id) && !excluded.has(r.patient_id));
   const contacts = [...new Set(invited.map((r) => r.ghl_contact_id as string))];
-  if (contacts.length === 0) return { done: "Nobody to tag: everyone listed is booked, has no GoHighLevel contact, or chose not to hear from the clinic." };
+  if (contacts.length === 0) return { done: "Nobody to tag: everyone listed is booked, has no GoHighLevel contact, chose not to hear from the clinic, or was invited in the last 90 days." };
   // Logged before anything is sent, so the activity log never misses a tag.
   const logged = await supabase.rpc("log_admin_pipeline", { _action: "tagged", _patients: invited.map((r) => r.patient_id) });
   if (logged.error) return { error: "Could not write to the activity log, so nobody was tagged." };

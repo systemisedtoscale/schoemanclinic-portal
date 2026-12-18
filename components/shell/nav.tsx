@@ -24,6 +24,7 @@ import {
   ListChecks,
   ListTodo,
   Mail,
+  Microscope,
   MessageSquare,
   MessageSquareHeart,
   MessagesSquare,
@@ -114,6 +115,7 @@ const NAV: Record<PortalKind, NavGroup[]> = {
         { label: "Results", icon: ClipboardList, href: "/clinic/results", countKeys: ["review", "imports"] },
         { label: "Follow-up", icon: ListTodo, href: "/clinic/follow-up" },
         { label: "Lab orders", icon: FlaskConical, href: "/clinic/orders", roles: ["doctor", "pa", "admin"] },
+        { label: "Specialist tests", icon: Microscope, href: "/clinic/specialist-tests", roles: ["doctor", "nurse", "health_coach", "pa", "admin"] },
       ],
     },
     {
