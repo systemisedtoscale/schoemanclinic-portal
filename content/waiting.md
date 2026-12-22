@@ -1,56 +1,60 @@
 ## How to use this page
 
-This is the one list of what we need from you, in order of priority. Everything else in the knowledge base is information: how Clinic Hub works, the guides and the wording of each message. Work from this page, and answer in the knowledge base or by one reply to the project team. We update the list as items are done.
+This is the one list of what we still need from you. Everything else in the knowledge base is information: how Clinic Hub works, the guides and the wording of each message. Reply to the project team, or answer on a short call. We update the list as items are done.
 
-**Why the order.** The first group stops us finishing the first usable version this month. The second group is needed before we go live in January. The third can wait until after go-live.
+**The groups.** The first is the only thing waiting on you now. The second is needed before patients start using Clinic Hub; most are settings your team can enter. The third can wait until after launch.
 
-## This week
-
-| # | What we need | Why | How |
-| --- | --- | --- | --- |
-| 1 | Read the **[Messages](/knowledge-base/messages)** page and tell us any wording to change. Answer its questions: the WhatsApp box on the registration form, who may release results, the three-day reminder wording | The reminders are built and wait for your agreement before they are switched on | Write on the page or reply once to the project team |
-| 2 | **TDL.** **Answered** (12 to 16 December): the SCHOEMAN account only; orders sent to TDL electronically, with a QR code sent to the patient by email or WhatsApp as a backup; the wording for patients is agreed; preliminary or corrected results wait for a doctor (built). **Waiting on TDL**: Mark Barretto to confirm TDL accepts electronic orders, and to set up the Azure access for results | The electronic order and the patient's QR code are built once TDL confirms; results then arrive in Clinic Hub by themselves | Nothing from you; George follows up with TDL |
-| 3 | Tell us the fee for the **60-minute follow-up**. **Saving a card at booking is switched on** (18 December), with Stripe holding the card | So the follow-up can be booked and charged correctly | Reply |
-| 4 | Which appointment types **need bloods before the visit**, and which should be **bookable online** (none are yet, so the public booking page says online booking is not open) | The blood reminders follow the first list; the booking page offers the second | Reply with the lists, or an admin sets them under Booking settings |
-| 5 | **Full addresses for Harley Street and Wimbledon**, as patients should see them in reminders | They are added as locations and the reminders give the address | Reply, or an admin adds them under Booking settings |
-| 6 | **Prescriptions by email.** Each pharmacy's email address, each doctor's signature image and GMC number, and **written confirmation from the pharmacies that they accept a prescription signed with a signature image**. UK rules ask for an advanced electronic signature on electronic prescriptions, so please ask them. Please also have each pharmacy confirm its address, and that it is content to receive prescriptions by email | It is built and stays switched off until then | Add the addresses under Prescriptions; each doctor adds their signature on their profile; forward the pharmacies' replies |
-
-## Before we go live
+## Now
 
 | # | What we need | Why | How |
 | --- | --- | --- | --- |
-| 7 | **SignatureRx.** The connection with PCCA and SignatureRx, and each doctor's integration code (CloudRx is item 9) | A doctor cannot send a prescription from Clinic Hub until the codes are in | Base email B on the [Roadmap](/knowledge-base/roadmap#base-emails) |
-| 8 | **AssemblyAI.** **Done** (8 December): the clinic's account is connected, its agreement is in place and call recording was tested end to end | Call recording is on | Nothing more needed |
-| 9 | **CloudRx (Molecule).** **Done on your side**: the four prescribing doctors went to CloudRx on 14 December. Jamie has moved to jamie.carrier@molecule.co.uk; George follows up there | A doctor can send prescriptions to CloudRx once CloudRx adds each prescriber | Nothing from you |
-| 10 | **Anthropic developer account.** **Done** (11 December): the account is in the clinic's name and the key is in place. Claude never receives a patient's name, address, date of birth, email or phone (decided 11 December) | Letter drafts and the assistant are switched on once George sets the two switches | Nothing more needed |
-| 11 | **The clinic's AI and research choices.** Agree the privacy notice wording for sending records to Anthropic when the team asks the assistant, and for anonymised research; agree the new consent wording "Environmental data from my area"; and approve a paid weather data service (Open-Meteo) for environmental data. Then decide on the overnight work: Claude reviewing records with something new each night and reading the week's signed notes for a digest sends records and notes to Anthropic in bulk, so the data protection impact assessment should cover it before we turn on `AI_OVERNIGHT_ENABLED`. Also agree the flag rules (out of range now, drifting over three or more results, out of range more than once, close to the edge of the range) and whether some markers need different rules | The assistant, research outcomes, environmental data, overnight reviews and the weekly digest are built and switched off until then. Flags and research figures already run every night | Reply, or on a call |
-| 12 | **Stripe webhook check.** **Done** (11 December): the webhook and a restricted key were set up on the call | Payments and refunds are recorded in Clinic Hub | Nothing more needed |
-| 13 | **GoHighLevel telephone registration.** **Done** (8 December): the regulatory bundle is registered | The phone system, texts after a missed call and Conversations | Nothing more needed |
-| 14 | **Wearables.** **Done** (18 December): Oura, WHOOP and Garmin are connected. Helio (Zepp) has not replied. **Hume:** on hold (Dr Schoeman, 22 December) until the clinic knows how many patients use it | Patients connect their device on Wearables | Nothing for now |
-| 15 | **Ordering specialist tests.** **Answered** (22 December): ask GutMap, Regenerus and Nordic for an ordering API, so tests are ordered from the patient's record, with **the patient paying the provider directly**, so the clinic keeps its commission and does not invoice or chase payments | Decides how ordering is built | Nothing from you; George writes to the three providers |
-| 16 | **Supplements for your letters.** The supplements spreadsheet, your discount codes and the Healf storefront link | So each letter can end with a summary of supplements and where to buy them | Send the three items |
-| 17 | **Moving from Semble.** We have access and are moving patients across; each signs the new consent the first time they sign in. Reminders are switched on once Semble's stop, so nobody is reminded twice | | Nothing from you |
-| 18 | **Your domain.** The website and portal move to the clinic's domain on **Tuesday 15 December**, with Giedrius and the GoDaddy account | Going live on your own address | Giedrius and George on Tuesday |
 | 22 | **NHS medicines information.** **Approved so far:** eligibility, product, organisation, and service and incident management (22 December). **From you:** when NHS England emails you the connection agreement, open its link and accept it | The medicine information box then uses NHS England's live service | Accept the agreement when the email arrives |
-| 23 | **The clinical notes prototype.** **Done** (11 December): the note form and the patient record now follow your prototype (sections side by side, shortcuts, linked appointment, admin tasks, follow-up and bloods brief, tabs and a quick brief) | | Nothing more needed |
+
+## Before patients use Clinic Hub
+
+| # | What we need | Why | How |
+| --- | --- | --- | --- |
+| 26 | **Each clinician's working hours** in Booking settings: days, times and location | The diary shows free time from these hours, and online booking offers times within them. None are set yet, so the diary shows no free time | An admin adds them under Booking settings, or reply with the hours |
+| 4 | Which appointment types **need bloods before the visit**, and which should be **bookable online** (none are yet, so the public booking page says online booking is not open) | The blood reminders follow the first list; the booking page offers the second | Reply with the lists, or an admin sets them under Booking settings |
+| 3 | The fee for the **60-minute follow-up** | So the follow-up can be booked and charged correctly | Reply |
+| 7 | **SignatureRx.** The connection with PCCA and SignatureRx, and each doctor's integration code (CloudRx is item 9) | A doctor cannot send a prescription from Clinic Hub until the codes are in | Base email B on the [Roadmap](/knowledge-base/roadmap#base-emails) |
+
+## After launch
+
+| # | What we need | Why | How |
+| --- | --- | --- | --- |
+| 6 | **Prescriptions by email.** Each pharmacy's email address, each doctor's signature image and GMC number, and **written confirmation from the pharmacies that they accept a prescription signed with a signature image**. UK rules ask for an advanced electronic signature on electronic prescriptions, so please ask them. Please also have each pharmacy confirm its address, and that it is content to receive prescriptions by email | It is built and stays switched off until then | Add the addresses under Prescriptions; each doctor adds their signature on their profile; forward the pharmacies' replies |
+| 16 | **Supplements for your letters.** The supplements spreadsheet, your discount codes and the Healf storefront link | So each letter can end with a summary of supplements and where to buy them | Send the three items |
 | 24 | **Natural Dispensary and Amrita.** How supplement orders are placed with each (an online account, email or an ordering system) and whether they send updates on dispatch | Decides how supplement orders and their status show in the patient portal | Reply |
 | 25 | **Office manager, general admin and PA access.** What each should see and do: for example money and invoices, the admin overview, patient records, results, prescriptions | Clinic Hub has admin and PA logins today; an office manager login is added once its access is agreed. The admin overview is open to admins and PAs | Reply, or on a call |
-| 26 | **Each clinician's working hours** in Booking settings: days, times and location | The diary shows free time from these hours, and online booking offers times within them. None are set yet, so the diary shows no free time | An admin adds them under Booking settings, or reply with the hours |
-| 27 | **Tidy GoHighLevel tasks.** Close GoHighLevel's six "(Example)" tasks and old test tasks | They show as overdue on the admin overview | In GoHighLevel, or tell us to leave them |
-| 28 | **MetricFlow's AI receptionist.** Clinic Hub keeps admin details (next appointment, where orders went, what is unpaid; never clinical detail) on each patient's GoHighLevel contact for it. MetricFlow needs a **data processing agreement** with the clinic and a place in the **DPIA**, like GoHighLevel | Appointment types and pharmacy names can hint at the reason for care | Systemised To Scale sends the agreement |
-
-| 29 | **Onboarding forms.** **Done** (18 December): the December registration and consent form, with a drawn signature, and one medical history questionnaire with the women's or men's part by sex at birth | New patients complete them in the portal | Nothing more needed |
-| 30 | **Wording on your forms and privacy notice.** Being handled by the person who prepares the clinic's terms | | Nothing from us |
 | 31 | **Patients brought across from Semble with no news choice.** The six-month invitation skips anyone who chose "care only"; patients imported without a registration form have no choice recorded. Should they be invited, or only once they have completed the new form? | Decides who the "not seen for six months" invitation reaches | Reply, ideally with your data protection lead |
 | 32 | **The twelve-week bridge page.** Please confirm the wording about inflammation and cellular health | The page is live by direct link only | Reply |
+| 11 | **Overnight AI reviews and the weekly digest.** The assistant and letter drafts are switched on. The overnight reviews and the weekly digest send records to Anthropic in bulk, so they stay off until your data protection lead has covered them in the DPIA | | Tell us when the DPIA covers them |
+| 28 | **MetricFlow's AI receptionist.** Clinic Hub keeps admin details (next appointment, where orders went, what is unpaid; never clinical detail) on each patient's GoHighLevel contact for it. MetricFlow needs a **data processing agreement** with the clinic and a place in the **DPIA**, like GoHighLevel | Appointment types and pharmacy names can hint at the reason for care | Systemised To Scale sends the agreement |
+| 19 | Packages and clinical pathways | Planned, once notes, orders and follow-ups are in use | |
+| 20 | Giving Claude access to the website on GitHub | A short call | |
+| 21 | A call with the clinic team | To go through Clinic Hub together | |
 
-## After go-live
+## Settled
 
-| # | What | Note |
+| # | What | Where it stands |
 | --- | --- | --- |
-| 19 | Packages and clinical pathways | Planned, once notes, orders and follow-ups are in use |
-| 20 | Giving Claude access to the website on GitHub | A short call after go-live |
-| 21 | A call with the clinic team | To go through the portal together |
+| 1 | Message wording | Settled; the reminders are switched on once patients have moved from Semble, so nobody is reminded twice |
+| 2 | TDL | SCHOEMAN account and QR request form agreed; waiting for TDL's Azure access, which George follows up |
+| 5 | Clinic addresses | Harley Street, Wimbledon and Virtual are set under Booking settings |
+| 8 | AssemblyAI | Connected and tested (8 December) |
+| 9 | CloudRx | The four prescribers were sent on 14 December; George follows up with CloudRx |
+| 10 | Anthropic account | In the clinic's name; the assistant and letter drafts are on |
+| 12 | Stripe | Webhook and key set up (11 December) |
+| 13 | GoHighLevel telephone registration | Done (8 December) |
+| 14 | Wearables | Oura, WHOOP and Garmin connected; Hume on hold (22 December) |
+| 15 | Ordering specialist tests | GutMap, Nordic and Regenerus asked for an ordering API, with patients paying them directly (22 December) |
+| 17 | Moving from Semble | In hand; patients sign the new consent the first time they sign in |
+| 18 | Your domain | The website moved to theschoemanclinic.com on 15 December |
+| 23 | Clinical notes prototype | Built (11 December) |
+| 27 | Old GoHighLevel example tasks | We close them |
+| 29 | Onboarding forms | Built (18 December) |
+| 30 | Wording on your forms and privacy notice | With the person who prepares the clinic's terms |
 
 ## What is done on our side
 
