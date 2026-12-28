@@ -106,7 +106,7 @@ No WhatsApp: the person has no account yet.
 **When:** 3 days before the appointment. It is for the appointment only, not for blood tests. **To:** the patient. **Status:** Built. The cancellation fee and card paragraphs are included once saved cards are switched on, for appointment types that have a fee. Not yet switched on: we need your agreement to the wording.
 
 > **Email.** Subject: *Looking forward to seeing you on [day, date]*
-> Dear [first name], we are looking forward to welcoming you for your appointment with [doctor] on [day, date] at [time] UK time. Your appointment will be [at our Harley Street clinic, 96 Harley Street, London W1G 7HY / at our Wimbledon clinic, 4 St Marks Place, Wimbledon, London SW19 7NP / online, using the secure link below].
+> Dear [first name], we are looking forward to welcoming you for your appointment with [doctor] on [day, date] at [time] UK time. Your appointment will be [at our Harley Street clinic, 146 Harley Street (The London Clinic), London W1G 7LD / at our Wimbledon clinic, 4 St Marks Place, Wimbledon, London SW19 7ND / online, using the secure link below].
 >
 > If you are joining us from outside the UK, please check the time where you are. London is on Greenwich Mean Time (GMT) from late October to late March, and British Summer Time (BST, GMT+1) for the rest of the year.
 >
