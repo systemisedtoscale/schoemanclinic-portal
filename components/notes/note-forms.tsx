@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { fillDraftFromTranscript } from "@/lib/ai/note-actions";
 import { archiveDraft, createAndSignNote, createNote, signNote, updateNote, type NoteFormState } from "@/lib/notes/actions";
 import { NO_OPTIONS, OPTION_CHECKS, type TreatmentOptions } from "@/lib/notes/options";
 import {
@@ -30,6 +31,8 @@ import {
 import { cn } from "@/lib/utils";
 
 const initial: NoteFormState = {};
+const FILL_CONFIRM =
+  "The text of the call goes to Anthropic's assistant with the patient's name, date of birth, clinic reference, address, email and phone taken out first. Other people the patient names, workplaces, places, other doctors, health details about someone else and numbers said aloud in words are not taken out, so the text is reduced, not anonymous. Save the draft first: unsaved changes are lost. The assistant fills only empty boxes, from what was said. Check each one, then sign.";
 
 export type NoteAppointment = { id: string; label: string };
 /** Which shortcuts the person may use: each opens in a new tab, so the note being written is kept. */
@@ -291,6 +294,8 @@ export function NewNoteForm({
   shortcuts,
   today,
   sex,
+  prefill = {},
+  prefillNote,
 }: {
   patientId: string;
   sex: string | null;
@@ -298,6 +303,9 @@ export function NewNoteForm({
   defaultAppointmentId: string | null;
   shortcuts: NoteShortcuts;
   today: string;
+  /** Boxes already filled, from the patient's questionnaire. */
+  prefill?: NoteSections;
+  prefillNote?: string;
 }) {
   const [saveState, saveAction, saving] = useActionState(createNote, initial);
   const [signState, signAction, signing] = useActionState(createAndSignNote, initial);
@@ -306,7 +314,8 @@ export function NewNoteForm({
     <form action={saveAction} className="flex flex-col gap-4">
       <input type="hidden" name="patientId" value={patientId} />
       <Shortcuts patientId={patientId} shortcuts={shortcuts} />
-      <Fields idPrefix="new-note" sex={sex} title="" sections={{}} options={NO_OPTIONS} appointments={appointments} appointmentId={defaultAppointmentId} today={today} />
+      {prefillNote ? <p className="type-small rounded-card border border-surface-border bg-surface-raised p-5 text-content-muted">{prefillNote}</p> : null}
+      <Fields idPrefix="new-note" sex={sex} title="" sections={prefill} options={NO_OPTIONS} appointments={appointments} appointmentId={defaultAppointmentId} today={today} />
       <FormMessage state={state} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="outline" loading={saving}>
@@ -334,7 +343,10 @@ export function DraftForm({
   shortcuts,
   today,
   sex,
+  canFill = false,
 }: {
+  /** Doctors, nurses and longevity coaches only: the assistant log refuses everyone else. */
+  canFill?: boolean;
   patientId: string;
   sex: string | null;
   noteId: string;
@@ -351,12 +363,14 @@ export function DraftForm({
   const [saveState, saveAction, saving] = useActionState(updateNote, initial);
   const [signState, signAction, signing] = useActionState(signNote, initial);
   const [discardState, discardAction, discarding] = useActionState(archiveDraft, initial);
-  const state = signState.error || signState.saved ? signState : discardState.error || discardState.saved ? discardState : saveState;
+  const [fillState, fillAction, filling] = useActionState(fillDraftFromTranscript, initial);
+  const state = fillState.error || fillState.saved ? fillState : signState.error || signState.saved ? signState : discardState.error || discardState.saved ? discardState : saveState;
   // A draft linked to an appointment no longer in the list (long past) keeps its link.
+  const hasTranscript = canFill && (sections?.further_notes ?? body).trim().length >= 200;
   const choices = appointmentId && !appointments.some((a) => a.id === appointmentId) ? [{ id: appointmentId, label: "The appointment linked earlier" }, ...appointments] : appointments;
   return (
     <div className="flex flex-col gap-4">
-      <form action={saveAction} className="flex flex-col gap-4">
+      <form action={saveAction} className="flex flex-col gap-4" key={JSON.stringify(sections)}>
         <input type="hidden" name="patientId" value={patientId} />
         <input type="hidden" name="noteId" value={noteId} />
         <Shortcuts patientId={patientId} shortcuts={shortcuts} />
@@ -381,6 +395,15 @@ export function DraftForm({
         </div>
       </form>
       <div className="flex flex-wrap gap-2">
+        {hasTranscript ? (
+          <form action={fillAction}>
+            <input type="hidden" name="patientId" value={patientId} />
+            <input type="hidden" name="noteId" value={noteId} />
+            <ConfirmButton variant="outline" loading={filling} confirmTitle="Fill the boxes from the call?" confirmText={FILL_CONFIRM}>
+              Fill the boxes from the call
+            </ConfirmButton>
+          </form>
+        ) : null}
         <form action={discardAction}>
           <input type="hidden" name="patientId" value={patientId} />
           <input type="hidden" name="noteId" value={noteId} />
