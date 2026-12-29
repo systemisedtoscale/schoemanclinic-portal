@@ -25,6 +25,7 @@ import {
   type AdminTask,
   type NoteField,
   type NoteSections,
+  fieldsFor,
 } from "@/lib/notes/structure";
 import { cn } from "@/lib/utils";
 
@@ -191,8 +192,10 @@ function Fields({
   appointments,
   appointmentId,
   today,
+  sex,
 }: {
   idPrefix: string;
+  sex: string | null;
   title: string;
   sections: NoteSections;
   options: TreatmentOptions;
@@ -222,7 +225,9 @@ function Fields({
 
       {/* The note in sections, as in Dr Schoeman's template: the same questions for every patient. */}
       {NOTE_GROUPS.filter((g) => !g.custom).map((group) => {
-        const single = group.fields.length === 1;
+        // The fields for this patient's sex; one already holding text stays so it is never lost on saving.
+        const fields = group.fields.filter((f) => fieldsFor(group, sex).includes(f) || sections[f.key]);
+        const single = fields.length === 1;
         return (
           <section key={group.key} aria-labelledby={`${idPrefix}-${group.key}-heading`} className="mt-4 flex flex-col gap-3">
             <h3 id={`${idPrefix}-${group.key}-heading`} className="type-card-title">
@@ -231,15 +236,15 @@ function Fields({
             </h3>
             {single && group.key !== "problem" ? (
               <>
-                <Label htmlFor={`${idPrefix}-${group.fields[0]!.key}`} className="sr-only">
-                  {group.fields[0]!.label}
+                <Label htmlFor={`${idPrefix}-${fields[0]!.key}`} className="sr-only">
+                  {fields[0]!.label}
                 </Label>
-                <FieldBox idPrefix={idPrefix} field={group.fields[0]!} value={sections[group.fields[0]!.key] ?? ""} big />
+                <FieldBox idPrefix={idPrefix} field={fields[0]!} value={sections[fields[0]!.key] ?? ""} big />
               </>
             ) : (
               <div className={cn("grid gap-x-4 gap-y-4", !single && "md:grid-cols-2")}>
-                {group.fields.map((field) => (
-                  <div key={field.key} className="flex flex-col gap-1">
+                {fields.map((field) => (
+                  <div key={field.key} className={cn("flex flex-col gap-1", field.wide && "md:col-span-2")}>
                     <Label htmlFor={`${idPrefix}-${field.key}`}>{field.label}</Label>
                     {field.hint && !field.single ? (
                       <span id={`${idPrefix}-${field.key}-hint`} className="type-small text-content-muted">
@@ -285,8 +290,10 @@ export function NewNoteForm({
   defaultAppointmentId,
   shortcuts,
   today,
+  sex,
 }: {
   patientId: string;
+  sex: string | null;
   appointments: NoteAppointment[];
   defaultAppointmentId: string | null;
   shortcuts: NoteShortcuts;
@@ -299,7 +306,7 @@ export function NewNoteForm({
     <form action={saveAction} className="flex flex-col gap-4">
       <input type="hidden" name="patientId" value={patientId} />
       <Shortcuts patientId={patientId} shortcuts={shortcuts} />
-      <Fields idPrefix="new-note" title="" sections={{}} options={NO_OPTIONS} appointments={appointments} appointmentId={defaultAppointmentId} today={today} />
+      <Fields idPrefix="new-note" sex={sex} title="" sections={{}} options={NO_OPTIONS} appointments={appointments} appointmentId={defaultAppointmentId} today={today} />
       <FormMessage state={state} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="outline" loading={saving}>
@@ -326,8 +333,10 @@ export function DraftForm({
   appointmentId,
   shortcuts,
   today,
+  sex,
 }: {
   patientId: string;
+  sex: string | null;
   noteId: string;
   title: string;
   body: string;
@@ -352,6 +361,7 @@ export function DraftForm({
         <input type="hidden" name="noteId" value={noteId} />
         <Shortcuts patientId={patientId} shortcuts={shortcuts} />
         <Fields
+          sex={sex}
           idPrefix={`draft-${noteId}`}
           title={title}
           sections={sections && Object.keys(sections).length ? sections : { further_notes: body }}

@@ -10,13 +10,20 @@ export type ShellNotification = {
   body: string | null;
   readAt: string | null;
   createdAt: string;
+  /** A page inside Clinic Hub the alert opens; null when it has none or the stored value is not a safe path. */
+  link: string | null;
 };
+
+/** Only a path inside this site is followed: never another address, never a protocol-relative one. */
+export function safeInternalLink(value: string | null): string | null {
+  return value && /^\/(?![/\\])[\w\-./?=&%#:]*$/.test(value) ? value : null;
+}
 
 export const getNotifications = cache(async (userId: string): Promise<ShellNotification[]> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("notifications")
-    .select("id, title, body, read_at, created_at")
+    .select("id, title, body, read_at, created_at, link")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(5);
@@ -27,6 +34,7 @@ export const getNotifications = cache(async (userId: string): Promise<ShellNotif
     body: row.body,
     readAt: row.read_at,
     createdAt: row.created_at,
+    link: safeInternalLink(row.link),
   }));
 });
 

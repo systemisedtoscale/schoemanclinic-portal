@@ -554,12 +554,39 @@ Built, uncommitted on `feat/contacts-and-billing` (section 5 has the detail):
 
 Also recorded: Oura, WHOOP, Stripe and Anthropic keys provided; Garmin applied for ([2026-12] approved 18 December 2026; see "Garmin and the wearables consent" above); Zepp and Hume to be emailed; NHS website API onboarding submitted (question 63a in progress); website go-live planned for Tuesday 15 December 2026, with a Semble audit first (question 66); WhatsApp calls unresolved (question 65). Keys being provided does not switch anything on: each feature stays as its section 5 row says until the switch is set.
 
+### Review of 29 December 2026, Dr Gina Schoeman: phase 1 built, phases 2 to 4 open [2026-12]
+
+Dr Schoeman's written review of 29 December 2026 was split into four phases. Phase 1 is built on `feat/gina-review-phase-1` (uncommitted when checked; checked against `components/shell/notifications-bell.tsx`, `components/record/quick-actions.tsx`, `lib/notes/structure.ts`).
+
+**Phase 1, built:**
+
+- **Alerts in the bell open their page.** Clicking a notification that has a link goes to it. Built.
+- **The add menu on the right of the record can be hidden or shown** (a Hide control; the choice is kept by the menu), for smaller screens. Built.
+- **A Prescription shortcut** at the bottom of the add menu, for those who may prescribe; it opens the patient's prescriptions tab. The order is note, allergy, medicine, supplement, working diagnosis, prescription. Built.
+- **"Diagnosis" is now "working diagnosis"** in the add menu and its form. Built.
+- **Consultation notes gain a blood pressure box** (under Examination; free text, for example 120/80). Built.
+- **Sex-specific items in notes.** Presenting complaint: men get erectile dysfunction and symptoms of prostatism; women get vaginal dryness. Previous screenings (existing options kept): men get prostate examination or PSA; women get pelvic ultrasound and mammogram. Each shows by the patient's sex at birth; every item shows when sex is not recorded. Built.
+- **The overview tab is spaced out.** Built; not checked by eye on a small screen.
+
+**Phases 2 to 4, requested and NOT built (no screen, route or data path):**
+
+- **Appointment types for booking:** initial consultation 60 min (in person or video); comprehensive initial 90 min (in person or video); follow-up 15 min (telephone or video) and 30, 45 and 60 min (in person or video); a choice of location for in person; follow-up subtype functional medicine or hormones, with a combined option at 60 minutes. Planned.
+- **Google Meet for video** and a work Google address for each doctor (question for the clinic; see Findings). Planned.
+- **A letters menu on the patient overview** (consultation letters, previous letters, referral letters, uploaded records), a space for letters received from other consultants, and sharing a finished letter to the patient portal. Planned.
+- **Red flags shown inside each patient's notes.** Planned.
+- **An interactive results graph** with chosen markers compared (white cells, weight, blood pressure, cholesterol). Planned.
+- **Questionnaire answers filling the first appointment's note boxes.** Planned.
+- **The AI note taker filling the boxes first, then writing the full note.** Planned.
+- **Privacy wording for the AI:** Dr Schoeman asks for confirmation that no identifiable detail reaches Claude and that data is de-identified first. A written answer is owed. Planned.
+- **A reserved space for continuous glucose monitors** under labs and results. Planned; waits on a partnership the clinic has yet to sign.
+- **Follow-up tab under labs:** Dr Schoeman asks whether it is for special investigations still to be arranged. Awaiting a reply (see Findings).
+
 ### Requested on 9 December 2026: Dr Schoeman's review of the doctor view [2026-12]
 
 Dr Gina Schoeman reviewed the doctor's view on 9 December 2026. Recorded as the last bullet group of "Decisions already taken" in `content/knowledge-base.md` ("9 and 10 December 2026"); the open items are items 22 to 25 of `content/waiting.md`. Built on `feat/gina-review` and the last merges to `main` (section 5 has the detail):
 
 - **The record ordered for doctors:** Over time and wearable readings side by side at the top, notes next with older signed notes folded under the latest three, registration, submitted forms and consents at the bottom. Built (one order for every staff role).
-- **A quick-add menu on the right** for a note, allergy, medicine, supplement or diagnosis; a row under the name on a small screen. Built.
+- **A quick-add menu on the right** for a note, allergy, medicine, supplement or diagnosis; a row under the name on a small screen. Built. [2026-12] Changed on `feat/gina-review-phase-1`: see "Review of 29 December 2026" below (order, Prescription shortcut, hide and show, "working diagnosis").
 - **Safeguarding folds to one line** that still names the most serious alert. Built.
 - **Labs together in the sidebar:** Results, Follow-up and Lab orders. Built.
 - **One Patient inbox** for GoHighLevel conversations and portal questions, with filters. Built; GoHighLevel parts need its keys.
@@ -968,6 +995,14 @@ From `content/knowledge-base.md`. "Built" is checked against this branch's code;
 - [2026-11] 12 November: "Patient names visible to every clinician in the diary" (George's interim default). Replaced the same day: admins and PAs see everyone; doctors, nurses and health coaches see their own bookings ([2026-11] nurses and health coaches confirmed by the clinic the same day).
 
 ## Findings
+
+- [2026-12] `feat/gina-review-phase-1` (uncommitted), checked against the files named in "Review of 29 December 2026":
+  - **Blood pressure is free text.** It is one note box, not a figure stored as systolic and diastolic, so the planned results graph cannot plot it from notes. For the code owner when phase 3 is designed.
+  - **Sex-specific boxes depend on sex at birth.** A patient with no sex recorded sees every item, including those of the other sex, which Dr Schoeman asked to leave out ("not to include the female investigations"). Recording sex at registration would fix it. For the clinic.
+  - **"Diagnosis" wording remains elsewhere.** The table and tab names, and earlier sections of this document, still say "diagnosis"; only the add menu, its form and the note were changed. For the code owner to confirm.
+  - **Bell alert for safeguarding.** Dr Schoeman saw 2 alerts that opened nothing; a notification without a stored link still opens nothing. For the code owner to check which kinds carry a link.
+  - **Prototype and review differ on the order.** The review wants prescription last; built that way. No conflict, noted.
+  - **Open for the clinic from the review:** Google Meet or another video tool and work Google accounts for doctors; the locations for in-person appointments; whether the Follow-up tab under labs is for special investigations still to arrange; the CGM partner.
 
 - [2026-12] `feat/garmin` (uncommitted), checked against the two Garmin migrations, `lib/wearables/providers/garmin.ts`, the push and callback routes, `lib/wearables/actions.ts` and `sync.ts`, `lib/ai/record.ts` and `lib/consents/constants.ts`:
   - **An older wearables consent counts as agreeing to the AI.** The consent records its wording's version (`2026-12-18` now), but `lib/ai/record.ts` and `private.has_wearable_consent` read only the latest choice, not its version. A patient who agreed to the earlier wording, which did not name Garmin or Anthropic, now has their device readings sent to the assistant once it is switched on. For the clinic (ask again, or accept the older wording) and `security-reviewer`.

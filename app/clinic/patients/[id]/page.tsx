@@ -377,7 +377,7 @@ export default async function PatientRecordPage({
             content: (
               <>
                 <QuickBrief brief={brief} />
-      <section aria-labelledby="over-time" className="mb-12 flex flex-col gap-4">
+      <section aria-labelledby="over-time" className="mb-14 flex flex-col gap-5">
         <SectionHeader id="over-time" title="Over " accent="time">
           <span className="flex items-center gap-4">
             <Link href={`/clinic/patients/${record.id}/dashboard`} className="type-button-label text-content no-underline">
@@ -442,7 +442,7 @@ export default async function PatientRecordPage({
         today={today}
       />
       {isAssistantOn() && canWrite ? (
-        <section aria-labelledby="ask" className="mb-12 flex flex-col gap-4">
+        <section aria-labelledby="ask" className="mb-14 flex flex-col gap-5">
           <SectionHeader id="ask" title="Ask the " accent="record" />
           <AskBox mode="record" patientId={record.id} placeholder="How have their results changed since the last appointment, and what did we agree?" />
         </section>
@@ -500,7 +500,7 @@ export default async function PatientRecordPage({
               </div>
             </CardHeader>
             <CardContent>
-              <NewNoteForm patientId={record.id} appointments={noteChoices} defaultAppointmentId={todaysAppointment} shortcuts={noteShortcuts} today={today} />
+              <NewNoteForm patientId={record.id} sex={record.sex} appointments={noteChoices} defaultAppointmentId={todaysAppointment} shortcuts={noteShortcuts} today={today} />
             </CardContent>
           </Card>
         ) : null}
@@ -520,6 +520,7 @@ export default async function PatientRecordPage({
             <CardContent>
               {note.authorId === myStaffId ? (
                 <DraftForm
+                  sex={record.sex}
                   patientId={record.id}
                   noteId={note.id}
                   title={note.title}
@@ -571,7 +572,7 @@ export default async function PatientRecordPage({
             label: "Results",
             content: (
               <>
-      <section aria-labelledby="lab-results" className="mb-12 flex flex-col gap-4">
+      <section aria-labelledby="lab-results" className="mb-14 flex flex-col gap-5">
         <SectionHeader id="lab-results" title="Lab " accent="results">
           {isDoctor && reports.some((r) => r.signed || r.releasedAt) ? (
             <a href={`/clinic/patients/${record.id}/results-pdf`} className="type-button-label text-content no-underline">
@@ -611,7 +612,7 @@ export default async function PatientRecordPage({
       <SpecialistTestsSection patientId={record.id} tests={specialistTests} documents={documents} canManage={canManageTests} isDoctor={isDoctor} today={today} />
       <SpecialistReportsSection patientId={record.id} documents={documents} canManage={canManageDocuments} />
       {canOrder ? (
-        <section aria-labelledby="bloods" className="mb-12 flex flex-col gap-4">
+        <section aria-labelledby="bloods" className="mb-14 flex flex-col gap-5">
           <SectionHeader id="bloods" title="Blood " accent="tests">
             <span className="flex items-center gap-4">
               <a href={GUTMAP_ORDER_URL} target="_blank" rel="noopener noreferrer" className="type-button-label text-content no-underline">
@@ -634,12 +635,12 @@ export default async function PatientRecordPage({
             label: "Wearables",
             content: (
               <>
-        <section aria-labelledby="wearables" className="mb-12 flex flex-col gap-4">
+        <section aria-labelledby="wearables" className="mb-14 flex flex-col gap-5">
           <SectionHeader id="wearables" title="Wearable " accent="readings" />
           {readings.length === 0 ? <EmptyState>The patient has not added any readings.</EmptyState> : <ReadingsTable readings={readings} />}
         </section>
       {environment.length > 0 ? (
-        <section aria-labelledby="environment" className="mb-12 flex flex-col gap-4">
+        <section aria-labelledby="environment" className="mb-14 flex flex-col gap-5">
           <SectionHeader id="environment" title="Where they " accent="live" />
           <p className="type-small text-content-muted">Daily figures for postcode area {environment[0]!.outcode}, from Open-Meteo (Copernicus). The patient agreed to this.</p>
           <Table>
@@ -686,7 +687,7 @@ export default async function PatientRecordPage({
             label: "Plan",
             content: (
               <>
-      <section aria-labelledby="education" className="mb-12 flex flex-col gap-4">
+      <section aria-labelledby="education" className="mb-14 flex flex-col gap-5">
         <SectionHeader id="education" title="Education " accent="courses" />
         {assignments.length === 0 ? (
           <EmptyState>No courses on their portal yet.</EmptyState>
@@ -722,7 +723,7 @@ export default async function PatientRecordPage({
               <>
                 <p className="type-small mb-6 text-content-muted">Medicines and supplements on the record are on the <a href="#medications">Overview tab</a>.</p>
       {canTrack ? (
-        <section aria-labelledby="orders-sent" className="mb-12 flex flex-col gap-4">
+        <section aria-labelledby="orders-sent" className="mb-14 flex flex-col gap-5">
           <SectionHeader id="orders-sent" title="Prescriptions and supplements " accent="sent" />
           <p className="type-small text-content-muted">Where each order went and how it is getting on. The patient sees this on their prescriptions page. Orders emailed to a pharmacy or sent to CloudRx are added by themselves.</p>
           {supplyOrders.length === 0 ? (
@@ -759,7 +760,7 @@ export default async function PatientRecordPage({
             label: "Questionnaires",
             content: (
               <>
-      <section aria-labelledby="forms" className="mb-12 flex flex-col gap-4">
+      <section aria-labelledby="forms" className="mb-14 flex flex-col gap-5">
         <SectionHeader id="forms" title="Submitted " accent="forms" />
         {forms.length === 0 ? (
           <EmptyState>No forms yet. Registration, the medical history questionnaire, repeat requests, questions and feedback appear here as they are sent.</EmptyState>
@@ -790,7 +791,7 @@ export default async function PatientRecordPage({
             label: "Appointments",
             content: (
               <>
-      <section aria-labelledby="appointments" className="mb-12 flex flex-col gap-4">
+      <section aria-labelledby="appointments" className="mb-14 flex flex-col gap-5">
         <SectionHeader id="appointments" title="Appointments">
           <Link href={`/clinic/patients/${record.id}/book`} className="type-button-label text-content no-underline">
             Book an appointment
@@ -819,7 +820,7 @@ export default async function PatientRecordPage({
                   key: "billing",
                   label: "Billing",
                   content: (
-                    <section aria-labelledby="billing" className="mb-12 flex flex-col gap-4">
+                    <section aria-labelledby="billing" className="mb-14 flex flex-col gap-5">
                       <SectionHeader id="billing" title="Payment " accent="requests" />
                       <p className="type-small text-content-muted">
                         Products and prices are managed under Products and prices, in the clinic&apos;s Stripe account. The patient gets a Stripe payment link by email and WhatsApp, with the amount only; it stays open until it is paid or cancelled, and is marked paid here when Stripe confirms it.
@@ -881,7 +882,7 @@ export default async function PatientRecordPage({
       ) : null}
 
       {managesGuardians ? (
-        <section aria-labelledby="guardians" className="mb-12 flex flex-col gap-4">
+        <section aria-labelledby="guardians" className="mb-14 flex flex-col gap-5">
           <SectionHeader id="guardians" title="Guardians" />
           {guardians.length === 0 ? (
             <EmptyState>No guardian can see this patient&apos;s account.</EmptyState>
@@ -909,7 +910,7 @@ export default async function PatientRecordPage({
 
       <DocumentsSection patientId={record.id} documents={documents} canManage={canManageDocuments} signatures={signatures} />
       {canSend ? (
-        <section aria-labelledby="send-contact" className="mb-12 flex flex-col gap-4">
+        <section aria-labelledby="send-contact" className="mb-14 flex flex-col gap-5">
           <SectionHeader id="send-contact" title="Send to a " accent="contact" />
           <p className="type-small text-content-muted">
             A signed letter or a document, emailed to a pharmacy, specialist, doctor, GP practice or lab from <Link href="/clinic/contacts">Contacts</Link>. Lab results go out as the results PDF once released.
@@ -940,7 +941,7 @@ export default async function PatientRecordPage({
             label: "Activity",
             content: (
               <>
-      <section aria-labelledby="timeline" className="mb-12 flex flex-col gap-4">
+      <section aria-labelledby="timeline" className="mb-14 flex flex-col gap-5">
         <SectionHeader id="timeline" title="Sent and " accent="opened" />
         {timeline.length === 0 ? (
           <EmptyState>Nothing sent yet.</EmptyState>

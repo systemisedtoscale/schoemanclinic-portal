@@ -4,7 +4,8 @@
  * research. Keys are stored in clinical_notes.sections; change a label freely, never a key.
  */
 
-export type NoteField = { key: string; label: string; hint?: string; single?: boolean };
+/** only: shown for that sex at birth alone (F or M); every field is shown when the patient's sex is not recorded. wide: spans both columns. */
+export type NoteField = { key: string; label: string; hint?: string; single?: boolean; only?: "F" | "M"; wide?: boolean };
 /** custom: drawn by its own part of the form (the follow-up brief and admin tasks), not as text boxes. */
 export type NoteGroup = { key: string; title: string; fields: NoteField[]; custom?: true; aside?: string };
 
@@ -28,6 +29,9 @@ export const NOTE_GROUPS: NoteGroup[] = [
       { key: "skin", label: "Skin", hint: "Dryness, breakouts, pigmentation" },
       { key: "hair", label: "Hair", hint: "Thinning, shedding, texture" },
       { key: "libido", label: "Libido", hint: "Interest, satisfaction" },
+      { key: "erectile_dysfunction", label: "Erectile dysfunction", hint: "Onset, morning erections, what has helped", only: "M" },
+      { key: "prostatism", label: "Symptoms of prostatism", hint: "Weak flow, hesitancy, waking at night to pass urine", only: "M" },
+      { key: "vaginal_dryness", label: "Vaginal dryness", hint: "Dryness, discomfort, pain with intercourse", only: "F" },
       { key: "gut", label: "Gut", hint: "Bowels, bloating, reflux, intolerances" },
       { key: "other_issues", label: "Any other issues", hint: "Anything else the patient wants to raise" },
     ],
@@ -48,14 +52,21 @@ export const NOTE_GROUPS: NoteGroup[] = [
     title: "Previous screenings",
     fields: [
       { key: "imaging", label: "MRI and imaging", hint: "What, when, result" },
-      { key: "pelvic_ultrasound", label: "Pelvic ultrasound", hint: "When, result" },
-      { key: "mammogram", label: "Mammogram", hint: "When, result" },
-      { key: "prostate_psa", label: "Prostate examination or PSA", hint: "When, result" },
+      { key: "pelvic_ultrasound", label: "Pelvic ultrasound", hint: "When, result", only: "F" },
+      { key: "mammogram", label: "Mammogram", hint: "When, result", only: "F" },
+      { key: "prostate_psa", label: "Prostate examination or PSA", hint: "When, result", only: "M" },
       { key: "endoscopy", label: "Endoscopy or colonoscopy", hint: "When, result" },
       { key: "other_screenings", label: "Other screenings", hint: "DEXA, CT calcium score, cervical, bowel screening" },
     ],
   },
-  { key: "examination", title: "Examination", fields: [{ key: "examination", label: "Examination", hint: "Observations, physical examination, measurements" }] },
+  {
+    key: "examination",
+    title: "Examination",
+    fields: [
+      { key: "blood_pressure", label: "Blood pressure", hint: "mmHg, for example 120/80", single: true },
+      { key: "examination", label: "Examination", hint: "Observations, physical examination, measurements", wide: true },
+    ],
+  },
   { key: "assessment", title: "Assessment", fields: [{ key: "assessment", label: "Assessment", hint: "Working impression, differential, risk factors" }] },
   { key: "plan", title: "Plan", fields: [{ key: "plan", label: "Plan", hint: "Investigations, prescriptions, referrals, lifestyle advice, follow-up" }] },
   { key: "further", title: "Further notes", fields: [{ key: "further_notes", label: "Further notes", hint: "Anything else; a recorded call's transcript arrives here to work from" }] },
@@ -104,6 +115,12 @@ export function readAdminTasks(value: string | undefined): AdminTask[] {
   } catch {
     return [];
   }
+}
+
+/** The fields to show for a patient: the ones for their sex at birth, and the shared ones. Everything shows when their sex is not recorded. */
+export function fieldsFor(group: NoteGroup, sex: string | null | undefined): NoteField[] {
+  const s = sex?.toUpperCase();
+  return group.fields.filter((f) => !f.only || (s !== "F" && s !== "M") || f.only === s);
 }
 
 export const NOTE_FIELD_KEYS = NOTE_GROUPS.flatMap((g) => g.fields.map((f) => f.key));

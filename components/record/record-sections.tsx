@@ -122,15 +122,15 @@ export function ClinicalSummarySection({
   today: string;
 }) {
   return (
-    <div className="mb-12 grid gap-6 lg:grid-cols-2">
-      <section aria-labelledby="allergies" className="flex flex-col gap-4">
+    <div className="mb-14 grid gap-x-10 gap-y-10 lg:grid-cols-2">
+      <section aria-labelledby="allergies" className="flex flex-col gap-5">
         <SectionHeader id="allergies" title="Allergies" />
         {allergies.length === 0 ? (
           <EmptyState>No allergies recorded.</EmptyState>
         ) : (
           <ul className={listClass}>
             {allergies.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <span>
                   {a.substance}
                   <span className="type-small text-content-muted">
@@ -146,14 +146,14 @@ export function ClinicalSummarySection({
         {canAddAllergy ? <AllergyForm patientId={patientId} /> : null}
       </section>
 
-      <section aria-labelledby="medications" className="flex flex-col gap-4">
+      <section aria-labelledby="medications" className="flex flex-col gap-5">
         <SectionHeader id="medications" title="Medicines and " accent="supplements" />
         {medications.length === 0 ? (
           <EmptyState>No medicines or supplements recorded.</EmptyState>
         ) : (
           <ul className={listClass}>
             {medications.map((m) => (
-              <li key={m.id} className="flex flex-col gap-2 px-4 py-2">
+              <li key={m.id} className="flex flex-col gap-2 px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     {m.name}
@@ -195,14 +195,14 @@ export function ClinicalSummarySection({
         )}
       </section>
 
-      <section aria-labelledby="diagnoses" className="flex flex-col gap-4 lg:col-span-2">
-        <SectionHeader id="diagnoses" title="Diagnoses" />
+      <section aria-labelledby="diagnoses" className="flex flex-col gap-5 lg:col-span-2">
+        <SectionHeader id="diagnoses" title="Working diagnoses" />
         {diagnoses.length === 0 ? (
-          <EmptyState>No diagnoses recorded.</EmptyState>
+          <EmptyState>No working diagnoses recorded.</EmptyState>
         ) : (
           <ul className={listClass}>
             {diagnoses.map((d) => (
-              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <span>
                   {d.label}
                   <span className="type-small text-content-muted">
@@ -220,7 +220,7 @@ export function ClinicalSummarySection({
         {canDiagnose ? (
           <Card>
             <CardHeader>
-              <CardTitle>New diagnosis</CardTitle>
+              <CardTitle>New working diagnosis</CardTitle>
             </CardHeader>
             <CardContent>
               <DiagnosisForm patientId={patientId} today={today} />
@@ -245,7 +245,7 @@ export function DocumentsSection({
   signatures?: SignatureState[];
 }) {
   return (
-    <section aria-labelledby="documents" className="mb-12 flex flex-col gap-4">
+    <section aria-labelledby="documents" className="mb-14 flex flex-col gap-5">
       <SectionHeader id="documents" title="Letters and " accent="documents" />
       {documents.filter((d) => !d.reportType).length === 0 ? (
         <EmptyState>No documents yet.</EmptyState>
@@ -256,7 +256,7 @@ export function DocumentsSection({
             // The latest request on this document: waiting, signed or withdrawn.
             const signature = signatures.find((s) => s.documentId === d.id) ?? null;
             return (
-              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <span>
                   <a href={`/clinic/documents/${d.id}`} target="_blank" rel="noopener noreferrer" className="text-content">
                     {d.title}
@@ -308,7 +308,7 @@ export function SpecialistReportsSection({ patientId, documents, canManage }: { 
   const reports = documents.filter((d) => d.reportType);
   if (reports.length === 0 && !canManage) return null;
   return (
-    <section aria-labelledby="test-reports" className="mb-12 flex flex-col gap-4">
+    <section aria-labelledby="test-reports" className="mb-14 flex flex-col gap-5">
       <SectionHeader id="test-reports" title="Specialist test " accent="reports" />
       {reports.length === 0 ? (
         <EmptyState>No specialist test reports yet. Add gut, DUTCH, OAT, DNA or toxin reports here.</EmptyState>
@@ -321,7 +321,7 @@ export function SpecialistReportsSection({ patientId, documents, canManage }: { 
                 {reports
                   .filter((d) => d.reportType === type)
                   .map((d) => (
-                    <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+                    <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                       <span>
                         <a href={`/clinic/documents/${d.id}`} target="_blank" rel="noopener noreferrer" className="text-content">
                           {d.title}
@@ -361,11 +361,11 @@ export function SpecialistReportsSection({ patientId, documents, canManage }: { 
 export function QuestionsSection({ questions }: { questions: QuestionSummary[] }) {
   if (questions.length === 0) return null;
   return (
-    <section aria-labelledby="questions" className="mb-12 flex flex-col gap-4">
+    <section aria-labelledby="questions" className="mb-14 flex flex-col gap-5">
       <SectionHeader id="questions" title="Open " accent="questions" />
       <ul className={listClass}>
         {questions.map((q) => (
-          <li key={q.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+          <li key={q.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <Link href={`/clinic/questions/${q.id}`} className="text-content">
               {q.subject}
             </Link>
@@ -380,13 +380,13 @@ export function QuestionsSection({ questions }: { questions: QuestionSummary[] }
 /** The patient's current consent choices, so the team sees a withdrawal. */
 export function ConsentsSection({ consents }: { consents: Partial<Record<ConsentType, ConsentState>> }) {
   return (
-    <section aria-labelledby="consents" className="mb-12 flex flex-col gap-4">
+    <section aria-labelledby="consents" className="mb-14 flex flex-col gap-5">
       <SectionHeader id="consents" title="Consent" />
       <ul className={listClass}>
         {CONSENT_TYPES.filter((type) => type !== "environment" || consents[type] !== undefined).map((type) => {
           const current = consents[type];
           return (
-            <li key={type} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+            <li key={type} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <span>
                 {CONSENTS[type].title}
                 {current ? <span className="type-small text-content-muted"> · changed {formatDate(current.changedAt)}, wording {current.version}</span> : null}

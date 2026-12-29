@@ -12,8 +12,8 @@ export type Brief = {
  */
 export function QuickBrief({ brief }: { brief: Brief }) {
   return (
-    <section aria-labelledby="quick-brief" className="mb-12 grid gap-4 rounded-card border border-surface-border bg-surface-raised p-5 md:grid-cols-2">
-      <div className="flex flex-col gap-2">
+    <section aria-labelledby="quick-brief" className="mb-14 grid gap-6 rounded-card border border-surface-border bg-surface-raised p-6 md:grid-cols-2">
+      <div className="flex flex-col gap-3">
         <h2 id="quick-brief" className="type-eyebrow text-content-muted">
           Quick brief
         </h2>
@@ -32,7 +32,7 @@ export function QuickBrief({ brief }: { brief: Brief }) {
           <p className="type-body text-content-muted">No signed note yet.</p>
         )}
       </div>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3">
         <h3 className="type-eyebrow text-content-muted">{brief.lastNote ? "Since that note, and now" : "On the record"}</h3>
         {brief.changes.length ? (
           <ul className="type-body flex list-disc flex-col gap-1 pl-5">
