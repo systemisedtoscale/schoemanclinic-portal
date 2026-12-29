@@ -8,6 +8,7 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { FORMATS, FORMAT_LABEL, SUBTYPES, SUBTYPE_LABEL, type AppointmentFormat, type AppointmentSubtype } from "@/lib/booking/formats";
 import {
   addAppointmentType,
   addHours,
@@ -15,6 +16,7 @@ import {
   setAppointmentBloods,
   setTypeActive,
   setTypeFee,
+  setTypeFormats,
   setTypeNeedsBloods,
   setTypeOnline,
   updateLocation,
@@ -36,13 +38,7 @@ export function AddTypeForm() {
         <Label htmlFor="type-duration">Length (minutes)</Label>
         <Input id="type-duration" name="durationMin" type="number" min={5} max={480} step={5} defaultValue={30} required />
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="type-kind">Where</Label>
-        <Select id="type-kind" name="locationKind" defaultValue="video">
-          <option value="video">Virtual</option>
-          <option value="clinic">In clinic</option>
-        </Select>
-      </div>
+      <FormatFields formats={["in_person", "video"]} subtypes={[]} />
       <label className="type-body flex items-center gap-2 self-end">
         <input type="checkbox" name="bookableByPatients" defaultChecked className="size-4 accent-secondary" />
         Patients can book it in the portal
@@ -60,6 +56,52 @@ export function AddTypeForm() {
         </Button>
       </div>
     </form>
+  );
+}
+
+/** How an appointment can be held, and the kinds a follow-up can be for. The first way ticked in the list is the usual one. */
+function FormatFields({ formats, subtypes }: { formats: readonly AppointmentFormat[]; subtypes: readonly AppointmentSubtype[] }) {
+  return (
+    <>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="type-small mb-1 text-content-muted">How it can be held</legend>
+        {FORMATS.map((f) => (
+          <label key={f} className="type-body flex items-center gap-2">
+            <input type="checkbox" name="formats" value={f} defaultChecked={formats.includes(f)} className="size-4 accent-secondary" />
+            {FORMAT_LABEL[f]}
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="type-small mb-1 text-content-muted">Asked when booking: what it is for (leave empty if not asked)</legend>
+        {SUBTYPES.map((k) => (
+          <label key={k} className="type-body flex items-center gap-2">
+            <input type="checkbox" name="subtypes" value={k} defaultChecked={subtypes.includes(k)} className="size-4 accent-secondary" />
+            {SUBTYPE_LABEL[k]}
+          </label>
+        ))}
+      </fieldset>
+    </>
+  );
+}
+
+/** Changes how an existing appointment can be held, without making a new type. */
+export function TypeFormatsForm({ id, formats, subtypes, name }: { id: string; formats: readonly AppointmentFormat[]; subtypes: readonly AppointmentSubtype[]; name: string }) {
+  const [state, action, pending] = useActionState(setTypeFormats, initial);
+  return (
+    <details className="mt-1">
+      <summary className="type-small cursor-pointer text-content-muted">Change how it is held</summary>
+      <form action={action} className="mt-2 flex flex-col gap-3">
+        <input type="hidden" name="id" value={id} />
+        <FormatFields formats={formats} subtypes={subtypes} />
+        <div>
+          <Button type="submit" variant="outline" size="sm" loading={pending} aria-label={`Save how it is held: ${name}`}>
+            Save
+          </Button>
+        </div>
+        {state.error || state.saved ? <FormMessage state={state} /> : null}
+      </form>
+    </details>
   );
 }
 

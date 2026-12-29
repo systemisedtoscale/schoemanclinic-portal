@@ -55,7 +55,7 @@ select ok((select booked_online_at is not null and user_id is null from public.p
 select ok((select booked_online and source = 'clinic_hub' and booked_by is null from public.appointments where id = (select appointment_id from booked)), 'the appointment is marked as booked online');
 select ok(exists (select 1 from public.notifications where user_id = 'a0000000-0000-4000-8000-000000000003' and link = '/clinic/diary/' || (select appointment_id from booked)), 'a PA is told');
 select is((select metadata ->> 'system' from public.audit_log where entity = 'appointments' and entity_id = (select appointment_id from booked) limit 1), 'online-booking', 'in the audit log as the online booking job');
-select ok(not has_function_privilege('anon', 'public.book_online(uuid, uuid, timestamptz, uuid, text, text, date, text, text)', 'execute'), 'nobody signed out calls it directly');
+select ok(not has_function_privilege('anon', 'public.book_online(uuid, uuid, timestamptz, uuid, text, text, date, text, text, public.appointment_format, text)', 'execute'), 'nobody signed out calls it directly');
 
 -- Two open online bookings per email at most.
 select pg_temp.become_server();

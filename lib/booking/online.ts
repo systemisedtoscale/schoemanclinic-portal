@@ -1,9 +1,11 @@
 import "server-only";
 
+import { isSubtype, placeKindFor, type AppointmentFormat, type AppointmentSubtype } from "@/lib/booking/formats";
 import { computeSlots, type DaySlots } from "@/lib/booking/slots";
 import { GoogleDisconnectedError, googleSessionFor, listEvents } from "@/lib/calendar/google";
 import { addDays, londonInstant, todayInLondon } from "@/lib/calendar/time";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingAdmin } from "@/lib/supabase/pending";
 
 /**
  * Reads for the public booking page, which has no signed-in person. They go through the server's own
@@ -11,16 +13,25 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * titles, and when they are free. Nothing about any patient.
  */
 
-export type OnlineType = { id: string; name: string; durationMin: number; locationKind: "clinic" | "video"; description: string | null };
+export type OnlineType = {
+  id: string;
+  name: string;
+  durationMin: number;
+  locationKind: "clinic" | "video";
+  description: string | null;
+  formats: AppointmentFormat[];
+  subtypes: AppointmentSubtype[];
+};
+export type OnlineLocation = { id: string; name: string; kind: "clinic" | "video" };
 export type OnlineClinician = { staffId: string; profileId: string; name: string; jobTitle: string };
 export type OnlineSlot = { startsAt: string; locationId: string | null; staffId: string };
 export type OnlineDay = { day: string; slots: OnlineSlot[] };
 
 export async function getOnlineTypes(): Promise<OnlineType[]> {
-  const admin = createAdminClient();
+  const admin = pendingAdmin(createAdminClient());
   const { data, error } = await admin
     .from("appointment_types")
-    .select("id, name, duration_min, location_kind, description")
+    .select("id, name, duration_min, location_kind, description, formats, subtypes")
     .eq("active", true)
     .eq("bookable_online", true)
     .order("name");
@@ -29,7 +40,26 @@ export async function getOnlineTypes(): Promise<OnlineType[]> {
     console.error(`Online booking: appointment types not loaded (${error.code ?? "no code"}: ${error.message})`);
     throw new Error("Could not load the appointments.");
   }
-  return data.map((t) => ({ id: t.id, name: t.name, durationMin: t.duration_min, locationKind: t.location_kind, description: t.description }));
+  return data.map((t) => ({
+    id: t.id,
+    name: t.name,
+    durationMin: t.duration_min,
+    locationKind: t.location_kind,
+    description: t.description,
+    formats: t.formats,
+    subtypes: t.subtypes.filter(isSubtype),
+  }));
+}
+
+/** The clinics and the virtual place: names only, which the clinic publishes anyway. */
+export async function getOnlineLocations(): Promise<OnlineLocation[]> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("locations").select("id, name, kind").order("name");
+  if (error) {
+    console.error(`Online booking: places not loaded (${error.code ?? "no code"}: ${error.message})`);
+    throw new Error("Could not load the places.");
+  }
+  return data.map((l) => ({ id: l.id, name: l.name, kind: l.kind }));
 }
 
 export async function getOnlineClinicians(): Promise<OnlineClinician[]> {
@@ -45,7 +75,7 @@ export async function getOnlineClinicians(): Promise<OnlineClinician[]> {
 /** Three weeks of free times, from tomorrow and at least 24 hours ahead (the database checks it too). */
 const DAYS = 21;
 
-async function slotsFor(clinician: OnlineClinician, type: OnlineType, fromDay: string): Promise<DaySlots[]> {
+async function slotsFor(clinician: OnlineClinician, type: OnlineType, fromDay: string, format: AppointmentFormat, placeId: string | null): Promise<DaySlots[]> {
   const admin = createAdminClient();
   const fromIso = londonInstant(fromDay, "00:00");
   const toIso = londonInstant(addDays(fromDay, DAYS), "00:00");
@@ -56,8 +86,8 @@ async function slotsFor(clinician: OnlineClinician, type: OnlineType, fromDay: s
   ]);
   if (hours.error || busy.error || places.error) throw new Error("Could not load free times.");
   const kindOf = new Map(places.data.map((p) => [p.id, p.kind]));
-  // Only hours at a place that suits the appointment (or with no place set).
-  const suitable = hours.data.filter((h) => h.location_id === null || kindOf.get(h.location_id) === type.locationKind);
+  // Only hours at a place that suits how it is held (or with no place set), and at the place chosen if there is one.
+  const suitable = hours.data.filter((h) => (h.location_id === null || kindOf.get(h.location_id) === placeKindFor(format)) && (!placeId || h.location_id === null || h.location_id === placeId));
   const blocked: [number, number][] = busy.data.map((b) => [Date.parse(b.starts_at), Date.parse(b.ends_at)]);
   try {
     const session = await googleSessionFor(clinician.profileId);
@@ -72,8 +102,14 @@ async function slotsFor(clinician: OnlineClinician, type: OnlineType, fromDay: s
  * Free times for a type with one clinician, or with any of them: then each time is offered once,
  * with the first clinician free at it.
  */
-export async function getOnlineSlots(type: OnlineType, clinicians: OnlineClinician[], fromDay = addDays(todayInLondon(), 1)): Promise<OnlineDay[]> {
-  const perClinician = await Promise.all(clinicians.map(async (c) => ({ c, days: await slotsFor(c, type, fromDay) })));
+export async function getOnlineSlots(
+  type: OnlineType,
+  clinicians: OnlineClinician[],
+  format: AppointmentFormat,
+  placeId: string | null,
+  fromDay = addDays(todayInLondon(), 1),
+): Promise<OnlineDay[]> {
+  const perClinician = await Promise.all(clinicians.map(async (c) => ({ c, days: await slotsFor(c, type, fromDay, format, placeId) })));
   const days: OnlineDay[] = [];
   for (let i = 0; i < DAYS; i += 1) {
     const day = addDays(fromDay, i);

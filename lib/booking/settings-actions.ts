@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/auth/session";
+import { FORMATS, SUBTYPES, placeKindFor } from "@/lib/booking/formats";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type SettingsFormState = { error?: string; saved?: string };
@@ -23,29 +25,56 @@ export async function addAppointmentType(_state: SettingsFormState, formData: Fo
     .object({
       name: z.string().trim().min(1, "Name the appointment.").max(120),
       durationMin: z.coerce.number().int().min(5, "At least 5 minutes.").max(480, "At most 8 hours."),
-      locationKind: z.enum(["clinic", "video"]),
+      formats: z.array(z.enum(FORMATS)).min(1, "Choose at least one way it can be held."),
+      subtypes: z.array(z.enum(SUBTYPES)),
       bookableByPatients: z.boolean(),
       bookableOnline: z.boolean(),
     })
     .safeParse({
       name: formData.get("name"),
       durationMin: formData.get("durationMin"),
-      locationKind: formData.get("locationKind"),
+      formats: formData.getAll("formats"),
+      subtypes: formData.getAll("subtypes"),
       bookableByPatients: formData.get("bookableByPatients") === "on",
       bookableOnline: formData.get("bookableOnline") === "on",
     });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC_FAILURE };
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { error } = await supabase.from("appointment_types").insert({
     name: parsed.data.name,
     duration_min: parsed.data.durationMin,
-    location_kind: parsed.data.locationKind,
+    // The first way chosen is the usual one, and sets where the appointment is held.
+    formats: parsed.data.formats,
+    subtypes: parsed.data.subtypes,
+    location_kind: placeKindFor(parsed.data.formats[0]!),
     bookable_by_patients: parsed.data.bookableByPatients,
     bookable_online: parsed.data.bookableOnline,
   });
   if (error) return { error: error.code === "42501" ? "Only an admin can add appointment types." : GENERIC_FAILURE };
   revalidatePath("/clinic/booking");
   return { saved: "Appointment type added." };
+}
+
+/** Admins only: how an appointment can be held and, for a follow-up, the kinds asked when booking. */
+export async function setTypeFormats(_state: SettingsFormState, formData: FormData): Promise<SettingsFormState> {
+  await requireStaff();
+  const parsed = z
+    .object({
+      id: z.uuid(),
+      formats: z.array(z.enum(FORMATS)).min(1, "Choose at least one way it can be held."),
+      subtypes: z.array(z.enum(SUBTYPES)),
+    })
+    .safeParse({ id: formData.get("id"), formats: formData.getAll("formats"), subtypes: formData.getAll("subtypes") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC_FAILURE };
+  const supabase = await pendingClient();
+  const { data, error } = await supabase
+    .from("appointment_types")
+    .update({ formats: parsed.data.formats, subtypes: parsed.data.subtypes })
+    .eq("id", parsed.data.id)
+    .select("id");
+  if (error || !data?.length) return { error: GENERIC_FAILURE };
+  revalidatePath("/clinic/booking");
+  return { saved: "Saved." };
 }
 
 export async function setTypeActive(_state: SettingsFormState, formData: FormData): Promise<SettingsFormState> {

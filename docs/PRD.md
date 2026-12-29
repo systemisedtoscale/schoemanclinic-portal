@@ -554,9 +554,19 @@ Built, uncommitted on `feat/contacts-and-billing` (section 5 has the detail):
 
 Also recorded: Oura, WHOOP, Stripe and Anthropic keys provided; Garmin applied for ([2026-12] approved 18 December 2026; see "Garmin and the wearables consent" above); Zepp and Hume to be emailed; NHS website API onboarding submitted (question 63a in progress); website go-live planned for Tuesday 15 December 2026, with a Semble audit first (question 66); WhatsApp calls unresolved (question 65). Keys being provided does not switch anything on: each feature stays as its section 5 row says until the switch is set.
 
-### Review of 29 December 2026, Dr Gina Schoeman: phase 1 built, phases 2 to 4 open [2026-12]
+### Review of 29 December 2026, Dr Gina Schoeman: phases 1 and 2 built, phases 3 and 4 open [2026-12]
 
-Dr Schoeman's written review of 29 December 2026 was split into four phases. Phase 1 is built on `feat/gina-review-phase-1` (uncommitted when checked; checked against `components/shell/notifications-bell.tsx`, `components/record/quick-actions.tsx`, `lib/notes/structure.ts`).
+Dr Schoeman's written review of 29 December 2026 was split into four phases. Phase 1 is built (merged in pull request 141; checked against `components/shell/notifications-bell.tsx`, `components/record/quick-actions.tsx`, `lib/notes/structure.ts`). Phase 2 is built on `feat/gina-review-phase-2` (uncommitted when checked; checked against `supabase/migrations/20270105120000_appointment_formats.sql`, `lib/booking/formats.ts`, `lib/booking/settings-actions.ts`, `lib/booking/actions.ts` and `online-actions.ts`).
+
+**Phase 2, built [2026-12]:**
+
+- **An appointment type can be held in person, by video call or by telephone.** Several can be allowed; the first is the usual one. The patient or the team picks the way when booking. Built, in the patient portal, the clinic's booking page and the public online booking page.
+- **A follow-up type can ask what it is for** (functional medicine, hormones, or both together) when booking. Built; the booking is refused without an answer where the type asks, and refused with one where it does not.
+- **Where.** In person is held at a clinic place, chosen by the patient or team when there is more than one; video and telephone use the virtual place. Built.
+- **Google Meet only for video calls.** A telephone appointment tells the clinician to call the number on the record. Built.
+- **Admins set the ways and the kinds in Booking settings,** for new types and existing ones. Built. Types made earlier keep working: their way follows the place they had (clinic means in person, otherwise video).
+
+**Phase 2, still open (clinic's task, not code):** the clinic must create the six appointment types in Booking settings: initial consultation 60 minutes and comprehensive initial consultation 90 minutes (each in person or video); follow-up 15 minutes (telephone or video); follow-ups of 30, 45 and 60 minutes (each in person or video), with the 60-minute one also offering both kinds together. Each doctor's work Google account must also be connected for Meet links. Until then the types do not exist, so the feature is built but not in use.
 
 **Phase 1, built:**
 
@@ -568,10 +578,8 @@ Dr Schoeman's written review of 29 December 2026 was split into four phases. Pha
 - **Sex-specific items in notes.** Presenting complaint: men get erectile dysfunction and symptoms of prostatism; women get vaginal dryness. Previous screenings (existing options kept): men get prostate examination or PSA; women get pelvic ultrasound and mammogram. Each shows by the patient's sex at birth; every item shows when sex is not recorded. Built.
 - **The overview tab is spaced out.** Built; not checked by eye on a small screen.
 
-**Phases 2 to 4, requested and NOT built (no screen, route or data path):**
+**Phases 3 and 4, requested and NOT built (no screen, route or data path):**
 
-- **Appointment types for booking:** initial consultation 60 min (in person or video); comprehensive initial 90 min (in person or video); follow-up 15 min (telephone or video) and 30, 45 and 60 min (in person or video); a choice of location for in person; follow-up subtype functional medicine or hormones, with a combined option at 60 minutes. Planned.
-- **Google Meet for video** and a work Google address for each doctor (question for the clinic; see Findings). Planned.
 - **A letters menu on the patient overview** (consultation letters, previous letters, referral letters, uploaded records), a space for letters received from other consultants, and sharing a finished letter to the patient portal. Planned.
 - **Red flags shown inside each patient's notes.** Planned.
 - **An interactive results graph** with chosen markers compared (white cells, weight, blood pressure, cholesterol). Planned.
@@ -1003,6 +1011,13 @@ From `content/knowledge-base.md`. "Built" is checked against this branch's code;
   - **Bell alert for safeguarding.** Dr Schoeman saw 2 alerts that opened nothing; a notification without a stored link still opens nothing. For the code owner to check which kinds carry a link.
   - **Prototype and review differ on the order.** The review wants prescription last; built that way. No conflict, noted.
   - **Open for the clinic from the review:** Google Meet or another video tool and work Google accounts for doctors; the locations for in-person appointments; whether the Follow-up tab under labs is for special investigations still to arrange; the CGM partner.
+
+- [2026-12] `feat/gina-review-phase-2` (uncommitted), checked against the migration `20270105120000_appointment_formats.sql` and `lib/booking/`:
+  - **The six appointment types do not exist yet.** The code offers formats and kinds, but the clinic must create the types in Booking settings; work Google accounts must be connected for Meet links. For the clinic.
+  - **"In person always needs a place" is not a database rule.** `book_appointment` and `book_online` accept an empty place; they only check that a given place is a clinic for in person and the virtual place otherwise. Whether the screens and actions always send one was not confirmed (`lib/booking/actions.ts` takes `locationId` as optional). For the code owner to confirm.
+  - **Migration timestamp is ahead of today.** The file is dated 5 January 2027 while the review is 29 December 2026; migrations later than it will sort before it. For the code owner.
+  - **Existing bookings have no format.** Bookings made before the change keep an empty `format` and follow the type's place. Noted, no action.
+  - **Earlier findings now settled:** the Meet question and work Google accounts (phase 1 list above) is half answered: Meet is built; the accounts are still to connect. The in-person locations question stays with the clinic.
 
 - [2026-12] `feat/garmin` (uncommitted), checked against the two Garmin migrations, `lib/wearables/providers/garmin.ts`, the push and callback routes, `lib/wearables/actions.ts` and `sync.ts`, `lib/ai/record.ts` and `lib/consents/constants.ts`:
   - **An older wearables consent counts as agreeing to the AI.** The consent records its wording's version (`2026-12-18` now), but `lib/ai/record.ts` and `private.has_wearable_consent` read only the latest choice, not its version. A patient who agreed to the earlier wording, which did not name Garmin or Anthropic, now has their device readings sent to the assistant once it is switched on. For the clinic (ask again, or accept the older wording) and `security-reviewer`.
