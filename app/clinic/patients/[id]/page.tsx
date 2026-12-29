@@ -21,6 +21,7 @@ import { CancelPaymentButton, RequestPaymentForm } from "@/components/billing/fo
 import { SendToContactForm } from "@/components/contacts/forms";
 import { listCharges } from "@/lib/data/charges";
 import { listContactSends, sendableContacts } from "@/lib/data/contacts";
+import { LettersSection, isLetterFolder } from "@/components/record/letters-section";
 import { listLetters } from "@/lib/data/letters";
 import { isStripeConfigured } from "@/lib/env";
 import { listStripeProducts } from "@/lib/stripe/products";
@@ -54,7 +55,7 @@ import { getPatientContact } from "@/lib/data/patient-contact";
 import { getPatientTimeline } from "@/lib/data/timeline";
 import { listSignatures } from "@/lib/data/signatures";
 import { AskBox } from "@/components/ai/ask-box";
-import { FlagList } from "@/components/flags/flag-list";
+import { RecordFlagsPanel } from "@/components/flags/record-flags-panel";
 import { RecordReview } from "@/components/trends/record-review";
 import { getPatientFlags } from "@/lib/data/flags";
 import { TrendRow } from "@/components/trends/trend-parts";
@@ -140,10 +141,10 @@ export default async function PatientRecordPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ booked?: string; add?: string; tab?: string }>;
+  searchParams: Promise<{ booked?: string; add?: string; tab?: string; letters?: string }>;
 }) {
   const { id } = await params;
-  const { booked, add, tab } = await searchParams;
+  const { booked, add, tab, letters: lettersFolder } = await searchParams;
   if (!z.uuid().safeParse(id).success) notFound();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -161,6 +162,12 @@ export default async function PatientRecordPage({
   const canWrite = user.roles.some((role) => role === "doctor" || role === "nurse" || role === "health_coach");
   const isDoctor = user.roles.includes("doctor");
   const canManageDocuments = user.roles.some((role) => role === "doctor" || role === "nurse" || role === "pa");
+  const lettersRead = await listLetters(record.id).then(
+    (rows) => ({ rows, failed: false }),
+    () => ({ rows: [], failed: true }),
+  );
+  const consultationLetters = lettersRead.rows;
+  const lettersFailed = lettersRead.failed;
   const today = todayInLondon();
   const myStaffId = canWrite ? await getMyStaffId(user.id) : null;
   const canOrder = user.roles.some((role) => role === "doctor" || role === "pa");
@@ -377,6 +384,7 @@ export default async function PatientRecordPage({
             content: (
               <>
                 <QuickBrief brief={brief} />
+                <LettersSection patientId={record.id} folder={isLetterFolder(lettersFolder) ? lettersFolder : "consultation"} letters={consultationLetters} lettersFailed={lettersFailed} documents={documents} canManage={canManageDocuments} />
       <section aria-labelledby="over-time" className="mb-14 flex flex-col gap-5">
         <SectionHeader id="over-time" title="Over " accent="time">
           <span className="flex items-center gap-4">
@@ -386,20 +394,15 @@ export default async function PatientRecordPage({
             <Link href={`/clinic/patients/${record.id}/trends`} className="type-button-label text-content no-underline">
               All trends ({trends.length})
             </Link>
+            <Link href={`/clinic/patients/${record.id}/trends#compare`} className="type-button-label text-content no-underline">
+              Compare markers
+            </Link>
             <Link href={`/clinic/patients/${record.id}/timeline`} className="type-button-label text-content no-underline">
               Timeline
             </Link>
           </span>
         </SectionHeader>
-        {recordFlags.length > 0 ? (
-          <div className="flex flex-col gap-1 rounded-card border border-surface-border bg-surface-raised p-4">
-            <h3 className="type-card-title">Spotted by Clinic Hub</h3>
-            <p className="type-small text-content-muted">
-              {recordFlags.filter((f) => f.status === "new").length} new of {recordFlags.length} open.
-            </p>
-            <FlagList flags={recordFlags} canMark={canWrite} />
-          </div>
-        ) : null}
+        <RecordFlagsPanel flags={recordFlags} canMark={canWrite} />
         {trends.length === 0 ? (
           <EmptyState>No results yet. Each marker&apos;s line across the years will appear here.</EmptyState>
         ) : flagged.length === 0 ? (
@@ -458,6 +461,7 @@ export default async function PatientRecordPage({
               <>
       <section aria-labelledby="notes" className="mb-12 flex flex-col gap-6">
         <SectionHeader id="notes" title="Clinical " accent="notes" />
+        <RecordFlagsPanel flags={recordFlags} canMark={canWrite} />
 
         {canRecord ? (
           <Card>

@@ -14,7 +14,7 @@ import { requestSignature, withdrawSignature, type SignatureFormState } from "@/
 
 const initial: DocumentFormState = {};
 
-export function UploadDocumentForm({ patientId, mode = "document" }: { patientId: string; mode?: "document" | "report" }) {
+export function UploadDocumentForm({ patientId, mode = "document", defaultKind = "letter" }: { patientId: string; mode?: "document" | "report"; defaultKind?: (typeof UPLOAD_KINDS)[number] }) {
   const [state, action, pending] = useActionState(uploadDocument, initial);
   const p = mode === "report" ? "report" : "document";
   return (
@@ -35,7 +35,7 @@ export function UploadDocumentForm({ patientId, mode = "document" }: { patientId
             ))}
           </Select>
         ) : (
-          <Select id={`${p}-kind`} name="kind" defaultValue="letter">
+          <Select id={`${p}-kind`} name="kind" defaultValue={defaultKind}>
             {UPLOAD_KINDS.map((kind) => (
               <option key={kind} value={kind}>
                 {DOCUMENT_KIND_LABELS[kind]}

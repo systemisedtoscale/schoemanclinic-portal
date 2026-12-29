@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { AppointmentFormat } from "@/lib/booking/formats";
+import type { DocumentKind } from "@/lib/documents/constants";
 import type { Database, Json } from "@/lib/database.types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -183,9 +184,9 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: Tables["appointment_types"]["Relationships"];
       };
       documents: {
-        Row: Tables["documents"]["Row"] & { report_type: string | null };
-        Insert: Tables["documents"]["Insert"] & { report_type?: string | null };
-        Update: Tables["documents"]["Update"];
+        Row: Omit<Tables["documents"]["Row"], "kind"> & { kind: DocumentKind; report_type: string | null };
+        Insert: Omit<Tables["documents"]["Insert"], "kind"> & { kind: DocumentKind; report_type?: string | null };
+        Update: Omit<Tables["documents"]["Update"], "kind"> & { kind?: DocumentKind };
         Relationships: Tables["documents"]["Relationships"];
       };
       letters: {
