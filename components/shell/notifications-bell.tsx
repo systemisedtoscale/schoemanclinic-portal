@@ -1,6 +1,7 @@
 "use client";
 
 import { Bell } from "lucide-react";
+import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,18 +37,28 @@ function NotificationsBell({ notifications }: { notifications: ShellNotification
         {notifications.length === 0 ? (
           <p className="type-small px-3 py-4 text-content-muted">Your notifications will appear here.</p>
         ) : (
-          notifications.map((notification) => (
-            <DropdownMenuItem key={notification.id} className="flex-col items-start gap-0.5">
-              <span className={notification.readAt ? "" : "font-semibold"}>
-                {notification.title}
-                {notification.readAt ? null : <span className="sr-only"> (unread)</span>}
-              </span>
-              {notification.body ? (
-                <span className="type-small text-content-muted">{notification.body}</span>
-              ) : null}
-              <span className="type-small text-content-muted">{formatDate(notification.createdAt)}</span>
-            </DropdownMenuItem>
-          ))
+          notifications.map((notification) => {
+            const content = (
+              <>
+                <span className={notification.readAt ? "" : "font-semibold"}>
+                  {notification.title}
+                  {notification.readAt ? null : <span className="sr-only"> (unread)</span>}
+                </span>
+                {notification.body ? <span className="type-small text-content-muted">{notification.body}</span> : null}
+                <span className="type-small text-content-muted">{formatDate(notification.createdAt)}</span>
+              </>
+            );
+            // An alert that points somewhere opens that page; one without a page just reads.
+            return notification.link ? (
+              <DropdownMenuItem key={notification.id} asChild className="flex-col items-start gap-0.5">
+                <Link href={notification.link}>{content}</Link>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem key={notification.id} className="flex-col items-start gap-0.5">
+                {content}
+              </DropdownMenuItem>
+            );
+          })
         )}
       </DropdownMenuContent>
     </DropdownMenu>

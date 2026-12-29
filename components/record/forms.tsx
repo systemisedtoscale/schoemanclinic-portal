@@ -82,7 +82,7 @@ export function DiagnosisForm({ patientId, today, idPrefix = "" }: { patientId: 
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2" key={state.sentAt ?? "diagnosis"}>
       <input type="hidden" name="patientId" value={patientId} />
-      <Field id={`${idPrefix}diagnosis-label`} label="Diagnosis">
+      <Field id={`${idPrefix}diagnosis-label`} label="Working diagnosis">
         <Input id={`${idPrefix}diagnosis-label`} name="label" maxLength={160} required />
       </Field>
       <Field id={`${idPrefix}diagnosis-code`} label="ICD-10 code (optional)">
