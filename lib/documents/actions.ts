@@ -111,7 +111,7 @@ export async function setDocumentShared(_state: DocumentFormState, formData: For
     .safeParse({ documentId: formData.get("documentId"), patientId: formData.get("patientId"), share: formData.get("share") });
   if (!parsed.success) return { error: GENERIC_FAILURE };
   const share = parsed.data.share === "yes";
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { data, error } = await supabase
     .from("documents")
     .update({ shared_with_patient: share, shared_at: share ? new Date().toISOString() : null })
@@ -130,7 +130,7 @@ export async function archiveDocument(_state: DocumentFormState, formData: FormD
   await requireDocumentStaff();
   const parsed = z.object({ documentId: z.uuid(), patientId: z.uuid() }).safeParse({ documentId: formData.get("documentId"), patientId: formData.get("patientId") });
   if (!parsed.success) return { error: GENERIC_FAILURE };
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { data, error } = await supabase
     .from("documents")
     .update({ archived_at: new Date().toISOString(), shared_with_patient: false })
