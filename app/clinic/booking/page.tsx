@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { AddHoursForm, AddTypeForm, RemoveHoursButton, TypeActiveButton, TypeBloodsButton, TypeFeeForm, TypeOnlineButton, LocationForm, WEEKDAYS } from "@/components/booking/settings-forms";
+import { AddHoursForm, AddTypeForm, RemoveHoursButton, TypeActiveButton, TypeBloodsButton, TypeFeeForm, TypeFormatsForm, TypeOnlineButton, LocationForm, WEEKDAYS } from "@/components/booking/settings-forms";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader, SectionHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getCurrentUser } from "@/lib/auth/session";
+import { SUBTYPE_LABEL, formatsLine, isSubtype } from "@/lib/booking/formats";
 import { getMyStaffId } from "@/lib/data/patient-record";
 import { formatMoney } from "@/lib/format";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 
@@ -21,7 +23,7 @@ export default async function BookingSettingsPage() {
   if (user.isSuspended || !user.isStaff) redirect("/clinic");
   const supabase = await createClient();
   const [types, hours, directory, locations, myStaffId] = await Promise.all([
-    supabase.from("appointment_types").select("id, name, duration_min, location_kind, bookable_by_patients, bookable_online, needs_bloods, late_fee_pence, active").order("name"),
+    (await pendingClient()).from("appointment_types").select("id, name, duration_min, location_kind, formats, subtypes, bookable_by_patients, bookable_online, needs_bloods, late_fee_pence, active").order("name"),
     supabase.from("clinician_availability").select("id, staff_id, weekday, start_time, end_time, location_id").eq("active", true).order("weekday").order("start_time"),
     supabase.rpc("get_staff_directory"),
     supabase.from("locations").select("id, name, kind, address").order("name"),
@@ -62,7 +64,7 @@ export default async function BookingSettingsPage() {
               <TableRow>
                 <TableHead>Appointment</TableHead>
                 <TableHead>Length</TableHead>
-                <TableHead>Where</TableHead>
+                <TableHead>How</TableHead>
                 <TableHead>Who can book</TableHead>
                 <TableHead>Cancellation fee (£)</TableHead>
                 {user.isAdmin ? (
@@ -80,7 +82,11 @@ export default async function BookingSettingsPage() {
                     {t.active ? null : <span className="type-small text-content-muted"> · not offered</span>}
                   </TableCell>
                   <TableCell className="tabular-nums">{t.duration_min} min</TableCell>
-                  <TableCell>{t.location_kind === "video" ? "Virtual" : "In clinic"}</TableCell>
+                  <TableCell>
+                    <span>{formatsLine(t.formats).replace(/^./, (c) => c.toUpperCase())}</span>
+                    {t.subtypes.length > 0 ? <span className="type-small block text-content-muted">Asks: {t.subtypes.filter(isSubtype).map((k) => SUBTYPE_LABEL[k].toLowerCase()).join(", ")}</span> : null}
+                    {user.isAdmin ? <TypeFormatsForm id={t.id} formats={t.formats} subtypes={t.subtypes.filter(isSubtype)} name={t.name} /> : null}
+                  </TableCell>
                   <TableCell>
                     {t.bookable_by_patients ? "Patients and staff" : "Staff only"}
                     {t.bookable_online ? <span className="type-small block text-content-muted">New patients online too</span> : null}

@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { AppointmentFormat } from "@/lib/booking/formats";
+import type { DocumentKind } from "@/lib/documents/constants";
 import type { Database, Json } from "@/lib/database.types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,7 +13,7 @@ import { createClient } from "@/lib/supabase/server";
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
- * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql), typed here until
+ * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -145,7 +147,7 @@ type ChatFunctions = {
 
 export type PendingDatabase = Omit<Database, "public"> & {
   public: Omit<Pub, "Tables" | "Functions"> & {
-    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments" | "clinical_notes" | "patient_registrations"> & ChatTables & {
+    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments" | "appointment_types" | "clinical_notes" | "patient_registrations"> & ChatTables & {
       patient_registrations: {
         Row: Omit<Tables["patient_registrations"]["Row"], "already_tried"> & {
           already_tried: string | null;
@@ -170,15 +172,21 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: Tables["clinical_notes"]["Relationships"];
       };
       appointments: {
-        Row: Tables["appointments"]["Row"] & { video_link: string | null };
+        Row: Tables["appointments"]["Row"] & { video_link: string | null; format: AppointmentFormat | null; subtype: string | null };
         Insert: Tables["appointments"]["Insert"];
         Update: Tables["appointments"]["Update"];
         Relationships: Tables["appointments"]["Relationships"];
       };
+      appointment_types: {
+        Row: Tables["appointment_types"]["Row"] & { formats: AppointmentFormat[]; subtypes: string[] };
+        Insert: Tables["appointment_types"]["Insert"] & { formats?: AppointmentFormat[]; subtypes?: string[] };
+        Update: Tables["appointment_types"]["Update"] & { formats?: AppointmentFormat[]; subtypes?: string[] };
+        Relationships: Tables["appointment_types"]["Relationships"];
+      };
       documents: {
-        Row: Tables["documents"]["Row"] & { report_type: string | null };
-        Insert: Tables["documents"]["Insert"] & { report_type?: string | null };
-        Update: Tables["documents"]["Update"];
+        Row: Omit<Tables["documents"]["Row"], "kind"> & { kind: DocumentKind; report_type: string | null };
+        Insert: Omit<Tables["documents"]["Insert"], "kind"> & { kind: DocumentKind; report_type?: string | null };
+        Update: Omit<Tables["documents"]["Update"], "kind"> & { kind?: DocumentKind };
         Relationships: Tables["documents"]["Relationships"];
       };
       letters: {
@@ -396,7 +404,12 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: [];
       };
     };
-    Functions: Omit<Pub["Functions"], "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & {
+    Functions: Omit<Pub["Functions"], "book_appointment" | "book_online" | "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & {
+      book_appointment: { Args: { _patient: string; _staff: string; _type: string; _starts_at: string; _location?: string | null; _format?: AppointmentFormat | null; _subtype?: string | null }; Returns: string };
+      book_online: {
+        Args: { _type: string; _staff: string; _starts_at: string; _location: string | null; _first_name: string; _last_name: string; _date_of_birth: string; _email: string; _phone: string; _format?: AppointmentFormat | null; _subtype?: string | null };
+        Returns: { appointment_id: string; patient_id: string }[];
+      };
       // 20270103120000_garmin_provider.sql adds "garmin" to wearable_provider.
       upsert_wearable_readings: { Args: { _patient: string; _provider: WearableProvider; _rows: Json }; Returns: number };
       save_wearable_connection: {

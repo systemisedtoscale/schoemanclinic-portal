@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { z } from "zod";
 
+import { CompareChart } from "@/components/trends/compare-chart";
 import { RecordReview } from "@/components/trends/record-review";
 import { TrendRow } from "@/components/trends/trend-parts";
 import { Button } from "@/components/ui/button";
@@ -66,6 +67,17 @@ export default async function PatientTrendsPage({ params, searchParams }: { para
         <section aria-labelledby="review" className="mb-12 flex flex-col gap-4">
           <SectionHeader id="review" title="Worth a " accent="closer look" />
           <RecordReview patientId={record.id} review={review} assistantOn={isAssistantOn()} />
+        </section>
+      ) : null}
+
+      {trends.length > 0 ? (
+        <section id="compare" aria-labelledby="compare-title" className="mb-12 flex scroll-mt-6 flex-col gap-4">
+          <SectionHeader id="compare-title" title="Compare " accent="markers" />
+          <CompareChart
+            series={trends
+              .filter((t) => t.points.length > 0)
+              .map((t) => ({ markerId: t.markerId, name: t.name, category: t.category, unit: t.unit, points: t.points.map((p) => ({ date: p.date, value: p.value })) }))}
+          />
         </section>
       ) : null}
 

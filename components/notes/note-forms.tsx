@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { fillDraftFromTranscript } from "@/lib/ai/note-actions";
 import { archiveDraft, createAndSignNote, createNote, signNote, updateNote, type NoteFormState } from "@/lib/notes/actions";
 import { NO_OPTIONS, OPTION_CHECKS, type TreatmentOptions } from "@/lib/notes/options";
 import {
@@ -25,10 +26,13 @@ import {
   type AdminTask,
   type NoteField,
   type NoteSections,
+  fieldsFor,
 } from "@/lib/notes/structure";
 import { cn } from "@/lib/utils";
 
 const initial: NoteFormState = {};
+const FILL_CONFIRM =
+  "The text of the call goes to Anthropic's assistant with the patient's name, date of birth, clinic reference, address, email and phone taken out first. Other people the patient names, workplaces, places, other doctors, health details about someone else and numbers said aloud in words are not taken out, so the text is reduced, not anonymous. Save the draft first: unsaved changes are lost. The assistant fills only empty boxes, from what was said. Check each one, then sign.";
 
 export type NoteAppointment = { id: string; label: string };
 /** Which shortcuts the person may use: each opens in a new tab, so the note being written is kept. */
@@ -191,8 +195,10 @@ function Fields({
   appointments,
   appointmentId,
   today,
+  sex,
 }: {
   idPrefix: string;
+  sex: string | null;
   title: string;
   sections: NoteSections;
   options: TreatmentOptions;
@@ -222,7 +228,9 @@ function Fields({
 
       {/* The note in sections, as in Dr Schoeman's template: the same questions for every patient. */}
       {NOTE_GROUPS.filter((g) => !g.custom).map((group) => {
-        const single = group.fields.length === 1;
+        // The fields for this patient's sex; one already holding text stays so it is never lost on saving.
+        const fields = group.fields.filter((f) => fieldsFor(group, sex).includes(f) || sections[f.key]);
+        const single = fields.length === 1;
         return (
           <section key={group.key} aria-labelledby={`${idPrefix}-${group.key}-heading`} className="mt-4 flex flex-col gap-3">
             <h3 id={`${idPrefix}-${group.key}-heading`} className="type-card-title">
@@ -231,15 +239,15 @@ function Fields({
             </h3>
             {single && group.key !== "problem" ? (
               <>
-                <Label htmlFor={`${idPrefix}-${group.fields[0]!.key}`} className="sr-only">
-                  {group.fields[0]!.label}
+                <Label htmlFor={`${idPrefix}-${fields[0]!.key}`} className="sr-only">
+                  {fields[0]!.label}
                 </Label>
-                <FieldBox idPrefix={idPrefix} field={group.fields[0]!} value={sections[group.fields[0]!.key] ?? ""} big />
+                <FieldBox idPrefix={idPrefix} field={fields[0]!} value={sections[fields[0]!.key] ?? ""} big />
               </>
             ) : (
               <div className={cn("grid gap-x-4 gap-y-4", !single && "md:grid-cols-2")}>
-                {group.fields.map((field) => (
-                  <div key={field.key} className="flex flex-col gap-1">
+                {fields.map((field) => (
+                  <div key={field.key} className={cn("flex flex-col gap-1", field.wide && "md:col-span-2")}>
                     <Label htmlFor={`${idPrefix}-${field.key}`}>{field.label}</Label>
                     {field.hint && !field.single ? (
                       <span id={`${idPrefix}-${field.key}-hint`} className="type-small text-content-muted">
@@ -285,12 +293,19 @@ export function NewNoteForm({
   defaultAppointmentId,
   shortcuts,
   today,
+  sex,
+  prefill = {},
+  prefillNote,
 }: {
   patientId: string;
+  sex: string | null;
   appointments: NoteAppointment[];
   defaultAppointmentId: string | null;
   shortcuts: NoteShortcuts;
   today: string;
+  /** Boxes already filled, from the patient's questionnaire. */
+  prefill?: NoteSections;
+  prefillNote?: string;
 }) {
   const [saveState, saveAction, saving] = useActionState(createNote, initial);
   const [signState, signAction, signing] = useActionState(createAndSignNote, initial);
@@ -299,7 +314,8 @@ export function NewNoteForm({
     <form action={saveAction} className="flex flex-col gap-4">
       <input type="hidden" name="patientId" value={patientId} />
       <Shortcuts patientId={patientId} shortcuts={shortcuts} />
-      <Fields idPrefix="new-note" title="" sections={{}} options={NO_OPTIONS} appointments={appointments} appointmentId={defaultAppointmentId} today={today} />
+      {prefillNote ? <p className="type-small rounded-card border border-surface-border bg-surface-raised p-5 text-content-muted">{prefillNote}</p> : null}
+      <Fields idPrefix="new-note" sex={sex} title="" sections={prefill} options={NO_OPTIONS} appointments={appointments} appointmentId={defaultAppointmentId} today={today} />
       <FormMessage state={state} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="outline" loading={saving}>
@@ -326,8 +342,13 @@ export function DraftForm({
   appointmentId,
   shortcuts,
   today,
+  sex,
+  canFill = false,
 }: {
+  /** Doctors, nurses and longevity coaches only: the assistant log refuses everyone else. */
+  canFill?: boolean;
   patientId: string;
+  sex: string | null;
   noteId: string;
   title: string;
   body: string;
@@ -342,16 +363,19 @@ export function DraftForm({
   const [saveState, saveAction, saving] = useActionState(updateNote, initial);
   const [signState, signAction, signing] = useActionState(signNote, initial);
   const [discardState, discardAction, discarding] = useActionState(archiveDraft, initial);
-  const state = signState.error || signState.saved ? signState : discardState.error || discardState.saved ? discardState : saveState;
+  const [fillState, fillAction, filling] = useActionState(fillDraftFromTranscript, initial);
+  const state = fillState.error || fillState.saved ? fillState : signState.error || signState.saved ? signState : discardState.error || discardState.saved ? discardState : saveState;
   // A draft linked to an appointment no longer in the list (long past) keeps its link.
+  const hasTranscript = canFill && (sections?.further_notes ?? body).trim().length >= 200;
   const choices = appointmentId && !appointments.some((a) => a.id === appointmentId) ? [{ id: appointmentId, label: "The appointment linked earlier" }, ...appointments] : appointments;
   return (
     <div className="flex flex-col gap-4">
-      <form action={saveAction} className="flex flex-col gap-4">
+      <form action={saveAction} className="flex flex-col gap-4" key={JSON.stringify(sections)}>
         <input type="hidden" name="patientId" value={patientId} />
         <input type="hidden" name="noteId" value={noteId} />
         <Shortcuts patientId={patientId} shortcuts={shortcuts} />
         <Fields
+          sex={sex}
           idPrefix={`draft-${noteId}`}
           title={title}
           sections={sections && Object.keys(sections).length ? sections : { further_notes: body }}
@@ -371,6 +395,15 @@ export function DraftForm({
         </div>
       </form>
       <div className="flex flex-wrap gap-2">
+        {hasTranscript ? (
+          <form action={fillAction}>
+            <input type="hidden" name="patientId" value={patientId} />
+            <input type="hidden" name="noteId" value={noteId} />
+            <ConfirmButton variant="outline" loading={filling} confirmTitle="Fill the boxes from the call?" confirmText={FILL_CONFIRM}>
+              Fill the boxes from the call
+            </ConfirmButton>
+          </form>
+        ) : null}
         <form action={discardAction}>
           <input type="hidden" name="patientId" value={patientId} />
           <input type="hidden" name="noteId" value={noteId} />

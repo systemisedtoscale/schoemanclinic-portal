@@ -11,11 +11,13 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { SUBTYPE_LABEL, type AppointmentSubtype } from "@/lib/booking/formats";
 import { videoLinksFor } from "@/lib/data/appointments";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getMyStaffId } from "@/lib/data/patient-record";
 import { addDays, dayHeading, hasPassed, isDay, londonInstant, londonParts, todayInLondon } from "@/lib/calendar/time";
 import { getDiary, getDiaryPeople, getPossibleDuplicates } from "@/lib/data/diary";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Booking · Clinic Hub" };
@@ -36,8 +38,10 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
   const own = await supabase.from("appointments").select("starts_at, status, bloods_needed, type:appointment_types(needs_bloods)").eq("id", id).maybeSingle();
   let day = own.data ? londonParts(own.data.starts_at).day : isDay(date) ? date : null;
   const videoLink = (await videoLinksFor([id])).get(id) ?? null;
-  const isVideo = (await supabase.from("appointments").select("location:locations(kind), kind:appointment_types(location_kind)").eq("id", id).maybeSingle()).data;
-  const videoWithoutLink = !videoLink && (isVideo?.location?.kind === "video" || isVideo?.kind?.location_kind === "video");
+  const isVideo = (await (await pendingClient()).from("appointments").select("format, subtype, location:locations(kind), kind:appointment_types(location_kind)").eq("id", id).maybeSingle()).data;
+  // A booking made with a format follows it; an older one follows the place it was held at.
+  const isPhone = isVideo?.format === "phone";
+  const videoWithoutLink = !videoLink && (isVideo?.format ? isVideo.format === "video" : isVideo?.location?.kind === "video" || isVideo?.kind?.location_kind === "video");
   if (!day) notFound();
   if (own.data?.status === "cancelled") {
     return (
@@ -88,6 +92,15 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
           </Button>
         ) : null}
       </PageHeader>
+
+      {isPhone && (entry.status === "booked" || entry.status === "confirmed") ? (
+        <div className="mb-6">
+          <Alert>
+            <AlertDescription>This is a telephone appointment. The clinician calls the patient on the number held on their record.</AlertDescription>
+          </Alert>
+        </div>
+      ) : null}
+      {isVideo?.subtype ? <p className="type-small mb-6 text-content-muted">For: {SUBTYPE_LABEL[isVideo.subtype as AppointmentSubtype] ?? isVideo.subtype}.</p> : null}
 
       {videoWithoutLink && (entry.status === "booked" || entry.status === "confirmed") ? (
         <div className="mb-6">

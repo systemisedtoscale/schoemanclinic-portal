@@ -6,6 +6,7 @@ import { clinicianDayEmail } from "@/lib/email/templates/app";
 import { getSiteUrl } from "@/lib/env";
 import { pushTo } from "@/lib/push/send";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingAdmin } from "@/lib/supabase/pending";
 
 /**
  * The evening before, each clinician gets their next day's appointments: an email and a portal
@@ -16,9 +17,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export async function sendTomorrowLists(): Promise<{ clinicians: number; failed: number }> {
   const admin = createAdminClient();
   const tomorrow = addDays(todayInLondon(), 1);
-  const { data, error } = await admin
+  const { data, error } = await pendingAdmin(admin)
     .from("appointments")
-    .select("starts_at, duration_min, type, clinician_id, location:locations(kind, name), kind:appointment_types(location_kind), clinician:staff_profiles(user_id, active, archived_at, profile:profiles(full_name, email, status))")
+    .select("starts_at, duration_min, type, clinician_id, format, location:locations(kind, name), kind:appointment_types(location_kind), clinician:staff_profiles(user_id, active, archived_at, profile:profiles(full_name, email, status))")
     .in("status", ["booked", "confirmed"])
     .gte("starts_at", londonInstant(tomorrow, "00:00"))
     .lt("starts_at", londonInstant(addDays(tomorrow, 1), "00:00"))
@@ -37,8 +38,9 @@ export async function sendTomorrowLists(): Promise<{ clinicians: number; failed:
     const first = rows[0]!.clinician!;
     const diaryUrl = `${siteUrl}/clinic/diary?view=day&date=${tomorrow}&staff=${staffId}`;
     const lines = rows.map((r) => {
-      const video = r.location?.kind === "video" || r.kind?.location_kind === "video";
-      return `${londonParts(r.starts_at).time} · ${r.type} (${r.duration_min} min) · ${video ? "video call" : (r.location?.name ?? "in clinic")}`;
+      const video = r.format ? r.format === "video" : r.location?.kind === "video" || r.kind?.location_kind === "video";
+      const how = r.format === "phone" ? "telephone" : video ? "video call" : (r.location?.name ?? "in clinic");
+      return `${londonParts(r.starts_at).time} · ${r.type} (${r.duration_min} min) · ${how}`;
     });
     try {
       // One notice a day: a second run of the job adds no duplicate.

@@ -16,6 +16,8 @@ export type DocumentRow = {
   sharedAt: string | null;
   /** When the patient or a guardian first opened it. Only filled for the team. */
   openedAt: string | null;
+  /** The consultation letter this is the filed copy of, if it is one. */
+  letterId: string | null;
 };
 
 /**
@@ -27,7 +29,7 @@ export async function listDocuments(patientId: string, { sharedOnly }: { sharedO
   const supabase = await pendingClient();
   let query = supabase
     .from("documents")
-    .select("id, title, kind, report_type, created_at, shared_with_patient, shared_at")
+    .select("id, title, kind, report_type, created_at, shared_with_patient, shared_at, letter_id")
     .eq("patient_id", patientId)
     .is("archived_at", null)
     .order("created_at", { ascending: false })
@@ -45,6 +47,7 @@ export async function listDocuments(patientId: string, { sharedOnly }: { sharedO
     sharedWithPatient: d.shared_with_patient,
     sharedAt: d.shared_at,
     openedAt: opened.get(d.id) ?? null,
+    letterId: d.letter_id,
   }));
 }
 
