@@ -9,6 +9,7 @@ import { AssignCourseForm, UnassignButton } from "@/components/education/forms";
 import { AppointmentsTable } from "@/components/booking/appointments-table";
 import { CancelAppointmentButton } from "@/components/booking/book-slot";
 import { DraftForm, NewNoteForm } from "@/components/notes/note-forms";
+import { prefillFromQuestionnaire } from "@/lib/notes/prefill";
 import { CheckRecordingButton, Recorder } from "@/components/recordings/recorder";
 import { RELATIONSHIP_LABELS } from "@/lib/patients/care-team-labels";
 import { PatientContactForm } from "@/components/patients/contact-form";
@@ -221,6 +222,10 @@ export default async function PatientRecordPage({
   // Paid blood tests with no results yet: shown at the top so nobody misses them.
   const awaited = orders.filter((o) => o.status === "paid" || o.status === "sample_taken");
   const drafts = record.notes.filter((note) => note.status === "draft");
+  // A first note starts from what the patient said in the questionnaire; the doctor checks and signs.
+  const questionnaireForm = forms.find((f) => (f.kind as string) === "questionnaire");
+  const firstNotePrefill = record.notes.length === 0 && questionnaireForm ? prefillFromQuestionnaire(questionnaireForm.answers) : {};
+  const firstNoteDate = questionnaireForm ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" }).format(new Date(questionnaireForm.submittedAt)) : "";
   // For the note form: appointments to link a note to (today's chosen for a new note), and shortcuts.
   const noteAppointments = canWrite && myStaffId ? await getNoteAppointments(record.id) : [];
   const todaysAppointment = noteAppointments.find((a) => todayInLondon(new Date(a.startsAt)) === today)?.id ?? null;
@@ -504,7 +509,7 @@ export default async function PatientRecordPage({
               </div>
             </CardHeader>
             <CardContent>
-              <NewNoteForm patientId={record.id} sex={record.sex} appointments={noteChoices} defaultAppointmentId={todaysAppointment} shortcuts={noteShortcuts} today={today} />
+              <NewNoteForm patientId={record.id} sex={record.sex} appointments={noteChoices} defaultAppointmentId={todaysAppointment} shortcuts={noteShortcuts} today={today} prefill={firstNotePrefill} prefillNote={Object.keys(firstNotePrefill).length ? `Filled in from the medical history questionnaire the patient sent on ${firstNoteDate}. It is what they said, not a finding: check it with them and correct it before you sign.` : undefined} />
             </CardContent>
           </Card>
         ) : null}
@@ -524,6 +529,7 @@ export default async function PatientRecordPage({
             <CardContent>
               {note.authorId === myStaffId ? (
                 <DraftForm
+                  canFill={canWrite}
                   sex={record.sex}
                   patientId={record.id}
                   noteId={note.id}
@@ -642,6 +648,11 @@ export default async function PatientRecordPage({
         <section aria-labelledby="wearables" className="mb-14 flex flex-col gap-5">
           <SectionHeader id="wearables" title="Wearable " accent="readings" />
           {readings.length === 0 ? <EmptyState>The patient has not added any readings.</EmptyState> : <ReadingsTable readings={readings} />}
+          {/* Reserved for continuous glucose monitors (Dr Schoeman, 29 December 2026): no device is connected yet. */}
+          <div className="rounded-card border border-surface-border bg-surface-raised p-5">
+            <p className="type-eyebrow text-content-muted">Continuous glucose monitor</p>
+            <p className="type-body mt-2">Not connected yet. When the clinic chooses a device, the patient&rsquo;s glucose readings will appear here beside their other results.</p>
+          </div>
         </section>
       {environment.length > 0 ? (
         <section aria-labelledby="environment" className="mb-14 flex flex-col gap-5">
