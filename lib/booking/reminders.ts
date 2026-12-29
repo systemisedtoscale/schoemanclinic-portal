@@ -8,6 +8,7 @@ import { addDays, formatDate, formatLongDate, formatMoney } from "@/lib/format";
 import { LAB_ALERT_TO_DEFAULT } from "@/lib/labs/constants";
 import { notifyPatient } from "@/lib/notify/patient";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingAdmin } from "@/lib/supabase/pending";
 
 const WEEKS: Record<string, number> = { bloods_6_weeks: 6, bloods_4_weeks: 4, bloods_2_weeks: 2, bloods_1_week: 1 };
 /** The date by which bloods are taken: this many days before the appointment. */
@@ -75,9 +76,9 @@ async function tellTeam(admin: Admin, rows: Due[]) {
 async function tellPatient(admin: Admin, row: Due): Promise<boolean> {
   const siteUrl = getSiteUrl();
   const [appointment, order] = await Promise.all([
-    admin
+    pendingAdmin(admin)
       .from("appointments")
-      .select("booked_online, clinician_id, type:appointment_types(late_fee_pence), location:locations(name, address, kind), patient:patient_profiles!inner(first_name, user_id)")
+      .select("booked_online, clinician_id, format, type:appointment_types(late_fee_pence), location:locations(name, address, kind), patient:patient_profiles!inner(first_name, user_id)")
       .eq("id", row.appointment_id)
       .maybeSingle(),
     admin.from("lab_orders").select("id").eq("appointment_id", row.appointment_id).in("status", ["sent_to_patient", "paid"]).limit(1).maybeSingle(),
@@ -96,7 +97,7 @@ async function tellPatient(admin: Admin, row: Due): Promise<boolean> {
 
   let message;
   if (row.kind === "three_days") {
-    const where = a.location?.kind === "video" ? "as a virtual appointment, by video" : a.location ? `at ${a.location.address ?? a.location.name}` : "at the clinic";
+    const where = a.format === "phone" ? "as a telephone appointment: your clinician will call you" : a.location?.kind === "video" || a.format === "video" ? "as a virtual appointment, by video" : a.location ? `at ${a.location.address ?? a.location.name}` : "at the clinic";
     message = {
       topic: "appointments" as const,
       notice: { title: "Your appointment is coming up", body: `${day} at ${start.time} UK time.`, link: "/portal" },

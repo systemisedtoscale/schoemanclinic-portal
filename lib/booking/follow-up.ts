@@ -26,10 +26,10 @@ export async function afterChange(appointmentId: string, change: BookingChange |
   const kind: BookingChange = change === true ? "cancelled" : change === false ? "booked" : change;
   try {
     const admin = createAdminClient();
-    const { data: a } = await admin
+    const { data: a } = await pendingAdmin(admin)
       .from("appointments")
       .select(
-        "id, patient_id, starts_at, duration_min, type, external_id, source, booked_online, location:locations(name, kind, address), kindOfType:appointment_types(location_kind), clinician:staff_profiles(user_id, profile:profiles(full_name)), patient:patient_profiles(clinic_ref, first_name, user_id, booked_online_at)",
+        "id, patient_id, starts_at, duration_min, type, external_id, source, booked_online, format, subtype, location:locations(name, kind, address), kindOfType:appointment_types(location_kind), clinician:staff_profiles(user_id, profile:profiles(full_name)), patient:patient_profiles(clinic_ref, first_name, user_id, booked_online_at)",
       )
       .eq("id", appointmentId)
       .maybeSingle();
@@ -37,7 +37,10 @@ export async function afterChange(appointmentId: string, change: BookingChange |
     const clinicianUser = a.clinician?.user_id;
     const clinicianName = a.clinician?.profile?.full_name ?? "your clinician";
     // A video appointment gets a Google Meet call with its calendar event.
-    const isVideo = a.location?.kind === "video" || a.kindOfType?.location_kind === "video";
+    // A booking made with a format follows it: only a video call gets a Google Meet link. Older bookings
+    // follow the place they were held at.
+    const isVideo = a.format ? a.format === "video" : a.location?.kind === "video" || a.kindOfType?.location_kind === "video";
+    const isPhone = a.format === "phone";
     let videoLink: string | null = null;
 
     if (a.source === "clinic_hub") {
@@ -67,8 +70,8 @@ export async function afterChange(appointmentId: string, change: BookingChange |
             const end = londonParts(new Date(Date.parse(a.starts_at) + a.duration_min * 60000).toISOString());
             const input = {
               title: `${a.type} · ${a.patient?.clinic_ref ?? "patient"}`,
-              description: "Booked in Clinic Hub. Open the patient from the Patient list.",
-              location: isVideo ? "" : [a.location?.name, a.location?.address].filter(Boolean).join(", "),
+              description: `Booked in Clinic Hub${isPhone ? " as a telephone appointment: call the patient on the number on their record" : ""}${a.subtype ? ` (${a.subtype.replace("_", " ").replace("combined", "functional medicine and hormones")})` : ""}. Open the patient from the Patient list.`,
+              location: isVideo || isPhone ? "" : [a.location?.name, a.location?.address].filter(Boolean).join(", "),
               start: `${start.day}T${start.time}:00`,
               end: `${end.day}T${end.time}:00`,
             };

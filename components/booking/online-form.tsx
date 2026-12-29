@@ -6,12 +6,13 @@ import { FormMessage } from "@/components/profile/form-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { AppointmentFormat } from "@/lib/booking/formats";
 import { bookOnline, type OnlineBookingState } from "@/lib/booking/online-actions";
 
 const initial: OnlineBookingState = {};
 
 /** The new patient's details for an online booking. */
-export function OnlineBookingForm({ typeId, staffId, startsAt, locationId, turnstileSiteKey }: { typeId: string; staffId: string; startsAt: string; locationId: string | null; turnstileSiteKey: string | null }) {
+export function OnlineBookingForm({ typeId, staffId, startsAt, locationId, format, subtype, turnstileSiteKey }: { typeId: string; staffId: string; startsAt: string; locationId: string | null; format: AppointmentFormat; subtype: string | null; turnstileSiteKey: string | null }) {
   const [state, action, pending] = useActionState(bookOnline, initial);
   return (
     <form action={action} className="flex flex-col gap-5">
@@ -19,6 +20,8 @@ export function OnlineBookingForm({ typeId, staffId, startsAt, locationId, turns
       <input type="hidden" name="staffId" value={staffId} />
       <input type="hidden" name="startsAt" value={startsAt} />
       {locationId ? <input type="hidden" name="locationId" value={locationId} /> : null}
+      <input type="hidden" name="format" value={format} />
+      {subtype ? <input type="hidden" name="subtype" value={subtype} /> : null}
       {/* Left empty by people; filled by bots. */}
       <div className="hidden" aria-hidden>
         <label htmlFor="website">Website</label>

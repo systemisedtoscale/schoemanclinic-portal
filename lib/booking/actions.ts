@@ -7,9 +7,11 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/session";
 import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { afterChange, deliveryLine } from "@/lib/booking/follow-up";
+import { FORMATS, SUBTYPES } from "@/lib/booking/formats";
 import { googleSessionFor, listEvents } from "@/lib/calendar/google";
 import { getSavedCardFor } from "@/lib/data/cards";
 import { isCardSavingOn } from "@/lib/env";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type BookingFormState = { error?: string; saved?: string };
@@ -26,6 +28,8 @@ const bookSchema = z.object({
   typeId: z.uuid(),
   startsAt: z.iso.datetime({ offset: true }),
   locationId: z.uuid().optional(),
+  format: z.enum(FORMATS),
+  subtype: z.enum(SUBTYPES).optional(),
   back: z.enum(["portal", "clinic"]),
 });
 
@@ -39,21 +43,25 @@ export async function bookAppointment(_state: BookingFormState, formData: FormDa
     typeId: formData.get("typeId"),
     startsAt: formData.get("startsAt"),
     locationId: formData.get("locationId") || undefined,
+    format: formData.get("format"),
+    subtype: formData.get("subtype") || undefined,
     back: formData.get("back"),
   });
   if (!parsed.success) return { error: GENERIC_FAILURE };
   const input = parsed.data;
   if (!(await allowAuthAttempt("booking", user.email))) return { error: "Too many bookings at once. Please wait a while and try again." };
-  const supabase = await createClient();
   if (await busyInGoogle(input.staffId, input.typeId, input.startsAt)) {
     return { error: "That time is no longer free in the clinician's calendar. Please choose another." };
   }
-  const { data: appointmentId, error } = await supabase.rpc("book_appointment", {
+  // The database checks that the type offers this format and kind, and that the place suits the format.
+  const { data: appointmentId, error } = await (await pendingClient()).rpc("book_appointment", {
     _patient: input.patientId,
     _staff: input.staffId,
     _type: input.typeId,
     _starts_at: input.startsAt,
     _location: input.locationId,
+    _format: input.format,
+    _subtype: input.subtype,
   });
   if (error) return { error: friendly(error) };
 

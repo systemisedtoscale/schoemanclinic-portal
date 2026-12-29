@@ -5,9 +5,11 @@ import { z } from "zod";
 
 import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { afterChange, patientWasTold, tellTeamPatientNotTold } from "@/lib/booking/follow-up";
+import { FORMATS, SUBTYPES } from "@/lib/booking/formats";
 import { getOnlineClinicians, getOnlineTypes, stillFreeInGoogle } from "@/lib/booking/online";
 import { getTurnstileSecret } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingAdmin } from "@/lib/supabase/pending";
 
 /**
  * Cloudflare Turnstile, when its keys are set: the server asks Cloudflare whether the check on the
@@ -45,6 +47,10 @@ const known = [
   "That clinician cannot be booked.",
   "Choose a time at least a day ahead, within the next three weeks.",
   "That location does not suit this appointment.",
+  "That appointment is not offered in that way.",
+  "Choose where you would like to be seen.",
+  "Choose what the appointment is for.",
+  "That appointment does not ask what it is for.",
   "That time is not available. Please choose another.",
   "That time has just been taken. Please choose another.",
 ];
@@ -64,6 +70,8 @@ export async function bookOnline(_state: OnlineBookingState, formData: FormData)
       staffId: z.uuid(),
       startsAt: z.iso.datetime({ offset: true }),
       locationId: z.uuid().optional(),
+      format: z.enum(FORMATS),
+      subtype: z.enum(SUBTYPES).optional(),
       firstName: z.string().trim().min(1, "Enter your first and last name.").max(80, "Use 80 characters or fewer for each name."),
       lastName: z.string().trim().min(1, "Enter your first and last name.").max(80, "Use 80 characters or fewer for each name."),
       dateOfBirth: z.iso.date("Enter your date of birth."),
@@ -76,6 +84,8 @@ export async function bookOnline(_state: OnlineBookingState, formData: FormData)
       staffId: formData.get("staffId"),
       startsAt: formData.get("startsAt"),
       locationId: formData.get("locationId") || undefined,
+      format: formData.get("format"),
+      subtype: formData.get("subtype") || undefined,
       firstName: formData.get("firstName"),
       lastName: formData.get("lastName"),
       dateOfBirth: formData.get("dateOfBirth"),
@@ -94,7 +104,7 @@ export async function bookOnline(_state: OnlineBookingState, formData: FormData)
   if (!type || !clinician) return { error: "That appointment cannot be booked online." };
   if (!(await stillFreeInGoogle(clinician, input.startsAt, type.durationMin))) return { error: "That time has just been taken. Please choose another." };
 
-  const admin = createAdminClient();
+  const admin = pendingAdmin(createAdminClient());
   const { data, error } = await admin.rpc("book_online", {
     _type: input.typeId,
     _staff: input.staffId,
@@ -106,6 +116,8 @@ export async function bookOnline(_state: OnlineBookingState, formData: FormData)
     _date_of_birth: input.dateOfBirth,
     _email: input.email,
     _phone: input.phone,
+    _format: input.format,
+    _subtype: input.subtype,
   });
   if (error || !data?.[0]) {
     if (error && known.includes(error.message)) return { error: error.message };

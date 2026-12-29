@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isSubtype, type AppointmentFormat, type AppointmentSubtype } from "@/lib/booking/formats";
 import { londonParts } from "@/lib/calendar/time";
 import { formatDayDate } from "@/lib/format";
 import { pendingClient } from "@/lib/supabase/pending";
@@ -15,15 +16,19 @@ export type AppointmentRow = {
   locationName: string | null;
   /** The Google Meet link of a video appointment. */
   videoLink: string | null;
+  /** How it is held; empty for bookings made before formats. */
+  format: AppointmentFormat | null;
+  /** What a follow-up is for, where the type asks. */
+  subtype: AppointmentSubtype | null;
 };
 
 /** One patient's appointments from today on, earliest first. Row-level security decides who may read them. */
 export async function getUpcomingAppointments(patientId: string): Promise<AppointmentRow[]> {
   const supabase = await createClient();
   const [appointments, directory, locations] = await Promise.all([
-    supabase
+    (await pendingClient())
       .from("appointments")
-      .select("id, starts_at, duration_min, type, status, clinician_id, location_id")
+      .select("id, starts_at, duration_min, type, status, clinician_id, location_id, format, subtype")
       .eq("patient_id", patientId)
       .gte("starts_at", new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString())
       .order("starts_at"),
@@ -43,11 +48,13 @@ export async function getUpcomingAppointments(patientId: string): Promise<Appoin
     clinicianName: a.clinician_id ? (names.get(a.clinician_id) ?? null) : null,
     locationName: a.location_id ? (places.get(a.location_id) ?? null) : null,
     videoLink: links.get(a.id) ?? null,
+    format: a.format,
+    subtype: isSubtype(a.subtype) ? a.subtype : null,
   }));
 }
 
 export type BookingOptions = {
-  types: { id: string; name: string; durationMin: number; locationKind: string }[];
+  types: { id: string; name: string; durationMin: number; locationKind: string; formats: AppointmentFormat[]; subtypes: AppointmentSubtype[] }[];
   clinicians: { staffId: string; profileId: string; name: string; role: string }[];
   /** Where an appointment can be: the clinic sites and video. */
   locations: { id: string; name: string; kind: string }[];
@@ -59,7 +66,7 @@ export type BookingOptions = {
  */
 export async function getBookingOptions(patientId: string, asPatient: boolean): Promise<BookingOptions> {
   const supabase = await createClient();
-  let types = supabase.from("appointment_types").select("id, name, duration_min, location_kind").eq("active", true).order("name");
+  let types = (await pendingClient()).from("appointment_types").select("id, name, duration_min, location_kind, formats, subtypes").eq("active", true).order("name");
   if (asPatient) types = types.eq("bookable_by_patients", true);
   const [typeRows, clinicians, locations] = await Promise.all([
     types,
@@ -68,7 +75,14 @@ export async function getBookingOptions(patientId: string, asPatient: boolean): 
   ]);
   if (typeRows.error || clinicians.error) throw new Error("Could not load the booking options.");
   return {
-    types: typeRows.data.map((t) => ({ id: t.id, name: t.name, durationMin: t.duration_min, locationKind: t.location_kind })),
+    types: typeRows.data.map((t) => ({
+      id: t.id,
+      name: t.name,
+      durationMin: t.duration_min,
+      locationKind: t.location_kind,
+      formats: t.formats,
+      subtypes: t.subtypes.filter(isSubtype),
+    })),
     clinicians: clinicians.data
       .filter((c) => c.clinical_role === "doctor" || c.clinical_role === "nurse" || c.clinical_role === "health_coach")
       .map((c) => ({ staffId: c.staff_id, profileId: c.profile_id, name: c.full_name, role: c.clinical_role })),

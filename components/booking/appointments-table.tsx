@@ -1,4 +1,5 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { FORMAT_LABEL, SUBTYPE_LABEL } from "@/lib/booking/formats";
 import { londonParts } from "@/lib/calendar/time";
 import type { AppointmentRow } from "@/lib/data/appointments";
 import { formatDayDate } from "@/lib/format";
@@ -30,10 +31,11 @@ export function AppointmentsTable({ rows, action }: { rows: AppointmentRow[]; ac
             </TableCell>
             <TableCell>
               {row.type} <span className="type-small text-content-muted">({row.durationMin} min)</span>
+              {row.subtype ? <span className="type-small block text-content-muted">{SUBTYPE_LABEL[row.subtype]}</span> : null}
             </TableCell>
             <TableCell>{row.clinicianName ?? "-"}</TableCell>
             <TableCell className="text-content-muted">
-              {row.locationName ?? "-"}
+              {row.format === "phone" ? FORMAT_LABEL.phone : (row.locationName ?? (row.format ? FORMAT_LABEL[row.format] : "-"))}
               {row.videoLink && (row.status === "booked" || row.status === "confirmed") ? (
                 <>
                   {" · "}

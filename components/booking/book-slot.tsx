@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { FormMessage } from "@/components/profile/form-message";
 import { ConfirmButton } from "@/components/ui/confirm-button";
+import type { AppointmentFormat } from "@/lib/booking/formats";
 import { bookAppointment, cancelAppointment, markNoShow, undoNoShow, type BookingFormState } from "@/lib/booking/actions";
 
 const initial: BookingFormState = {};
@@ -15,6 +16,8 @@ export function BookSlotButton(props: {
   typeId: string;
   startsAt: string;
   locationId: string | null;
+  format: AppointmentFormat;
+  subtype: string | null;
   back: "portal" | "clinic";
   label: string;
   ariaLabel: string;
@@ -28,6 +31,8 @@ export function BookSlotButton(props: {
       <input type="hidden" name="typeId" value={props.typeId} />
       <input type="hidden" name="startsAt" value={props.startsAt} />
       {props.locationId ? <input type="hidden" name="locationId" value={props.locationId} /> : null}
+      <input type="hidden" name="format" value={props.format} />
+      {props.subtype ? <input type="hidden" name="subtype" value={props.subtype} /> : null}
       <input type="hidden" name="back" value={props.back} />
       <ConfirmButton
         variant="outline"
