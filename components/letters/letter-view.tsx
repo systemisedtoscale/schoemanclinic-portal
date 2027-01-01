@@ -1,6 +1,7 @@
 import { formatDate } from "@/lib/format";
 import type { Letter } from "@/lib/data/letters";
 import { SECTIONS } from "@/lib/letters/sections";
+import { supplementDetail, supplementTitle } from "@/lib/supplements/links";
 
 /** A letter as it reads. A signed one shows the names copied in when it was signed. */
 export function LetterView({ letter, patientName }: { letter: Letter; patientName: string }) {
@@ -16,10 +17,22 @@ export function LetterView({ letter, patientName }: { letter: Letter; patientNam
         </p>
       </header>
       {content.greeting ? <p className="type-body">{content.greeting}</p> : null}
-      {SECTIONS.filter((section) => content[section.key]).map((section) => (
+      {SECTIONS.filter((section) => content[section.key] || (section.key === "supplements" && letter.supplements.length > 0)).map((section) => (
         <section key={section.key} className="flex flex-col gap-1.5">
           {section.heading ? <h2 className="type-card-title">{section.heading}</h2> : null}
-          <p className="type-body whitespace-pre-wrap">{content[section.key]}</p>
+          {content[section.key] ? <p className="type-body whitespace-pre-wrap">{content[section.key]}</p> : null}
+          {section.key === "supplements" && letter.supplements.length > 0 ? (
+            <ul className="flex flex-col gap-2">
+              {letter.supplements.map((supplement) => (
+                <li key={supplement.id} className="type-body">
+                  <a href={supplement.link} target="_blank" rel="noopener noreferrer">
+                    {supplementTitle(supplement)}
+                  </a>
+                  <span className="block">{supplementDetail(supplement)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
       ))}
       <footer className="type-body flex flex-col">

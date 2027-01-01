@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getGpSending, getLetter, getLetterFiling, hasUnreleasedReport } from "@/lib/data/letters";
 import { getMyStaffId, getPatientRecord } from "@/lib/data/patient-record";
+import { listSupplements } from "@/lib/data/supplements";
 import { isLetterDraftingOn } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 import { writesAboutResults } from "@/lib/letters/sections";
@@ -43,6 +44,7 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
   const unreleased = mayShare ? await hasUnreleasedReport(record.id) : false;
   const held = unreleased && (writesAboutResults(letter.content) || !canWrite);
   const editing = canWrite && letter.status === "draft" && letter.authorId === (await getMyStaffId(user.id));
+  const supplements = editing ? await listSupplements() : [];
   const mayGp = letter.status === "signed" && user.roles.some((r) => r === "doctor" || r === "pa");
   const gpSending = mayGp ? await getGpSending(record.id, letter.id) : null;
 
@@ -72,7 +74,7 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
             <CardTitle>Edit the letter</CardTitle>
           </CardHeader>
           <CardContent>
-            <LetterEditor patientId={record.id} letterId={letter.id} title={letter.title} letterDate={letter.letterDate} content={letter.content} canDraft={Boolean(letter.note) && isLetterDraftingOn()} />
+            <LetterEditor patientId={record.id} letterId={letter.id} title={letter.title} letterDate={letter.letterDate} content={letter.content} supplements={supplements} chosenSupplements={letter.supplements} canDraft={Boolean(letter.note) && isLetterDraftingOn()} />
           </CardContent>
         </Card>
       ) : (

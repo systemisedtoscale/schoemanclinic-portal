@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition, type ChangeEvent } from "react";
 import { Sparkles } from "lucide-react";
 
+import { SupplementPicker } from "@/components/letters/supplement-picker";
 import { FormMessage } from "@/components/profile/form-message";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
@@ -10,8 +11,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import type { Supplement } from "@/lib/data/supplements";
 import { archiveLetter, createLetter, draftLetterFromNote, signLetter, updateLetter, type LetterFormState } from "@/lib/letters/actions";
 import { DEFAULT_OPENING, SECTION_MAX, SECTIONS, type LetterContent } from "@/lib/letters/sections";
+import type { SupplementLink } from "@/lib/supplements/links";
 
 const initial: LetterFormState = {};
 
@@ -68,6 +71,8 @@ export function LetterEditor({
   title,
   letterDate,
   content,
+  supplements,
+  chosenSupplements,
   canDraft = false,
 }: {
   patientId: string;
@@ -75,6 +80,9 @@ export function LetterEditor({
   title: string;
   letterDate: string;
   content: LetterContent;
+  /** The clinic's supplement list, to choose from, and what this letter links to so far. */
+  supplements: Supplement[];
+  chosenSupplements: SupplementLink[];
   /** The letter was started from a note and drafting is switched on. */
   canDraft?: boolean;
 }) {
@@ -146,6 +154,7 @@ export function LetterEditor({
           <div key={section.key} className="flex flex-col gap-1.5">
             <Label htmlFor={`letter-${section.key}`}>{section.label}</Label>
             <Textarea id={`letter-${section.key}`} {...bind(section.key)} maxLength={SECTION_MAX} className={section.rows} />
+            {section.key === "supplements" ? <SupplementPicker list={supplements} chosen={chosenSupplements} /> : null}
           </div>
         ))}
         <div className="flex flex-col gap-1.5">

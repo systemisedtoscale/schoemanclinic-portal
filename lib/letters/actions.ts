@@ -45,7 +45,7 @@ const dateField = z.iso.date("Choose the date of the letter.");
 
 const ids = z.object({ patientId: z.uuid(), letterId: z.uuid() });
 
-function readFields(formData: FormData): { error: string } | { title: string; letter_date: string; content: LetterContent } {
+function readFields(formData: FormData): { error: string } | { title: string; letter_date: string; content: LetterContent; supplement_ids: string[] } {
   const title = titleField.safeParse(read(formData, "title"));
   if (!title.success) return { error: title.error.issues[0]?.message ?? GENERIC_FAILURE };
   const date = dateField.safeParse(read(formData, "letterDate"));
@@ -53,7 +53,10 @@ function readFields(formData: FormData): { error: string } | { title: string; le
   const content = readContent(Object.fromEntries(CONTENT_KEYS.map((key) => [key, read(formData, key).trim()])));
   if (CONTENT_KEYS.some((key) => content[key].length > SECTION_MAX)) return { error: "One part of the letter is too long." };
   if (JSON.stringify(content).length > 90000) return { error: "The letter is too long." };
-  return { title: title.data, letter_date: date.data, content };
+  // Only which products were chosen: the database copies their names, links and codes from the clinic's list.
+  const supplements = z.array(z.uuid()).max(30, "Choose 30 supplements or fewer.").safeParse(formData.getAll("supplementIds"));
+  if (!supplements.success) return { error: supplements.error.issues[0]?.message ?? GENERIC_FAILURE };
+  return { title: title.data, letter_date: date.data, content, supplement_ids: supplements.data };
 }
 
 /** Starts a draft, optionally from a note and a lab report, and opens it. */
@@ -108,7 +111,7 @@ async function save(formData: FormData): Promise<LetterFormState & { ids?: z.inf
   if (!parsed.success) return { error: GENERIC_FAILURE };
   const fields = readFields(formData);
   if ("error" in fields) return fields;
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { data, error } = await supabase.from("letters").update(fields).eq("id", parsed.data.letterId).eq("patient_id", parsed.data.patientId).select("id");
   if (error) return { error: friendly(error) };
   if (!data?.length) return { error: "Only the author can change a draft, and a signed letter cannot be changed." };

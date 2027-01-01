@@ -7,6 +7,7 @@ import { SECTIONS } from "@/lib/letters/sections";
 import { readSignature } from "@/lib/pdf/signature";
 import { buildPdf, type Block } from "@/lib/pdf/writer";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { supplementDetail, supplementTitle } from "@/lib/supplements/links";
 
 /** A signed letter as a PDF, with the author's signature when they have added one and it is asked for. */
 export async function letterPdf(letter: Letter, { withSignature = true } = {}): Promise<{ pdf: Buffer; signed: boolean }> {
@@ -21,9 +22,14 @@ export async function letterPdf(letter: Letter, { withSignature = true } = {}): 
   ];
   if (content.greeting) blocks.push({ text: content.greeting, gap: 14 });
   for (const section of SECTIONS) {
-    if (!content[section.key]) continue;
+    const supplements = section.key === "supplements" ? letter.supplements : [];
+    if (!content[section.key] && supplements.length === 0) continue;
     if (section.heading) blocks.push({ text: section.heading, bold: true, size: 12, gap: 12, keepWithNext: true });
-    blocks.push({ text: content[section.key], gap: section.heading ? 2 : 10 });
+    if (content[section.key]) blocks.push({ text: content[section.key], gap: section.heading ? 2 : 10 });
+    for (const supplement of supplements) {
+      blocks.push({ text: supplementTitle(supplement), link: supplement.link, gap: 6, keepWithNext: true });
+      blocks.push({ text: supplementDetail(supplement) });
+    }
   }
   blocks.push({ text: "Regards,", gap: 18, keepWithNext: true });
   if (signature) blocks.push({ picture: signature, maxWidth: 170, maxHeight: 60, gap: 4 });

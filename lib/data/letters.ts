@@ -4,6 +4,7 @@ import { formatDate, formatRange } from "@/lib/format";
 import { readContent, type LetterContent } from "@/lib/letters/sections";
 import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
+import { readSupplementLinks, type SupplementLink } from "@/lib/supplements/links";
 
 export type LetterRow = {
   id: string;
@@ -17,6 +18,8 @@ export type LetterRow = {
 export type Letter = LetterRow & {
   authorId: string;
   content: LetterContent;
+  /** The supplements the doctor chose, as copied from the clinic's list. */
+  supplements: SupplementLink[];
   signedAt: string | null;
   recipientName: string | null;
   recipientAddress: string | null;
@@ -57,12 +60,12 @@ export async function listLetters(patientId: string): Promise<LetterRow[]> {
 }
 
 export async function getLetter(patientId: string, letterId: string): Promise<Letter | null> {
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const [{ data, error }, names] = await Promise.all([
     supabase
       .from("letters")
       .select(
-        "id, title, letter_date, status, author_id, updated_at, content, signed_at, recipient_name, recipient_address, signer_name, signer_job_title, signer_gmc_number, note:clinical_notes(title, body)",
+        "id, title, letter_date, status, author_id, updated_at, content, supplement_links, signed_at, recipient_name, recipient_address, signer_name, signer_job_title, signer_gmc_number, note:clinical_notes(title, body)",
       )
       .eq("id", letterId)
       .eq("patient_id", patientId)
@@ -81,6 +84,7 @@ export async function getLetter(patientId: string, letterId: string): Promise<Le
     authorName: names.get(data.author_id) ?? "A former team member",
     updatedAt: data.updated_at,
     content: readContent(data.content),
+    supplements: readSupplementLinks(data.supplement_links),
     signedAt: data.signed_at,
     recipientName: data.recipient_name,
     recipientAddress: data.recipient_address,
