@@ -4,7 +4,7 @@ Updated 5 December 2026. This page says where Clinic Hub stands, what we assumed
 
 | Stage | Where it stands |
 | --- | --- |
-| The bloods loop: order, payment, barcode, results, review, release, trend | **Built.** Sending orders to TDL and matching its results wait on TDL |
+| The bloods loop: order, payment, barcode, results, review, release, trend | **Built.** Sending orders to TDL is switched on once it approves the request form |
 | Patient care and the clinic's daily tools | **Built** |
 | Booking and the diary | **Built** |
 | Registration of new patients | **Built** (19 November) |
@@ -134,8 +134,8 @@ We made these choices to keep moving. Each is built as described. If one is wron
 
 | What | Waiting for |
 | --- | --- |
-| Send the electronic order, or the home-kit request, to TDL | TDL's answer on how it takes orders |
-| The request form as a printable PDF with the barcode | TDL accepting our barcode and layout |
+| Send the electronic order, or the home-kit request, to TDL | Built (1 January 2027). TDL sets up its test account |
+| The request form as a printable PDF with the barcode | Built (1 January 2027). TDL approves it |
 | Match a lab's results to the order by its barcode, and check nothing is missing | TDL returning results with our barcode |
 | Bring over patients already in Semble | The clinic deciding when to switch |
 | Claude's reviews and letter drafts, Ask, and Worth a closer look | The clinic's Anthropic account (Waiting list, item 10) |
