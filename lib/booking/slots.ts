@@ -9,7 +9,8 @@ export type DaySlots = { day: string; slots: Slot[] };
 
 const STEP_MIN = 15;
 
-function minutes(time: string): number {
+/** Minutes since midnight of a time such as 09:30. */
+export function minutes(time: string): number {
   const [h, m] = time.split(":").map(Number);
   return h * 60 + m;
 }
@@ -17,20 +18,18 @@ function hhmm(total: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
+export type ClinicianHours = { weekday: number; start_time: string; end_time: string; location_id: string | null };
+/** One clinician's weekly hours, and the times they are busy in Clinic Hub or Google. */
+export type ClinicianTime = { hours: ClinicianHours[]; blocked: [number, number][] };
+
 /**
- * Free slots for one clinician and one appointment type over the next days, in London time. A slot
- * is free when it fits inside the clinician's hours, overlaps none of their live bookings (read
- * without patient details), and overlaps nothing timed in their Google Calendar if they have
- * connected it. The database checks hours and overlaps again when the booking is made.
+ * A clinician's hours and busy times over some days: their live bookings (read without patient
+ * details) and anything timed in their Google Calendar if they have connected it.
  */
-export async function freeSlots(params: { staffId: string; clinicianUserId: string; durationMin: number; fromDay?: string; days?: number }): Promise<DaySlots[]> {
+export async function clinicianTime(params: { staffId: string; clinicianUserId: string; fromDay: string; days: number }): Promise<ClinicianTime> {
   const supabase = await createClient();
-  const today = todayInLondon();
-  const fromDay = params.fromDay && params.fromDay > today ? params.fromDay : today;
-  const days = params.days ?? 14;
-  const toDay = addDays(fromDay, days);
-  const fromIso = londonInstant(fromDay, "00:00");
-  const toIso = londonInstant(toDay, "00:00");
+  const fromIso = londonInstant(params.fromDay, "00:00");
+  const toIso = londonInstant(addDays(params.fromDay, params.days), "00:00");
 
   const [hours, busy] = await Promise.all([
     supabase.from("clinician_availability").select("weekday, start_time, end_time, location_id").eq("staff_id", params.staffId).eq("active", true),
@@ -51,8 +50,20 @@ export async function freeSlots(params: { staffId: string; clinicianUserId: stri
   } catch (error) {
     if (!(error instanceof GoogleDisconnectedError)) console.error("Google busy times not read for booking.");
   }
+  return { hours: hours.data, blocked };
+}
 
-  return computeSlots({ hours: hours.data, blocked, durationMin: params.durationMin, fromDay, days, earliest: Date.now() + 60 * 60 * 1000 });
+/**
+ * Free slots for one clinician and one appointment type over the next days, in London time. A slot
+ * is free when it fits inside the clinician's hours and overlaps none of their busy times. The
+ * database checks hours and overlaps again when the booking is made.
+ */
+export async function freeSlots(params: { staffId: string; clinicianUserId: string; durationMin: number; fromDay?: string; days?: number }): Promise<DaySlots[]> {
+  const today = todayInLondon();
+  const fromDay = params.fromDay && params.fromDay > today ? params.fromDay : today;
+  const days = params.days ?? 14;
+  const time = await clinicianTime({ staffId: params.staffId, clinicianUserId: params.clinicianUserId, fromDay, days });
+  return computeSlots({ ...time, durationMin: params.durationMin, fromDay, days, earliest: Date.now() + 60 * 60 * 1000 });
 }
 
 /**
@@ -60,7 +71,7 @@ export async function freeSlots(params: { staffId: string; clinicianUserId: stri
  * patient booking and the public booking page.
  */
 export function computeSlots(input: {
-  hours: { weekday: number; start_time: string; end_time: string; location_id: string | null }[];
+  hours: ClinicianHours[];
   blocked: [number, number][];
   durationMin: number;
   fromDay: string;

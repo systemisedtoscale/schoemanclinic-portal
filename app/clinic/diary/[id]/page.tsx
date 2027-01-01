@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CalendarDays, Clock, MapPin, UserRound, Video } from "lucide-react";
 import { z } from "zod";
 
+import { AddToWaitingList } from "@/components/admin-lists/forms";
 import { CancelAppointmentButton, NoShowButton, UndoNoShowButton } from "@/components/booking/book-slot";
 import { AppointmentBloodsButton } from "@/components/booking/settings-forms";
 import { MoveAppointmentForm } from "@/components/diary/forms";
@@ -51,6 +52,11 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
           Diary
         </Link>
         <PageHeader eyebrow="Booking" title="This booking is " accent="cancelled" description="It no longer shows in the diary. The clinician's calendar is updated where it is connected." />
+        {user.roles.some((r) => r === "pa" || r === "admin" || r === "doctor") ? (
+          <Link href="/clinic/admin-lists#waiting" className="type-button-label text-content no-underline">
+            See who is waiting for a time
+          </Link>
+        ) : null}
       </>
     );
   }
@@ -214,6 +220,23 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
                 {bloodsNeeded ? "Needed. The patient is reminded until they are in, and the team is told a week before." : "Not needed. No blood test reminders go for this appointment."}
               </p>
               <AppointmentBloodsButton id={entry.id} needed={bloodsNeeded} />
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {entry.canOpen && isPaOrAdmin && open && !hasPassed(entry.startsAt) ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Would another time suit better?</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <p className="type-body">Put them on the waiting list for an earlier or later time. They keep this booking until it is moved.</p>
+              <AddToWaitingList
+                patientId={entry.patientId}
+                appointments={[{ id: entry.id, label: `${entry.type}, ${dayHeading(day)} at ${time}` }]}
+                clinicians={clinicians.map((c) => ({ staffId: c.staffId, name: c.name }))}
+                clinicianId={entry.clinicianId}
+              />
             </CardContent>
           </Card>
         ) : null}
