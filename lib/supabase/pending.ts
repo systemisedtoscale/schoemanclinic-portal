@@ -119,6 +119,14 @@ type ChatTables = {
   chat_saved_messages: { Row: { user_id: string; message_id: string; saved_at: string; removed_at: string | null }; Insert: never; Update: never; Relationships: [] };
   chat_mutes: { Row: { channel_id: string; user_id: string; muted: boolean; updated_at: string }; Insert: never; Update: never; Relationships: [] };
 };
+// 20270115120000_video_link_delivery.sql: joining links made after the booking. Server only.
+type VideoLinkFunctions = {
+  video_links_waiting: { Args: { _clinician_user: string | null; _limit: number }; Returns: { appointment_id: string; clinician_user: string; connected: boolean; has_link: boolean; total: number }[] };
+  save_video_link: { Args: { _appointment: string; _clinician: string; _starts_at: string; _event: string; _link: string | null }; Returns: boolean };
+  claim_video_link: { Args: { _appointment: string; _clinician: string; _starts_at: string; _link: string }; Returns: boolean };
+  mark_video_link_sent: { Args: { _appointment: string; _link: string }; Returns: undefined };
+  clear_calendar_event: { Args: { _appointment: string; _event: string }; Returns: undefined };
+};
 type ChatFunctions = {
   my_chat_conversations: {
     Args: Record<PropertyKey, never>;
@@ -423,7 +431,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: [];
       };
     };
-    Functions: Omit<Pub["Functions"], "book_appointment" | "book_online" | "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & {
+    Functions: Omit<Pub["Functions"], "book_appointment" | "book_online" | "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & VideoLinkFunctions & {
       book_appointment: { Args: { _patient: string; _staff: string; _type: string; _starts_at: string; _location?: string | null; _format?: AppointmentFormat | null; _subtype?: string | null }; Returns: string };
       book_online: {
         Args: { _type: string; _staff: string; _starts_at: string; _location: string | null; _first_name: string; _last_name: string; _date_of_birth: string; _email: string; _phone: string; _format?: AppointmentFormat | null; _subtype?: string | null };

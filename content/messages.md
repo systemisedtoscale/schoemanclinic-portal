@@ -21,6 +21,17 @@ Every email and WhatsApp message Clinic Hub sends, in the order a patient meets 
 
 When a new patient books online, the email adds: before the appointment the clinic will be in touch to confirm your details and invite you to your portal, and a line to say if it was not them.
 
+For a video appointment, the email and WhatsApp add the Google Meet link: "It is a video call. Join it with Google Meet at the time of your appointment." When no link could be made yet they say instead: "It is a video call. We will send you the link to join before your appointment." (new wording, January 2027: please confirm it). The same lines are used when an appointment moves.
+
+### The link for a video appointment
+
+**When:** the link could only be made after the booking, for example because the clinician connected their Google Calendar later. **To:** the patient. **Status:** Built. New wording: please confirm it.
+
+> **Email.** Subject: *The link for your video appointment*
+> Dear [first name], here is the link for your video appointment with [doctor] on [day, date, time]. Please use it in place of any link sent before. It is a video call. Join it with Google Meet at the time of your appointment.
+>
+> **WhatsApp.** Hello [first name], here is the link for your video appointment with [doctor] on [day, date, time]: [link]. Please use it in place of any link sent before.
+
 ### Appointment moved or cancelled
 
 **When:** the team moves or cancels an appointment. **To:** the patient. **Status:** Built.
@@ -120,7 +131,7 @@ No WhatsApp: the person has no account yet.
 >
 > **Your card details.** Your card is held securely by our payment provider, Stripe, and is never stored by the clinic. It is only used for charges described in our booking terms.
 >
-> **WhatsApp.** Hello [first name], we look forward to seeing you on [day, date] at [time] UK time. To move or cancel, we need at least 48 hours' notice, not counting weekends and UK bank holidays. Reply here or call +44 (0)20 3006 3224.
+> **WhatsApp.** Hello [first name], we look forward to seeing you on [day, date] at [time] UK time. [For a video call: It is a video call: join at the time from [link].] To move or cancel, we need at least 48 hours' notice, not counting weekends and UK bank holidays. Reply here or call +44 (0)20 3006 3224.
 
 ### Short policy for the end of every email
 
@@ -233,12 +244,21 @@ An amber or red answer alerts the team (red also the patient's doctors), without
 
 ### A prescription is running out
 
-**When:** three weeks before a supply ends, checked daily. **To:** the patient. **Status:** Built.
+**When:** two weeks before a supply ends, checked daily. **To:** the patient. **Status:** Built. The second wording is new: please confirm it.
+
+With no visit to a doctor on or before the day it runs out:
 
 > **Email.** Subject: *Time to request your repeat prescription*
-> Dear [first name], one of your prescriptions runs out within the next three weeks. Please request a repeat in your portal now, so there is time to prepare it and send it to you.
+> Dear [first name], one of your prescriptions runs out within the next two weeks. Please request a repeat in your portal now, so there is time to prepare it and send it to you.
 >
-> **WhatsApp.** Hello [first name], one of your prescriptions runs out within three weeks. Please request a repeat in your portal.
+> **WhatsApp.** Hello [first name], one of your prescriptions runs out within two weeks. Please request a repeat in your portal.
+
+With a visit to a doctor booked on or before that day:
+
+> **Email.** Subject: *Your prescription and your next appointment*
+> Dear [first name], one of your prescriptions runs out within the next two weeks. You have an appointment with a doctor before then and can talk about your next supply at that visit. If your plans change, please contact the clinic.
+>
+> **WhatsApp.** Hello [first name], one of your prescriptions runs out within two weeks. You have an appointment with a doctor before then and can talk about your next supply at that visit. If your plans change, please contact the clinic.
 
 ### A prescription by email
 

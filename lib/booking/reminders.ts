@@ -78,7 +78,7 @@ async function tellPatient(admin: Admin, row: Due): Promise<boolean> {
   const [appointment, order] = await Promise.all([
     pendingAdmin(admin)
       .from("appointments")
-      .select("booked_online, clinician_id, format, type:appointment_types(late_fee_pence), location:locations(name, address, kind), patient:patient_profiles!inner(first_name, user_id)")
+      .select("booked_online, clinician_id, format, video_link, type:appointment_types(late_fee_pence), location:locations(name, address, kind), patient:patient_profiles!inner(first_name, user_id)")
       .eq("id", row.appointment_id)
       .maybeSingle(),
     admin.from("lab_orders").select("id").eq("appointment_id", row.appointment_id).in("status", ["sent_to_patient", "paid"]).limit(1).maybeSingle(),
@@ -101,8 +101,8 @@ async function tellPatient(admin: Admin, row: Due): Promise<boolean> {
     message = {
       topic: "appointments" as const,
       notice: { title: "Your appointment is coming up", body: `${day} at ${start.time} UK time.`, link: "/portal" },
-      email: threeDayReminderEmail({ siteUrl, firstName, clinicianName, day, time: start.time ?? "", where, fee: isCardSavingOn() && a.type?.late_fee_pence ? formatMoney(a.type.late_fee_pence) : null }),
-      whatsapp: `Hello ${firstName}, we look forward to seeing you on ${day} at ${start.time} UK time. To move or cancel, we need at least 48 hours' notice, not counting weekends and UK bank holidays. Reply here or call +44 (0)20 3006 3224.`,
+      email: threeDayReminderEmail({ siteUrl, firstName, clinicianName, day, time: start.time ?? "", where, fee: isCardSavingOn() && a.type?.late_fee_pence ? formatMoney(a.type.late_fee_pence) : null, videoLink: a.video_link }),
+      whatsapp: `Hello ${firstName}, we look forward to seeing you on ${day} at ${start.time} UK time.${a.video_link ? ` It is a video call: join at the time from ${a.video_link}.` : ""} To move or cancel, we need at least 48 hours' notice, not counting weekends and UK bank holidays. Reply here or call +44 (0)20 3006 3224.`,
     };
   } else {
     const weeks = WEEKS[row.kind];

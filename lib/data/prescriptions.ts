@@ -1,7 +1,8 @@
 import "server-only";
 
 import { addDays, daysBetween, londonDate } from "@/lib/format";
-import { requestStage, type RequestStage, type RequestStatus } from "@/lib/prescriptions/constants";
+import { requestStage, RUN_OUT_WARNING_DAYS, type RequestStage, type RequestStatus } from "@/lib/prescriptions/constants";
+import { firstDoctorVisit, isCoveredByVisit } from "@/lib/prescriptions/cover";
 import { createClient } from "@/lib/supabase/server";
 
 export type CurrentMedicine = {
@@ -109,6 +110,107 @@ export async function hasUpcomingAppointment(patientId: string): Promise<boolean
     .limit(1);
   if (error) return false;
   return data.length > 0;
+}
+
+/** The patient's next visit with a doctor, or null. Clinicians' roles come from the directory anyone signed in may read. */
+export async function getNextDoctorVisit(patientId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const [visits, directory] = await Promise.all([
+    supabase.from("appointments").select("starts_at, clinician_id").eq("patient_id", patientId).in("status", ["booked", "confirmed"]).gte("starts_at", new Date().toISOString()).order("starts_at").limit(50),
+    supabase.rpc("get_staff_directory"),
+  ]);
+  if (visits.error || directory.error) return null;
+  const roles = new Map(directory.data.map((d) => [d.staff_id, d.clinical_role]));
+  return firstDoctorVisit(visits.data.map((v) => ({ startsAt: v.starts_at, role: v.clinician_id ? (roles.get(v.clinician_id) ?? null) : null })));
+}
+
+export type RunningOut = {
+  medicationId: string;
+  patientId: string;
+  patientName: string;
+  clinicRef: string;
+  medicine: string;
+  runOut: string;
+  daysLeft: number;
+  /** The next visit with a doctor, always after the run-out date here. Null when none is booked. */
+  doctorVisitAt: string | null;
+  /** An open repeat request that includes it. */
+  requestId: string | null;
+};
+
+/** A supply that ended longer ago than this is taken as no longer in use and left off the list. */
+const RAN_OUT_DAYS = 14;
+
+/**
+ * For the team: prescriptions that run out within two weeks, or did in the last two, with no visit to a
+ * doctor on or before that day, so a doctor can consider a bridging supply. Read through the person's own
+ * session, so each sees the patients they can open. Null when it could not be read, never an all-clear.
+ */
+export async function getRunningOutBeforeVisit(): Promise<RunningOut[] | null> {
+  const supabase = await createClient();
+  const today = londonDate();
+  const from = addDays(today, -RAN_OUT_DAYS);
+  const to = addDays(today, RUN_OUT_WARNING_DAYS);
+  const due: Omit<RunningOut, "doctorVisitAt" | "requestId">[] = [];
+  const PAGE = 1000;
+  for (let start = 0; ; start += PAGE) {
+    const page = await supabase
+      .from("medications")
+      .select("id, patient_id, name, start_date, supply_days, patient:patient_profiles!medications_patient_id_fkey!inner(first_name, last_name, clinic_ref, archived_at)")
+      .eq("kind", "prescription")
+      .eq("status", "active")
+      .is("archived_at", null)
+      .is("patient.archived_at", null)
+      .order("id")
+      .range(start, start + PAGE - 1);
+    if (page.error) return null;
+    for (const m of page.data) {
+      const runOut = addDays(m.start_date, m.supply_days);
+      if (runOut < from || runOut > to) continue;
+      due.push({
+        medicationId: m.id,
+        patientId: m.patient_id,
+        patientName: `${m.patient.first_name} ${m.patient.last_name}`,
+        clinicRef: m.patient.clinic_ref,
+        medicine: m.name,
+        runOut,
+        daysLeft: daysBetween(today, runOut),
+      });
+    }
+    if (page.data.length < PAGE) break;
+  }
+  if (due.length === 0) return [];
+
+  const [visits, open] = await Promise.all([
+    supabase
+      .from("appointments")
+      .select("patient_id, starts_at, clinician:staff_profiles(clinical_role)")
+      .in("patient_id", [...new Set(due.map((m) => m.patientId))])
+      .in("status", ["booked", "confirmed"])
+      .gte("starts_at", new Date().toISOString())
+      .order("starts_at"),
+    supabase
+      .from("repeat_request_items")
+      .select("medication_id, request:repeat_requests!inner(id, status, cancelled_at, created_at)")
+      .in(
+        "medication_id",
+        due.map((m) => m.medicationId),
+      )
+      .in("request.status", ["requested", "approved", "sent_to_pharmacy"])
+      .is("request.cancelled_at", null)
+      // The same six weeks as the patient's reminder (lib/prescriptions/reminders.ts).
+      .gte("request.created_at", new Date(Date.now() - 42 * 86_400_000).toISOString()),
+  ]);
+  if (visits.error || open.error) return null;
+  const requests = new Map(open.data.map((row) => [row.medication_id, row.request.id]));
+  return due
+    .map((m) => ({
+      ...m,
+      doctorVisitAt: firstDoctorVisit(visits.data.filter((v) => v.patient_id === m.patientId).map((v) => ({ startsAt: v.starts_at, role: v.clinician?.clinical_role ?? null }))),
+      requestId: requests.get(m.medicationId) ?? null,
+    }))
+    .filter((m) => !isCoveredByVisit(m.runOut, m.doctorVisitAt))
+    .sort((a, b) => a.runOut.localeCompare(b.runOut) || a.patientName.localeCompare(b.patientName));
 }
 
 type RequestRow = {

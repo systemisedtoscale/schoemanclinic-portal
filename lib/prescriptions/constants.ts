@@ -5,8 +5,11 @@ export type RequestStatus = Database["public"]["Enums"]["request_status"];
 /** The fee in pence. The database sets the same default (repeat_requests.fee_pence). */
 export const REPEAT_FEE_PENCE = 3000;
 export const MAX_REQUEST_ITEMS = 10;
-/** Patients are reminded, on the home screen and by email, this many days before a supply runs out. */
-export const RUN_OUT_WARNING_DAYS = 21;
+/**
+ * Patients are reminded, on the home screen and by email, this many days before a supply runs out, and the
+ * team sees those no doctor will see in time. Two weeks (clinic decision, January 2027; three weeks before that).
+ */
+export const RUN_OUT_WARNING_DAYS = 14;
 /** Who hears that a repeat has been paid for, when PRESCRIPTIONS_ALERT_TO is not set. */
 export const PRESCRIPTIONS_ALERT_TO_DEFAULT = "info@theschoemanclinic.com";
 

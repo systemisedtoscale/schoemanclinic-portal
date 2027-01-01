@@ -246,9 +246,9 @@ export default async function PortalHomePage() {
                 <span className="font-medium text-status-warning">
                   {runningLow.daysLeft > 1 ? `${runningLow.daysLeft} days left.` : runningLow.daysLeft === 1 ? "1 day left." : "Your supply has run out."}
                 </span>{" "}
-                Request a repeat now so it arrives in time.
+                {runningLow.seenFirst ? "You have an appointment with a doctor before it runs out and can talk about your next supply then." : "Request a repeat now so it arrives in time."}
               </CardDescription>
-              {patient.can_act ? (
+              {patient.can_act && !runningLow.seenFirst ? (
                 <CardActions>
                   <Button variant="secondary" size="sm" asChild>
                     <Link href="/portal/prescriptions/new">Request a repeat</Link>

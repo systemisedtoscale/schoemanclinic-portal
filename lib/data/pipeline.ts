@@ -2,6 +2,7 @@ import "server-only";
 
 import { addDays, isoWeekday, todayInLondon } from "@/lib/calendar/time";
 import { CONTACT_TAGS } from "@/lib/contacts/constants";
+import { missingVideoLinks } from "@/lib/data/appointments";
 import { getContactInbox, getPatientInbox } from "@/lib/data/patient-messages";
 import { contactsAddedSince } from "@/lib/ghl/client";
 import { BRIDGE_PAID_TAG } from "@/lib/offers/bridge";
@@ -74,6 +75,8 @@ export type VisitCheck = {
 export async function getVisitChecks(): Promise<VisitCheck[] | null> {
   const { data, error } = await (await pendingClient()).rpc("before_visit_checks");
   if (error) return null;
+  const withoutLink = await missingVideoLinks(data.map((r) => r.appointment_id));
+  if (!withoutLink) return null;
   return data.map((r) => ({
     appointmentId: r.appointment_id,
     patientId: r.patient_id,
@@ -81,6 +84,7 @@ export async function getVisitChecks(): Promise<VisitCheck[] | null> {
     startsAt: r.starts_at,
     type: r.appointment_type,
     missing: [
+      withoutLink.has(r.appointment_id) ? "No video link" : "",
       r.consent_missing ? "Consent form not signed" : "",
       r.identity_unchecked ? "Photo ID not checked" : "",
       r.bloods_missing ? "Bloods not in" : "",
