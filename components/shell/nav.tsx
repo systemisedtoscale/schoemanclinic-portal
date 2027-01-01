@@ -59,7 +59,7 @@ type NavItem = {
   /** Set only for screens that exist. The rest show as disabled with "Coming soon". */
   href?: string;
   /** The counts shown on the item, added together. */
-  countKeys?: readonly ("review" | "imports" | "messages" | "patientMessages" | "questions" | "flags")[];
+  countKeys?: readonly ("review" | "imports" | "messages" | "patientMessages" | "questions" | "flags" | "library")[];
   /** Other pages on which the item shows as current (a page it links to from its own). */
   alsoCurrent?: readonly string[];
   /** Shown only to people who hold one of these roles. Everyone sees an item with none set. */
@@ -69,7 +69,7 @@ type NavItem = {
 type NavGroup = { eyebrow?: string; items: NavItem[] };
 
 export type PortalKind = "patient" | "clinic";
-export type NavCounts = { review: number; imports: number; messages?: number; patientMessages?: number; questions?: number; flags?: number };
+export type NavCounts = { review: number; imports: number; messages?: number; patientMessages?: number; questions?: number; flags?: number; library?: number };
 
 const NAV: Record<PortalKind, NavGroup[]> = {
   patient: [
@@ -135,7 +135,7 @@ const NAV: Record<PortalKind, NavGroup[]> = {
         { label: "Letters", icon: FileText, href: "/clinic/letters" },
         { label: "Contacts", icon: Contact, href: "/clinic/contacts", roles: ["doctor", "nurse", "pa", "admin"] },
         { label: "Ask", icon: Sparkles, href: "/clinic/ask", roles: ["doctor", "nurse", "health_coach"] },
-        { label: "Library", icon: Library, href: "/clinic/library" },
+        { label: "Library", icon: Library, href: "/clinic/library", countKeys: ["library"] },
         { label: "Research", icon: LineChart, href: "/clinic/research", roles: ["doctor", "admin"] },
         { label: "Prescriptions", icon: Pill, href: "/clinic/prescriptions", roles: ["doctor", "pa", "admin"] },
         { label: "Supplements", icon: Leaf, href: "/clinic/supplements" },

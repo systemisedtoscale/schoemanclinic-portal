@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { HOUSE_RULES } from "@/lib/ai/claude";
-import { libraryBlock, libraryForAi } from "@/lib/ai/library";
+import { libraryBlock, libraryForAi, libraryHref } from "@/lib/ai/library";
 import { recordForAi, type RecordSource } from "@/lib/ai/record";
 import { REVIEW_KINDS, REVIEW_KIND_LABELS } from "@/lib/ai/review-kinds";
 import type { Database } from "@/lib/database.types";
@@ -56,7 +56,7 @@ export async function buildReview(patientId: string, client: SupabaseClient<Pend
   const [record, trends, docs, guidance] = await Promise.all([
     recordForAi(patientId, { anonymous: true, client }),
     getPatientTrends(patientId, client as unknown as SupabaseClient<Database>),
-    libraryForAi(["protocol", "guide", "research", "other"], 200_000, client),
+    libraryForAi(["protocol", "prescription", "guide", "training", "research", "other"], 200_000, client),
     feedbackGuidance(client),
   ]);
   if (!record) return null;
@@ -73,7 +73,7 @@ export async function buildReview(patientId: string, client: SupabaseClient<Pend
     .slice(0, 60_000);
   const sources = new Map(record.sources);
   if (trendLines) sources.set("T", { id: "T", label: "Every result over time", href: `${base}/trends` });
-  docs.forEach((d, i) => sources.set(`K${i + 1}`, { id: `K${i + 1}`, label: `Library: ${d.title}`, href: "/clinic/library" }));
+  docs.forEach((d, i) => sources.set(`K${i + 1}`, { id: `K${i + 1}`, label: `Library: ${d.title}`, href: libraryHref(d) }));
   const library = libraryBlock(docs);
   return {
     system: [
