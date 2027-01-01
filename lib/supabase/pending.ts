@@ -698,7 +698,8 @@ export type PendingDatabase = Omit<Database, "public"> & {
       set_conversation_handler: { Args: { _contact: string; _staff: string | null }; Returns: undefined };
       contact_unread_count: { Args: Record<PropertyKey, never>; Returns: number };
       mark_contact_messages_read: { Args: { _contact: string }; Returns: undefined };
-      claim_emails_to_check: { Args: { _limit: number }; Returns: { conversation: string; message_ids: string[] }[] };
+      claim_emails_to_check: { Args: { _limit: number }; Returns: { contact: string; conversation: string; message_ids: string[] }[] };
+      store_ghl_email_thread: { Args: { _contact: string; _thread: string; _emails: Json }; Returns: number };
       confirm_email_directions: { Args: { _messages: Json }; Returns: number };
       claim_ghl_import_run: { Args: { _gap_seconds: number }; Returns: boolean };
       ghl_import_progress_for_admin: { Args: Record<PropertyKey, never>; Returns: { cursor_ms: number | null; finished_at: string | null }[] };

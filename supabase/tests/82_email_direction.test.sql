@@ -42,5 +42,22 @@ select throws_ok($$ select * from public.claim_emails_to_check(10) $$, '42501', 
 select throws_ok($$ select public.confirm_email_directions('[]') $$, '42501', null, 'or say which way an email went');
 reset role;
 select ok(not has_function_privilege('anon', 'public.confirm_email_directions(jsonb)', 'execute'), 'nor can anyone signed out');
+
+-- A thread: the clinic wrote first and the patient replied. Only the first was copied, as received.
+select pg_temp.become_server();
+select is(public.store_ghl_messages('ghl_thread_82', format('[{"id":"t1","conversation":"c83","channel":"email","direction":"inbound","subject":"Your plan","body":"From the clinic","sent_at":"%1$s"},
+  {"id":"t2","conversation":"c83","channel":"email","direction":"inbound","subject":"Other","body":"Text nobody has","sent_at":"%1$s"}]', now() - interval '2 days')::jsonb), 2, 'two threads stand under their own ids');
+select is(public.store_ghl_email_thread('ghl_thread_82', 't1', format('[
+  {"id":"t1a","known":true,"conversation":"c83","channel":"email","direction":"outbound","subject":"Your plan","body":"From the clinic","sent_at":"%1$s"},
+  {"id":"t1b","known":true,"conversation":"c83","channel":"email","direction":"inbound","subject":"Re: Your plan","body":"My reply","sent_at":"%2$s"}]', now() - interval '2 days', now() - interval '1 day')::jsonb), 1, 'the missing reply is stored');
+select is(public.store_ghl_email_thread('ghl_thread_82', 't2', format('[
+  {"id":"t2a","known":true,"conversation":"c83","channel":"email","direction":"outbound","body":"Something else","sent_at":"%1$s"}]', now() - interval '2 days')::jsonb), 1, 'a thread whose text differs adds its email');
+select is(public.store_ghl_email_thread('ghl_thread_82', 't1', format('[
+  {"id":"t1a","known":true,"conversation":"c83","channel":"email","direction":"outbound","body":"From the clinic","sent_at":"%1$s"}]', now())::jsonb), 0, 'running again stores nothing twice');
+reset role;
+select results_eq($$ select ghl_message_id, direction, body from public.patient_messages where ghl_contact_id = 'ghl_thread_82' order by ghl_message_id $$,
+  $$ values ('t1a'::text, 'outbound'::text, 'From the clinic'::text), ('t1b', 'inbound', 'My reply'), ('t2', 'inbound', 'Text nobody has'), ('t2a', 'outbound', 'Something else') $$,
+  'the clinic''s email is sent, the reply is received, and unmatched text is kept as received');
+select ok(not has_function_privilege('authenticated', 'public.store_ghl_email_thread(text, text, jsonb)', 'execute'), 'staff cannot store a thread');
 select * from finish();
 rollback;
