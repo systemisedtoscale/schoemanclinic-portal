@@ -309,9 +309,30 @@ type AdminListFunctions = {
   log_admin_lists_view: { Args: Record<PropertyKey, never>; Returns: undefined };
 };
 
+/** A paid blood test order as TDL needs it (20270126120000_tdl_orders.sql). */
+type TdlRequest = {
+  barcode: string; clinic_ref: string; surname: string; forename: string; date_of_birth: string; sex: string | null; panel_code: string;
+  panel_name: string; tubes: string | null; fasting: boolean; sample_date: string | null; clinical_notes: string | null; ordered_by: string; ordered_at: string;
+};
+
 export type PendingDatabase = Omit<Database, "public"> & {
   public: Omit<Pub, "Tables" | "Functions"> & {
-    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments" | "appointment_types" | "clinical_notes" | "patient_registrations" | "consents"> & ChatTables & AdminListTables & CheckInTables & ResearchAndReferralTables & {
+    Tables: Omit<Tables, "consents" | "lab_panels" | "letters" | "patient_profiles" | "documents" | "appointments" | "appointment_types" | "clinical_notes" | "patient_registrations"> & ChatTables & AdminListTables & CheckInTables & ResearchAndReferralTables & {
+      lab_panels: {
+        Row: Tables["lab_panels"]["Row"] & { send_to_tdl: boolean };
+        Insert: Tables["lab_panels"]["Insert"] & { send_to_tdl?: boolean };
+        Update: Tables["lab_panels"]["Update"] & { send_to_tdl?: boolean };
+        Relationships: Tables["lab_panels"]["Relationships"];
+      };
+      tdl_order_messages: {
+        Row: {
+          lab_order_id: string; patient_id: string; status: "sending" | "sent" | "failed"; reason: "name" | "details" | "notes" | "upload" | null;
+          attempts: number; claimed_at: string; sent_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       patient_registrations: {
         Row: Omit<Tables["patient_registrations"]["Row"], "already_tried"> & {
           already_tried: string | null;
@@ -750,6 +771,10 @@ export type PendingDatabase = Omit<Database, "public"> & {
       ghl_import_progress_for_admin: { Args: Record<PropertyKey, never>; Returns: { cursor_ms: number | null; finished_at: string | null }[] };
       ghl_import_state: { Args: Record<PropertyKey, never>; Returns: { cursor_ms: number | null; finished_at: string | null }[] };
       save_ghl_import: { Args: { _cursor_ms: number | null; _finished: boolean }; Returns: undefined };
+      tdl_request_form: { Args: { _order: string }; Returns: TdlRequest[] };
+      claim_tdl_order: { Args: { _order: string }; Returns: TdlRequest[] };
+      finish_tdl_order: { Args: { _order: string; _reason: string | null }; Returns: undefined };
+      tdl_orders_to_send: { Args: Record<PropertyKey, never>; Returns: { lab_order_id: string }[] };
       settle_cloudrx_send: { Args: { _id: string; _order: number | null; _by: string }; Returns: undefined };
     };
   };

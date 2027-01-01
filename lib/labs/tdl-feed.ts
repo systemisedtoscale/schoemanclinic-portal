@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import type { Json } from "@/lib/database.types";
+import { azure, blobUrl, containerUrl } from "@/lib/labs/azure";
 import { Hl7Error, holdReason, parseHl7Result } from "@/lib/labs/hl7";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pendingAdmin } from "@/lib/supabase/pending";
@@ -18,7 +19,6 @@ import { pendingAdmin } from "@/lib/supabase/pending";
  * secret: Vercel, marked Sensitive. TDL_AZURE_RESULTS_PREFIX, optional, is the folder TDL writes to.
  */
 
-const TIMEOUT_MS = 15_000;
 const MAX_FILE_BYTES = 2_000_000;
 const PAGE = 100;
 const MAX_PAGES = 5;
@@ -26,38 +26,7 @@ const MAX_PAGES = 5;
 export type FeedRun = { read: number; imported: number; waiting: number; duplicates: number; unreadable: number };
 
 export function isTdlFeedConfigured(): boolean {
-  return containerUrl() !== null;
-}
-
-/** The container address, only if it is an https Azure Blob address with a signature. */
-function containerUrl(): URL | null {
-  const raw = process.env.TDL_AZURE_RESULTS_URL;
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "https:" || !url.hostname.endsWith(".blob.core.windows.net") || !url.searchParams.get("sig")) return null;
-    if (url.pathname.split("/").filter(Boolean).length !== 1) return null;
-    return url;
-  } catch {
-    return null;
-  }
-}
-
-function blobUrl(container: URL, name: string): string {
-  const url = new URL(container);
-  url.pathname = `${url.pathname.replace(/\/$/, "")}/${name.split("/").map(encodeURIComponent).join("/")}`;
-  return url.toString();
-}
-
-async function azure(url: string, method: "GET" | "DELETE"): Promise<Response> {
-  return fetch(url, {
-    method,
-    headers: { "x-ms-version": "2021-12-02" },
-    cache: "no-store",
-    // The address carries the signature: never follow it elsewhere.
-    redirect: "error",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
+  return containerUrl(process.env.TDL_AZURE_RESULTS_URL) !== null;
 }
 
 const xmlText = (v: string) => v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
@@ -116,7 +85,7 @@ async function freshFirst(admin: ReturnType<typeof pendingAdmin>, names: string[
  */
 export async function collectTdlResults(budgetMs = 20_000): Promise<FeedRun> {
   const run: FeedRun = { read: 0, imported: 0, waiting: 0, duplicates: 0, unreadable: 0 };
-  const container = containerUrl();
+  const container = containerUrl(process.env.TDL_AZURE_RESULTS_URL);
   if (!container) return run;
   const deadline = Date.now() + budgetMs;
   let names: string[];

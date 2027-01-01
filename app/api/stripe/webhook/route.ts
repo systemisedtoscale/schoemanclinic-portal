@@ -4,6 +4,7 @@ import { z } from "zod";
 import { handleCardSaved } from "@/lib/cards/webhook";
 import { handleBridgePaid } from "@/lib/offers/bridge-paid";
 import { isStripeConfigured } from "@/lib/env";
+import { sendTdlOrder } from "@/lib/labs/tdl-orders";
 import { announceOrderPaid } from "@/lib/orders/notify";
 import { announceRequest } from "@/lib/prescriptions/notify";
 import { verifyStripeSignature } from "@/lib/stripe/client";
@@ -225,7 +226,7 @@ export async function POST(request: NextRequest) {
       }
     }
     await admin.from("webhook_events").update({ status: "processed", processed_at: new Date().toISOString() }).eq("id", eventRowId);
-    if (paidOrder.data) await announceOrderPaid(orderId);
+    if (paidOrder.data) await Promise.all([announceOrderPaid(orderId), sendTdlOrder(orderId)]);
     return new NextResponse(null, { status: 200 });
   }
   if (!requestId) return new NextResponse(null, { status: 200 });
