@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 
 import { FormMessage } from "@/components/profile/form-message";
 import { ConfirmButton } from "@/components/ui/confirm-button";
+import { sendToContact, type ContactFormState } from "@/lib/contacts/actions";
 import { sendLetterToGp, shareLetter, type ShareLetterState } from "@/lib/letters/share-actions";
 
 const initial: ShareLetterState = {};
@@ -42,6 +43,30 @@ export function SendToGpForm({ patientId, letterId, gp }: { patientId: string; l
       <div>
         <ConfirmButton variant="outline" loading={pending} confirmTitle="Send this letter to the GP?" confirmText={`It goes as a PDF to ${gp}. The patient agreed to letters going to their GP.`} confirmLabel="Send">
           Send to the GP
+        </ConfirmButton>
+      </div>
+      <FormMessage state={state} />
+    </form>
+  );
+}
+
+/** Emails a signed referral letter to its consultant, through the same route as anything sent to a contact. */
+export function SendToConsultantForm({ patientId, letterId, contact }: { patientId: string; letterId: string; contact: { id: string; name: string; email: string } }) {
+  const [state, action, pending] = useActionState<ContactFormState, FormData>(sendToContact, {});
+  return (
+    <form action={action} className="flex flex-col gap-2">
+      <input type="hidden" name="patientId" value={patientId} />
+      <input type="hidden" name="letterId" value={letterId} />
+      <input type="hidden" name="contactId" value={contact.id} />
+      <div>
+        <ConfirmButton
+          variant="outline"
+          loading={pending}
+          confirmTitle="Send this letter to the consultant?"
+          confirmText={`It goes as a PDF to ${contact.name} at ${contact.email}, with the patient's name and date of birth in the email. Check the address is right.`}
+          confirmLabel="Send"
+        >
+          Send to the consultant
         </ConfirmButton>
       </div>
       <FormMessage state={state} />

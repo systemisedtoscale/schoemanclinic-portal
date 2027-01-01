@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 const listClass = "flex flex-col divide-y divide-surface-border border border-surface-border";
 
-/** The folders of the menu, in order. "Consultation letters" are the clinic's own, written and signed here. */
+/** The folders of the menu, in order. Consultation and referral letters written here are listed in their own folder; referrals filed as documents join theirs. */
 export const LETTER_FOLDERS = [
   { key: "consultation", label: "Consultation letters" },
   { key: "previous", label: "Previous letters" },
@@ -39,7 +39,7 @@ const FOLDER_KIND: Record<Exclude<LetterFolder, "consultation" | "patient">, Upl
 const EMPTY: Record<LetterFolder, string> = {
   consultation: "No consultation letters yet.",
   previous: "No previous letters filed.",
-  referral: "No referral letters filed.",
+  referral: "No referral letters yet.",
   consultants: "No letters from other consultants filed yet.",
   patient: "The patient has not uploaded any records.",
 };
@@ -47,7 +47,7 @@ const EMPTY: Record<LetterFolder, string> = {
 /**
  * Letters and records on the overview, one menu for every kind: the clinic's own consultation letters, earlier
  * letters, referrals, letters received from other consultants, and what the patient uploaded. A document can be
- * shared with the patient from here; a consultation letter is opened first, where it is read and shared.
+ * shared with the patient from here; a letter written in Clinic Hub is opened first, where it is read, shared and sent.
  */
 export function LettersSection({
   patientId,
@@ -68,8 +68,11 @@ export function LettersSection({
   const real = documents.filter((d) => !d.reportType);
   // A signed consultation letter is filed as a document when shared; that copy belongs to the letter, not to "previous".
   const filed = new Map(real.filter((d) => d.letterId).map((d) => [d.letterId as string, d]));
-  const inFolder = (key: LetterFolder) => (key === "consultation" ? letters.length : real.filter((d) => !d.letterId && d.kind === FOLDER_KIND[key]).length);
-  const shownDocuments = folder === "consultation" ? [] : real.filter((d) => !d.letterId && d.kind === FOLDER_KIND[folder]);
+  const lettersIn = (key: LetterFolder) => letters.filter((l) => l.kind === key);
+  const documentsIn = (key: LetterFolder) => (key === "consultation" ? [] : real.filter((d) => !d.letterId && d.kind === FOLDER_KIND[key]));
+  const shownLetters = lettersIn(folder);
+  const shownDocuments = documentsIn(folder);
+  const unread = lettersFailed && (folder === "consultation" || folder === "referral");
   // Staff can add to these folders; patient uploads come from the patient.
   const mayAdd = canManage && (folder === "previous" || folder === "referral" || folder === "consultants");
 
@@ -91,52 +94,47 @@ export function LettersSection({
               f.key === folder ? "border-secondary-border bg-surface-selected" : "border-surface-border bg-surface-raised",
             )}
           >
-            {f.label} <span className="text-content-muted">({inFolder(f.key)})</span>
+            {f.label} <span className="text-content-muted">({lettersIn(f.key).length + documentsIn(f.key).length})</span>
           </Link>
         ))}
       </nav>
 
-      {folder === "consultation" ? (
-        lettersFailed ? (
-          <EmptyState>The consultation letters could not be loaded. Please reload the page.</EmptyState>
-        ) : letters.length === 0 ? (
-          <EmptyState>{EMPTY.consultation}</EmptyState>
-        ) : (
-          <ul className={listClass}>
-            {letters.map((letter) => {
-              const copy = filed.get(letter.id);
-              return (
-                <li key={letter.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                  <Link href={`/clinic/patients/${patientId}/letters/${letter.id}`} className="text-content underline underline-offset-2">
-                    {formatDate(letter.letterDate)} · {letter.title}
-                  </Link>
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="type-small text-content-muted">{letter.authorName}</span>
-                    {letter.status === "signed" ? (
-                      <Badge variant="neutral">
-                        <Lock className="size-3" aria-hidden /> Signed
-                      </Badge>
+      {unread ? <EmptyState>The {folder} letters could not be loaded. Please reload the page.</EmptyState> : null}
+      {!unread && shownLetters.length + shownDocuments.length === 0 ? <EmptyState>{EMPTY[folder]}</EmptyState> : null}
+      {shownLetters.length > 0 ? (
+        <ul className={listClass}>
+          {shownLetters.map((letter) => {
+            const copy = filed.get(letter.id);
+            return (
+              <li key={letter.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <Link href={`/clinic/patients/${patientId}/letters/${letter.id}`} className="text-content underline underline-offset-2">
+                  {formatDate(letter.letterDate)} · {letter.title}
+                </Link>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="type-small text-content-muted">{letter.authorName}</span>
+                  {letter.status === "signed" ? (
+                    <Badge variant="neutral">
+                      <Lock className="size-3" aria-hidden /> Signed
+                    </Badge>
+                  ) : (
+                    <Badge variant="neutral">Draft</Badge>
+                  )}
+                  {letter.status === "signed" ? (
+                    copy?.sharedWithPatient ? (
+                      <Badge variant="neutral">Shared with the patient</Badge>
                     ) : (
-                      <Badge variant="neutral">Draft</Badge>
-                    )}
-                    {letter.status === "signed" ? (
-                      copy?.sharedWithPatient ? (
-                        <Badge variant="neutral">Shared with the patient</Badge>
-                      ) : (
-                        <Link href={`/clinic/patients/${patientId}/letters/${letter.id}`} className="type-small text-content">
-                          Open to share
-                        </Link>
-                      )
-                    ) : null}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )
-      ) : shownDocuments.length === 0 ? (
-        <EmptyState>{EMPTY[folder]}</EmptyState>
-      ) : (
+                      <Link href={`/clinic/patients/${patientId}/letters/${letter.id}`} className="type-small text-content">
+                        {letter.kind === "referral" ? "Open to send" : "Open to share"}
+                      </Link>
+                    )
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {shownDocuments.length > 0 ? (
         <ul className={listClass}>
           {shownDocuments.map((d) => {
             const manageable = canManage && (UPLOAD_KINDS as readonly string[]).includes(d.kind);
@@ -163,7 +161,7 @@ export function LettersSection({
             );
           })}
         </ul>
-      )}
+      ) : null}
 
       {mayAdd ? (
         <Card>

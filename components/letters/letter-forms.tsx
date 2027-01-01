@@ -3,7 +3,9 @@
 import { useActionState, useState, useTransition, type ChangeEvent } from "react";
 import { Sparkles } from "lucide-react";
 
+import { ConsultantPicker } from "@/components/letters/consultant-picker";
 import { SupplementPicker } from "@/components/letters/supplement-picker";
+import { useKeptSelect } from "@/components/letters/use-kept-select";
 import { FormMessage } from "@/components/profile/form-message";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm-button";
@@ -11,24 +13,65 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import type { ContactRow } from "@/lib/data/contacts";
 import type { Supplement } from "@/lib/data/supplements";
 import { archiveLetter, createLetter, draftLetterFromNote, signLetter, updateLetter, type LetterFormState } from "@/lib/letters/actions";
-import { DEFAULT_OPENING, SECTION_MAX, SECTIONS, type LetterContent } from "@/lib/letters/sections";
+import { DEFAULT_OPENING, LETTER_KIND_LABELS, LETTER_KINDS, readLetterKind, REFERRAL_GREETING, SECTION_MAX, sectionsFor, type LetterContent, type LetterKind } from "@/lib/letters/sections";
 import type { SupplementLink } from "@/lib/supplements/links";
 
 const initial: LetterFormState = {};
 
 type Choice = { id: string; label: string };
 
-export function NewLetterForm({ patientId, appointmentId = null, notes, reports }: { patientId: string; appointmentId?: string | null; notes: Choice[]; reports: Choice[] }) {
+const TITLES: Record<LetterKind, string> = { consultation: "Your consultation", referral: "Referral letter" };
+
+export function NewLetterForm({
+  patientId,
+  appointmentId = null,
+  kind: startKind = "consultation",
+  notes,
+  reports,
+}: {
+  patientId: string;
+  appointmentId?: string | null;
+  kind?: LetterKind;
+  notes: Choice[];
+  reports: Choice[];
+}) {
   const [state, action, pending] = useActionState(createLetter, initial);
+  const [kind, setKind] = useState(startKind);
+  const [title, setTitle] = useState(TITLES[startKind]);
+  const kindSelect = useKeptSelect(kind);
   return (
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="patientId" value={patientId} />
+      <input type="hidden" name="kind" value={kind} />
       {appointmentId ? <input type="hidden" name="appointmentId" value={appointmentId} /> : null}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="new-letter-title">Title</Label>
-        <Input id="new-letter-title" name="title" defaultValue="Your consultation" maxLength={200} required />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="new-letter-kind">Kind of letter</Label>
+          <Select
+            id="new-letter-kind"
+            ref={kindSelect}
+            value={kind}
+            onChange={(event) => {
+              const next = readLetterKind(event.target.value);
+              // The suggested title follows the kind, unless the doctor has written their own.
+              setTitle((current) => (current === TITLES[kind] ? TITLES[next] : current));
+              setKind(next);
+            }}
+          >
+            {LETTER_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {LETTER_KIND_LABELS[k]}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="new-letter-title">Title</Label>
+          <Input id="new-letter-title" name="title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required />
+        </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
@@ -68,24 +111,33 @@ export function NewLetterForm({ patientId, appointmentId = null, notes, reports 
 export function LetterEditor({
   patientId,
   letterId,
+  kind,
   title,
   letterDate,
   content,
+  consultants,
+  contactId,
   supplements,
   chosenSupplements,
   canDraft = false,
 }: {
   patientId: string;
   letterId: string;
+  kind: LetterKind;
   title: string;
   letterDate: string;
   content: LetterContent;
+  /** For a referral: the specialists and doctors to choose from, and the one chosen so far. */
+  consultants: ContactRow[];
+  contactId: string | null;
   /** The clinic's supplement list, to choose from, and what this letter links to so far. */
   supplements: Supplement[];
   chosenSupplements: SupplementLink[];
   /** The letter was started from a note and drafting is switched on. */
   canDraft?: boolean;
 }) {
+  const referral = kind === "referral";
+  const sections = sectionsFor(kind);
   // One state for the three actions, so the message shown is always the latest one.
   const [state, run, pending] = useActionState(
     (previous: LetterFormState, next: { action: typeof updateLetter; formData: FormData }) => next.action(previous, next.formData),
@@ -102,10 +154,17 @@ export function LetterEditor({
       setFields((current) => ({ ...current, [name]: value }));
     },
   });
+  // The greeting follows the consultant until the doctor writes their own.
+  const greetConsultant = (next: ContactRow | null, previous: ContactRow | null) =>
+    setFields((current) => {
+      const greeting = (current.greeting ?? "").trim();
+      const suggested = greeting === "" || greeting === REFERRAL_GREETING || (previous !== null && greeting === `Dear ${previous.name},`);
+      return suggested ? { ...current, greeting: next ? `Dear ${next.name},` : REFERRAL_GREETING } : current;
+    });
   const [drafting, startDrafting] = useTransition();
   const [draftMessage, setDraftMessage] = useState<LetterFormState>({});
   const draft = () => {
-    const written = SECTIONS.some((s) => s.key !== "blood_results" && (fields[s.key] ?? "").trim() !== "" && !(s.key === "summary" && fields[s.key]?.trim() === DEFAULT_OPENING));
+    const written = sections.some((s) => s.key !== "blood_results" && (fields[s.key] ?? "").trim() !== "" && !(s.key === "summary" && fields[s.key]?.trim() === DEFAULT_OPENING));
     if (written && !window.confirm("Replace what is written in the letter with a new draft? Blood results are kept.")) return;
     setDraftMessage({});
     startDrafting(async () => {
@@ -114,9 +173,13 @@ export function LetterEditor({
         setDraftMessage({ error: result.error ?? "The draft could not be written. Please try again." });
         return;
       }
-      const sections = result.sections;
-      setFields((current) => ({ ...current, ...sections }));
-      setDraftMessage({ saved: "Drafted from the note into the parts below. Read and correct every part, then save or sign." });
+      const drafted = result.sections;
+      setFields((current) => ({ ...current, ...drafted }));
+      setDraftMessage({
+        saved: referral
+          ? "Drafted from the note into the parts below. A part the note does not cover is left empty for you. Read and correct every part, then save or sign."
+          : "Drafted from the note into the parts below. Read and correct every part, then save or sign.",
+      });
     });
   };
   return (
@@ -146,15 +209,16 @@ export function LetterEditor({
             <Input id="letter-date" type="date" {...bind("letterDate")} required />
           </div>
         </div>
+        {referral ? <ConsultantPicker list={consultants} chosenId={contactId} onChoose={greetConsultant} /> : null}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="letter-greeting">Greeting</Label>
           <Input id="letter-greeting" {...bind("greeting")} maxLength={200} />
         </div>
-        {SECTIONS.map((section) => (
+        {sections.map((section) => (
           <div key={section.key} className="flex flex-col gap-1.5">
             <Label htmlFor={`letter-${section.key}`}>{section.label}</Label>
             <Textarea id={`letter-${section.key}`} {...bind(section.key)} maxLength={SECTION_MAX} className={section.rows} />
-            {section.key === "supplements" ? <SupplementPicker list={supplements} chosen={chosenSupplements} /> : null}
+            {!referral && section.key === "supplements" ? <SupplementPicker list={supplements} chosen={chosenSupplements} /> : null}
           </div>
         ))}
         <div className="flex flex-col gap-1.5">
@@ -162,7 +226,8 @@ export function LetterEditor({
           <Input id="letter-qualifications" {...bind("qualifications")} maxLength={300} />
         </div>
         <p className="type-small text-content-muted">
-          Empty parts are left out. Signing saves what is on screen and makes the letter final. It adds your name, job title and GMC number. Signing does not send it to the patient.
+          Empty parts are left out. Signing saves what is on screen and makes the letter final. It adds your name, job title and GMC number.{" "}
+          {referral ? "It also adds the consultant's details and the patient's name, date of birth and address. Signing does not send it to the consultant." : "Signing does not send it to the patient."}
         </p>
         <FormMessage state={state} />
         <div className="flex flex-wrap gap-2">

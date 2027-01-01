@@ -244,7 +244,7 @@ export default async function PatientRecordPage({
     canBill ? (noteAppointments.length ? Promise.resolve(noteAppointments) : getNoteAppointments(record.id)) : Promise.resolve([]),
   ]);
   const sendableDocuments = documents.filter((d) => d.kind !== "lab_report").map((d) => ({ id: d.id, label: `${d.title} (${formatDate(d.createdAt)})` }));
-  const signedLetters = sendLetters.filter((l) => l.status === "signed").map((l) => ({ id: l.id, label: `${l.title} (${formatDate(l.letterDate)})` }));
+  const signedLetters = sendLetters.filter((l) => l.status === "signed").map((l) => ({ id: l.id, label: `${l.title}${l.kind === "referral" && l.recipientName ? `, to ${l.recipientName}` : ""} (${formatDate(l.letterDate)})` }));
   const CHARGE_WORDS = { draft: "Not sent", sent: "Waiting for payment", paid: "Paid", cancelled: "Cancelled", expired: "Link expired" } as const;
   const signed = record.notes.filter((note) => note.status === "signed");
 
