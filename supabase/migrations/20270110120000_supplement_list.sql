@@ -60,6 +60,23 @@ comment on column public.letters.supplement_links is 'Each chosen supplement as 
 -- The author's own update policy and the lock on signed letters cover it. supplement_links is not granted.
 grant update (supplement_ids) on public.letters to authenticated;
 
+-- The chosen supplements as the list has them now, in the order chosen. One that is archived is left out.
+create function private.current_supplement_links(_ids uuid[])
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(
+    jsonb_build_object('id', s.id, 'name', s.name, 'brand', s.brand, 'supplier', s.supplier, 'link', s.link, 'code', s.discount_code)
+    order by chosen.place
+  ), '[]'::jsonb)
+  from unnest(_ids) with ordinality as chosen (id, place)
+  join public.supplements s on s.id = chosen.id and s.archived_at is null;
+$$;
+comment on function private.current_supplement_links(uuid[]) is 'What a letter copies for the supplements chosen in it. Signing compares the copy with this.';
+
 create function private.letter_supplement_links()
 returns trigger
 language plpgsql
@@ -72,14 +89,7 @@ begin
   ) then
     raise exception 'A supplement you chose is no longer on the list. Remove it from the letter and save again.' using errcode = '22023';
   end if;
-  new.supplement_links := coalesce((
-    select jsonb_agg(
-      jsonb_build_object('id', s.id, 'name', s.name, 'brand', s.brand, 'supplier', s.supplier, 'link', s.link, 'code', s.discount_code)
-      order by chosen.place
-    )
-    from unnest(new.supplement_ids) with ordinality as chosen (id, place)
-    join public.supplements s on s.id = chosen.id
-  ), '[]'::jsonb);
+  new.supplement_links := private.current_supplement_links(new.supplement_ids);
   return new;
 end;
 $$;
@@ -88,4 +98,4 @@ comment on function private.letter_supplement_links() is 'Trigger: copies the ch
 create trigger letters_supplement_links before insert or update of supplement_ids on public.letters
   for each row execute function private.letter_supplement_links();
 
-revoke all on function private.letter_supplement_links() from public, anon, authenticated;
+revoke all on function private.current_supplement_links(uuid[]), private.letter_supplement_links() from public, anon, authenticated;

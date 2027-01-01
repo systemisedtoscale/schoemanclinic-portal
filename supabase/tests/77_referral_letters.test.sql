@@ -87,7 +87,7 @@ select pg_temp.become('a0000000-0000-4000-8000-000000000001');
 select lives_ok($$ select public.sign_letter((select id from public.letters where title = 'Referral 77')) $$, 'its author signs it');
 select is((select recipient_name from public.letters where title = 'Referral 77'), 'Dr Test Cardiologist', 'addressed to the consultant');
 select is((select recipient_address from public.letters where title = 'Referral 77'), E'Adult cardiology\nExample Hospital\n1 Example Street, London', 'with their speciality, hospital and address');
-select is((select patient_details from public.letters where title = 'Referral 77'), E'Eleanor Hart\nDate of birth: 14 March 1974\nUnited Kingdom', 'and says who it is about');
+select is((select patient_details from public.letters where title = 'Referral 77'), E'Eleanor Hart\nDate of birth: 14 March 1974\n1 Example Mews, London, W1G 0AA, United Kingdom', 'and says who it is about');
 
 select lives_ok($$ select public.sign_letter((select id from public.letters where title = 'Consultation 77')) $$, 'a consultation letter is signed as before');
 select is((select recipient_name from public.letters where title = 'Consultation 77'), 'Eleanor Hart', 'addressed to the patient');

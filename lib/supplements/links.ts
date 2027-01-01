@@ -29,6 +29,12 @@ export function readSupplementLinks(value: unknown): SupplementLink[] {
   });
 }
 
+/** Do two letters' worth of links read the same: the same products, in order, with the same details? */
+export function sameSupplementLinks(a: unknown, b: unknown): boolean {
+  const flat = (value: unknown) => JSON.stringify(readSupplementLinks(value).map((s) => [s.id, s.name, s.brand, s.supplier, s.link, s.code]));
+  return flat(a) === flat(b);
+}
+
 /** The words the link is on: the product and, when there is one, its brand. */
 export function supplementTitle({ name, brand }: { name: string; brand: string | null }): string {
   return brand ? `${name}, ${brand}` : name;

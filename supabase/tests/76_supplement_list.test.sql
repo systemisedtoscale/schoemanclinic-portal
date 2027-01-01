@@ -60,7 +60,12 @@ select throws_ok($$ update public.letters set supplement_ids = array[gen_random_
 select lives_ok($$ update public.supplements set archived_at = now() where name = 'Test Zinc' $$, 'one is taken off the list');
 select throws_ok($$ update public.letters set supplement_ids = supplement_ids where title = 'Letter 76' $$, '22023', null, 'the draft then asks for it to be removed');
 select lives_ok($$ update public.letters set supplement_ids = array[(select id from public.supplements where name = 'Test Magnesium')] where title = 'Letter 76' $$, 'once removed it saves');
-select lives_ok($$ select public.sign_letter((select id from public.letters where title = 'Letter 76')) $$, 'and is signed');
+select lives_ok($$ update public.supplements set discount_code = 'CHANGED' where name = 'Test Magnesium' $$, 'its code then changes on the list');
+select throws_like($$ select public.sign_letter((select id from public.letters where title = 'Letter 76')) $$, 'A supplement in this letter has changed%', 'so the letter is not signed with the old one');
+select lives_ok($$ update public.supplements set discount_code = 'EXAMPLE', archived_at = now() where name = 'Test Magnesium' $$, 'the code is put back, and the product taken off the list');
+select throws_like($$ select public.sign_letter((select id from public.letters where title = 'Letter 76')) $$, 'A supplement in this letter has changed%', 'nor is it signed with a product off the list');
+select lives_ok($$ update public.supplements set archived_at = null where name = 'Test Magnesium' $$, 'the product returns to the list');
+select lives_ok($$ select public.sign_letter((select id from public.letters where title = 'Letter 76')) $$, 'and the letter, matching the list again, is signed');
 select lives_ok($$ update public.supplements set link = 'https://elsewhere.example.test/', discount_code = 'NEW' where name = 'Test Magnesium' $$, 'the list changes later');
 select is((select supplement_links -> 0 ->> 'code' from public.letters where title = 'Letter 76'), 'EXAMPLE', 'the signed letter does not');
 select results_eq($$ with changed as (update public.letters set supplement_ids = '{}' where title = 'Letter 76' returning 1) select count(*)::int from changed $$, $$ values (0) $$, 'nor can anyone change it');

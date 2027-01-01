@@ -17,6 +17,7 @@ import { libraryForAi } from "@/lib/ai/library";
 import { unprintableCharacter } from "@/lib/pdf/writer";
 import { CONTENT_KEYS, DEFAULT_OPENING, LETTER_KINDS, readContent, REFERRAL_GREETING, SECTION_MAX, type LetterContent } from "@/lib/letters/sections";
 import { createClient } from "@/lib/supabase/server";
+import { sameSupplementLinks } from "@/lib/supplements/links";
 
 export type LetterFormState = { error?: string; saved?: string };
 
@@ -65,11 +66,30 @@ function readFields(formData: FormData): { error: string } | { title: string; le
   return { ...fields, contact_id: contact || null };
 }
 
-/** A referral cannot be corrected once signed, so a character its PDF cannot print is found before signing. */
-async function unprintableInReferral({ patientId, letterId }: z.infer<typeof ids>): Promise<string | null> {
+/**
+ * A referral cannot be corrected once signed, so a character its PDF cannot print is found before signing:
+ * in the text, and in what signing adds about the consultant, the patient and the signer.
+ */
+async function unprintableInReferral({ patientId, letterId }: z.infer<typeof ids>, signer: { staffId: string; fullName: string | null }): Promise<string | null> {
   const letter = await getLetter(patientId, letterId);
   if (!letter || letter.kind !== "referral") return null;
-  return unprintableCharacter([letter.recipientName, letter.recipientAddress, ...Object.values(letter.content)].filter(Boolean).join("\n"));
+  const supabase = await createClient();
+  const [patient, staff] = await Promise.all([
+    supabase.from("patient_profiles").select("first_name, last_name, address_line1, address_line2, city, postcode, country").eq("id", patientId).single(),
+    supabase.from("staff_profiles").select("job_title, gmc_number").eq("id", signer.staffId).single(),
+  ]);
+  if (patient.error || staff.error) return "The letter could not be checked before signing. Please try again.";
+  const places: [string, (string | null)[]][] = [
+    ["in the letter. Please replace it", [letter.title, ...Object.values(letter.content)]],
+    ["in the consultant's details. Please replace it under Contacts", [letter.recipientName, letter.recipientAddress]],
+    ["in the patient's name or address. Please ask a PA to change it on their record", Object.values(patient.data)],
+    ["in your name, job title or GMC number. Please ask an admin to change it under Team and settings", [signer.fullName, staff.data.job_title, staff.data.gmc_number]],
+  ];
+  for (const [place, texts] of places) {
+    const character = unprintableCharacter(texts.filter(Boolean).join("\n"));
+    if (character) return `The PDF cannot print the character "${character}" ${place}, then sign.`;
+  }
+  return null;
 }
 
 /** Starts a draft, optionally from a note and a lab report, and opens it. */
@@ -123,16 +143,16 @@ export async function createLetter(_state: LetterFormState, formData: FormData):
   redirect(`/clinic/patients/${patientId.data}/letters/${data.id}`);
 }
 
-async function save(formData: FormData): Promise<LetterFormState & { ids?: z.infer<typeof ids> }> {
+async function save(formData: FormData): Promise<LetterFormState & { ids?: z.infer<typeof ids>; supplementLinks?: unknown }> {
   const parsed = ids.safeParse({ patientId: read(formData, "patientId"), letterId: read(formData, "letterId") });
   if (!parsed.success) return { error: GENERIC_FAILURE };
   const fields = readFields(formData);
   if ("error" in fields) return fields;
   const supabase = await pendingClient();
-  const { data, error } = await supabase.from("letters").update(fields).eq("id", parsed.data.letterId).eq("patient_id", parsed.data.patientId).select("id");
+  const { data, error } = await supabase.from("letters").update(fields).eq("id", parsed.data.letterId).eq("patient_id", parsed.data.patientId).select("id, supplement_links");
   if (error) return { error: friendly(error) };
   if (!data?.length) return { error: "Only the author can change a draft, and a signed letter cannot be changed." };
-  return { ids: parsed.data };
+  return { ids: parsed.data, supplementLinks: data[0]?.supplement_links };
 }
 
 function refresh({ patientId, letterId }: z.infer<typeof ids>) {
@@ -150,13 +170,22 @@ export async function updateLetter(_state: LetterFormState, formData: FormData):
 
 /** Saves the text on screen, then signs it, so what is signed is exactly what the author sees. */
 export async function signLetter(_state: LetterFormState, formData: FormData): Promise<LetterFormState> {
-  await requireDoctor();
+  const signer = await requireDoctor();
   const result = await save(formData);
   if (!result.ids) return { error: result.error };
-  const character = await unprintableInReferral(result.ids);
-  if (character) {
+  // Saving copies the supplements from the list again: if one changed since the page was opened, the doctor looks first.
+  let seen: unknown = [];
+  try {
+    seen = JSON.parse(read(formData, "supplementsSeen") || "[]");
+  } catch {
+    // Unreadable counts as nothing seen.
+  }
+  const problem = sameSupplementLinks(seen, result.supplementLinks)
+    ? await unprintableInReferral(result.ids, signer)
+    : "A supplement's name, supplier, link or discount code has changed since you opened this letter. Check the supplements again, then sign.";
+  if (problem) {
     refresh(result.ids);
-    return { error: `Saved, not signed. The character "${character}" cannot be printed in a letter. Please replace it, here or in the consultant's details under Contacts.` };
+    return { error: `Saved, not signed. ${problem}` };
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("sign_letter", { _letter: result.ids.letterId });

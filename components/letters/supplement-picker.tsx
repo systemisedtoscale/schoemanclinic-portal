@@ -10,6 +10,8 @@ import { supplementDetail, supplementTitle, type SupplementLink } from "@/lib/su
 
 const MAX = 30;
 
+const seen = (s: Supplement | undefined): SupplementLink[] => (s ? [{ id: s.id, name: s.name, brand: s.brand, supplier: s.supplier, link: s.link, code: s.discountCode }] : []);
+
 /**
  * The supplements a letter links to, chosen one at a time by the doctor from the clinic's list.
  * Nothing is chosen for them. The choice is saved with the draft; the database copies the links.
@@ -31,6 +33,8 @@ export function SupplementPicker({ list, chosen }: { list: Supplement[]; chosen:
       {ids.map((id) => (
         <input key={id} type="hidden" name="supplementIds" value={id} />
       ))}
+      {/* What the doctor sees here, so signing can tell when the list has changed since. */}
+      <input type="hidden" name="supplementsSeen" value={JSON.stringify(ids.flatMap((id) => seen(byId.get(id))))} />
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="letter-supplement-choice">Supplements to link to, with the clinic&apos;s discount codes</Label>
         <div className="flex flex-wrap items-center gap-2">
@@ -71,7 +75,15 @@ export function SupplementPicker({ list, chosen }: { list: Supplement[]; chosen:
             return (
               <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <div className="min-w-0">
-                  <p className="type-body">{title}</p>
+                  <p className="type-body">
+                    {current ? (
+                      <a href={current.link} target="_blank" rel="noopener noreferrer">
+                        {title}
+                      </a>
+                    ) : (
+                      title
+                    )}
+                  </p>
                   {current ? (
                     <p className="type-small text-content-muted">
                       {supplementDetail({ supplier: current.supplier, code: current.discountCode })}

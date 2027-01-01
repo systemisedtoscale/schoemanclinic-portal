@@ -54,6 +54,7 @@ revoke all on function private.letter_recipient_check() from public, anon, authe
 
 -- Signing, as before for a consultation letter. A referral also needs its consultant, still in the
 -- address book, and no mark left by drafting; it takes the consultant's and the patient's details.
+-- Any letter's supplement links must still be what the clinic's list says.
 create or replace function private.sign_letter(_letter uuid)
 returns void
 language plpgsql
@@ -95,6 +96,11 @@ begin
       and jsonb_typeof(part.value) = 'string' and btrim(part.value #>> '{}', E' \t\r\n') <> ''
   ) then
     raise exception 'Write the letter before signing it.' using errcode = '22023';
+  end if;
+  -- Held until the letter is signed, so the list cannot change in between.
+  perform 1 from public.supplements s where s.id = any (l.supplement_ids) for share;
+  if l.supplement_links <> private.current_supplement_links(l.supplement_ids) then
+    raise exception 'A supplement in this letter has changed or is no longer on the list. Save the letter, check its supplements, then sign.' using errcode = '22023';
   end if;
   if l.kind = 'referral' then
     select * into c from public.contacts x
