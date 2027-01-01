@@ -16,6 +16,7 @@ import { PatientContactForm } from "@/components/patients/contact-form";
 import { RemoveGuardianButton } from "@/components/patients/guardian-forms";
 import { FormList } from "@/components/forms/form-list";
 import { CheckInsSection } from "@/components/record/check-ins";
+import { ResearchChoiceCard } from "@/components/record/research-choice";
 import { ReferrerSection } from "@/components/record/referrer";
 import { RecordQuickActions } from "@/components/record/quick-actions";
 import { QuickBrief, type Brief } from "@/components/record/quick-brief";
@@ -26,7 +27,7 @@ import { listCharges } from "@/lib/data/charges";
 import { listContactSends, sendableContacts } from "@/lib/data/contacts";
 import { LettersSection, isLetterFolder } from "@/components/record/letters-section";
 import { listLetters } from "@/lib/data/letters";
-import { isStripeConfigured } from "@/lib/env";
+import { isNamedResearchOn, isStripeConfigured } from "@/lib/env";
 import { listStripeProducts } from "@/lib/stripe/products";
 import { SpecialistTestsSection } from "@/components/specialist-tests/section";
 import { listSpecialistTests } from "@/lib/data/specialist-tests";
@@ -54,7 +55,7 @@ import { getPatientReports } from "@/lib/data/results";
 import { getPatientAssignments, getReadings, listCourses } from "@/lib/data/education";
 import { listCheckIns } from "@/lib/data/check-ins";
 import { getReferrals } from "@/lib/data/referrers";
-import { getConsents } from "@/lib/data/consents";
+import { getConsents, getResearchChoice } from "@/lib/data/consents";
 import { listDocuments } from "@/lib/data/documents";
 import { getPatientContact } from "@/lib/data/patient-contact";
 import { getPatientTimeline } from "@/lib/data/timeline";
@@ -223,6 +224,7 @@ export default async function PatientRecordPage({
   ]);
   // Neither should take down the whole record if it cannot be read.
   const [checkIns, referrals] = await Promise.all([listCheckIns(record.id).catch(() => null), getReferrals(record.id).catch(() => null)]);
+  const research = await getResearchChoice(record.id).catch(() => undefined);
   const flagged = flaggedTrends(trends);
   const environment = environmentRows.data ?? [];
   // Paid blood tests with no results yet: shown at the top so nobody misses them.
@@ -539,6 +541,8 @@ export default async function PatientRecordPage({
             </CardContent>
           </Card>
         ) : null}
+
+        <ResearchChoiceCard patientId={record.id} research={research} canRecord={canWrite} namedOn={isNamedResearchOn()} />
 
         <CheckInsSection patientId={record.id} checkIns={checkIns} canWrite={canWrite} />
 

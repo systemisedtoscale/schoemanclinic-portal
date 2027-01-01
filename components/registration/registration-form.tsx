@@ -2,6 +2,7 @@
 
 import { useActionState, useTransition } from "react";
 
+import { ResearchOptions } from "@/components/consents/research-options";
 import { FormMessage } from "@/components/profile/form-message";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -11,6 +12,7 @@ import { Select } from "@/components/ui/select";
 import { SignaturePad } from "@/components/ui/signature-pad";
 import { Textarea } from "@/components/ui/textarea";
 import type { MyRegistration } from "@/lib/data/registration";
+import { RESEARCH_CHOICES, RESEARCH_INTRO } from "@/lib/consents/research";
 import { formatDate } from "@/lib/format";
 import { submitRegistration, type RegistrationFormState } from "@/lib/registration/actions";
 import { DEFAULT_COUNTRY, GENDERS, GP_SHARING, HEARD_ABOUT, PRIVACY_NOTICE_URL, TERMS_URL, TITLES } from "@/lib/registration/constants";
@@ -57,7 +59,7 @@ function Points({ title, points }: { title: string; points: readonly string[] })
  * The clinic's registration form, for a new patient to complete once. It is sent from the form's own values, not
  * as a form action, so that nothing typed (and not the chosen file) is lost if something needs correcting.
  */
-export function RegistrationForm({ me }: { me: MyRegistration }) {
+export function RegistrationForm({ me, askResearch }: { me: MyRegistration; askResearch: boolean }) {
   const [state, dispatch, pending] = useActionState(submitRegistration, initial);
   const [, startTransition] = useTransition();
   // A guardian completes the same form about the patient, so the questions name them.
@@ -270,6 +272,14 @@ export function RegistrationForm({ me }: { me: MyRegistration }) {
           </span>
         </label>
       </section>
+
+      {askResearch ? (
+        <section aria-labelledby="research" className="flex flex-col gap-4">
+          <SectionHeader id="research" title="Taking part in " accent="research" />
+          <p className="type-body">{RESEARCH_INTRO}</p>
+          <ResearchOptions offered={RESEARCH_CHOICES} />
+        </section>
+      ) : null}
 
       <section aria-labelledby="touch" className="flex flex-col gap-4">
         <SectionHeader id="touch" title="Staying in " accent="touch" />
