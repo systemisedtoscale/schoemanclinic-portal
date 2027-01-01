@@ -370,6 +370,7 @@ export default async function PatientRecordPage({
         today={today}
         listNames={medicineList.map((m) => m.name)}
         canNote={canWrite && Boolean(myStaffId)}
+        canRecord={canRecord}
         canAllergy={canWrite}
         canPrescribe={isDoctor}
         canDiagnose={isDoctor}
@@ -469,7 +470,7 @@ export default async function PatientRecordPage({
         <RecordFlagsPanel flags={recordFlags} canMark={canWrite} />
 
         {canRecord ? (
-          <Card>
+          <Card id="record-call" tabIndex={-1} className="scroll-mt-6">
             <CardHeader>
               <CardTitle>Record a call</CardTitle>
             </CardHeader>

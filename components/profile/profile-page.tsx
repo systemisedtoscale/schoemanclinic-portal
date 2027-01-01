@@ -9,6 +9,7 @@ import { DefinitionList, ProfileSection } from "@/components/profile/section";
 import { SignatureForm } from "@/components/profile/signature-form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { ROLE_LABELS } from "@/lib/auth/role-labels";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -23,6 +24,8 @@ import {
 } from "@/lib/data/profile";
 import { formatDate } from "@/lib/format";
 import { SESSION_LIMITS } from "@/lib/supabase/session-limits";
+import { createClient } from "@/lib/supabase/server";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 type Area = "portal" | "clinic";
@@ -119,6 +122,8 @@ export async function ProfilePage({ area, tab }: { area: Area; tab?: string }) {
   if (!user) redirect("/login");
 
   const [account, preferences] = await Promise.all([getAccount(user), getNotificationPreferences(user.id)]);
+  const { data: auth } = await (await createClient()).auth.getUser();
+  const hasApp = (auth.user?.factors ?? []).some((factor) => factor.status === "verified");
 
   const tabs: ProfileTab[] = [
     {
@@ -207,8 +212,18 @@ export async function ProfilePage({ area, tab }: { area: Area; tab?: string }) {
           </ProfileSection>
           <ProfileSection title="How long you stay signed in">
             <DefinitionList items={[{ label: "You are signed out", value: sessionRule(user.isStaff) }]} />
-            <p className="type-small text-content-muted">A second step at sign-in, with a code from an app, is planned.</p>
           </ProfileSection>
+          {user.isStaff ? (
+            <ProfileSection title="Two-factor sign-in" description="A code from an app on your phone, asked for after your password.">
+              {hasApp ? (
+                <p className="type-body">On. If you lose or change your phone, ask an admin to reset it.</p>
+              ) : (
+                <Button asChild variant="outline">
+                  <Link href="/two-factor">Set up two-factor sign-in</Link>
+                </Button>
+              )}
+            </ProfileSection>
+          ) : null}
         </>
       ),
     },

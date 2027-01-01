@@ -134,7 +134,7 @@ export async function signInToAcceptInvitation(_state: AcceptFormState, formData
     await supabase.auth.signOut();
     return { error: "This account does not have access. Please contact the clinic." };
   }
-  await startSessionCookies(user.id, user.isStaff ? "staff" : "patient");
+  await startSessionCookies(user.id, user.isStaff || user.twoFactor !== "ok" ? "staff" : "patient");
   // The page now shows the confirmation step, for the signed-in person.
   redirect("/invite/accept");
 }
