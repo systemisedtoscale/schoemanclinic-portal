@@ -14,7 +14,7 @@ import { createClient } from "@/lib/supabase/server";
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
  * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108120000_staff_two_factor.sql, 20270108130000_before_visits_and_staff_activity.sql, 20270109120000_inbox_junk_handler_social.sql, 20270110120000_supplement_list.sql, 20270112120000_contact_speciality.sql, 20270113120000_referral_letters.sql, 20270115120000_video_link_delivery.sql,
- * 20270120120000_appointment_changes.sql, 20270121120000_waiting_list.sql, 20270122120000_follow_up_reminders.sql, 20270124120000_email_direction.sql), typed here until
+ * 20270120120000_appointment_changes.sql, 20270121120000_waiting_list.sql, 20270122120000_follow_up_reminders.sql, 20270124120000_email_direction.sql, 20270125120000_check_ins_and_referrers.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -200,6 +200,28 @@ type AdminListTables = {
     Relationships: [];
   };
 };
+/** Scheduled check-ins and who referred a patient (20270125120000_check_ins_and_referrers.sql). */
+type CheckInTables = {
+  patient_check_ins: {
+    Row: {
+      id: string; patient_id: string; written_by: string; body: string; send_on: string; created_at: string;
+      cancelled_at: string | null; claimed_at: string | null; finished_at: string | null; sent: boolean | null;
+    };
+    Insert: { patient_id: string; body: string; send_on: string };
+    Update: { cancelled_at: string };
+    Relationships: [];
+  };
+  patient_referrers: {
+    Row: { id: string; patient_id: string; referred_by_patient_id: string | null; source: string | null; created_at: string; updated_at: string };
+    Insert: { patient_id: string; referred_by_patient_id: string | null; source: string | null };
+    Update: { referred_by_patient_id: string | null; source: string | null };
+    Relationships: [];
+  };
+};
+type CheckInFunctions = {
+  claim_check_ins: { Args: { _limit: number }; Returns: { id: string; patient_id: string; written_by: string; body: string }[] };
+  finish_check_in: { Args: { _check_in: string; _sent: boolean }; Returns: undefined };
+};
 type AdminListFunctions = {
   cancel_appointment: { Args: { _appointment: string; _reason?: string | null }; Returns: undefined };
   appointment_change_list: {
@@ -266,7 +288,7 @@ type AdminListFunctions = {
 
 export type PendingDatabase = Omit<Database, "public"> & {
   public: Omit<Pub, "Tables" | "Functions"> & {
-    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments" | "appointment_types" | "clinical_notes" | "patient_registrations"> & ChatTables & AdminListTables & {
+    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments" | "appointment_types" | "clinical_notes" | "patient_registrations"> & ChatTables & AdminListTables & CheckInTables & {
       patient_registrations: {
         Row: Omit<Tables["patient_registrations"]["Row"], "already_tried"> & {
           already_tried: string | null;
@@ -540,7 +562,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: [];
       };
     };
-    Functions: Omit<Pub["Functions"], "cancel_appointment" | "book_appointment" | "book_online" | "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & VideoLinkFunctions & AdminListFunctions & {
+    Functions: Omit<Pub["Functions"], "cancel_appointment" | "book_appointment" | "book_online" | "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & VideoLinkFunctions & AdminListFunctions & CheckInFunctions & {
       book_appointment: { Args: { _patient: string; _staff: string; _type: string; _starts_at: string; _location?: string | null; _format?: AppointmentFormat | null; _subtype?: string | null }; Returns: string };
       book_online: {
         Args: { _type: string; _staff: string; _starts_at: string; _location: string | null; _first_name: string; _last_name: string; _date_of_birth: string; _email: string; _phone: string; _format?: AppointmentFormat | null; _subtype?: string | null };

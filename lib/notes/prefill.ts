@@ -18,10 +18,12 @@ const FEEDS: Record<string, readonly (readonly [id: string, label: string | null
   gut: [["bowels", "Bowels"]],
   other_issues: [["symptoms", "Symptoms in the last 3 months"], ["symptomsOther", null]],
   past_medical_history: [
-    ["diagnoses", "Diagnoses"], ["diagnosesDetail", "Detail"], ["otherDiagnoses", "Other"], ["operations", "Operations and admissions"],
+    ["diagnoses", "Diagnoses"], ["diagnosesDetail", "Detail"], ["otherDiagnoses", "Other"], ["admissions", "Hospital admissions"],
     ["injuries", "Injuries"], ["mentalHealth", "Mental health support"], ["antibiotics", "Antibiotic courses in 5 years"],
     ["pregnancies", "Pregnancies and births"], ["womensConditions", "Women's health"], ["mensConditions", "Men's health"],
   ],
+  // "operations" was one question with admissions until January 2027.
+  surgical_history: [["surgery", null], ["anaesthetic", "Anaesthetic problems"], ["operations", "Operations and admissions"]],
   previous_medications: [["alreadyTried", "Already tried"], ["medications", "Current medication"], ["contraceptionHrt", "Contraception or HRT"], ["testosteroneUse", "Testosterone or steroids"], ["testosteroneDetail", null]],
   allergies: [["drugAllergies", "Medicines"], ["foodAllergies", "Food"], ["otherAllergies", "Other"], ["anaphylaxis", "Anaphylaxis"], ["adrenalinePen", "Carries an adrenaline pen"]],
   family_history: [["familyConditions", null], ["familyDetail", "Detail"], ["parents", "Parents"], ["genetic", "Genetic conditions"]],
@@ -31,9 +33,14 @@ const FEEDS: Record<string, readonly (readonly [id: string, label: string | null
   other_screenings: [["smear", "Cervical screening"]],
 };
 
+/** Questions since reworded: answers already sent are stored under the old words. */
+const EARLIER_QUESTIONS: readonly (readonly [question: string, id: string])[] = [
+  ["Medical history: Have you had any operations, procedures or hospital admissions?", "operations"],
+];
+
 /** Questionnaire answers keyed by question id, built from the stored "Section: question" lines. */
 function byId(answers: { question: string; answer: string }[]): Map<string, string> {
-  const lookup = new Map<string, string>();
+  const lookup = new Map<string, string>(EARLIER_QUESTIONS);
   for (const sex of ["F", "M"] as const) {
     for (const section of questionsFor(sex)) for (const q of section.questions) lookup.set(`${section.title}: ${q.label}`, q.id);
   }
