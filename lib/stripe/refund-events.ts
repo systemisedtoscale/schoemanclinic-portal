@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { warnIfWithTdl } from "@/lib/labs/tdl-orders";
 import { announceOrderRefunded } from "@/lib/orders/notify";
 import { announceRepeatRefunded } from "@/lib/prescriptions/notify";
 import { listPaymentRefunds } from "@/lib/stripe/client";
@@ -161,8 +162,10 @@ export async function handleRefundEvent(event: { id: string; type: string; objec
   }
   await finish(admin, rowId, "processed");
   if (recorded.data) {
-    if (target.kind === "order") await announceOrderRefunded(target.id);
-    else await announceRepeatRefunded(target.id);
+    if (target.kind === "order") {
+      await announceOrderRefunded(target.id);
+      await warnIfWithTdl(target.id);
+    } else await announceRepeatRefunded(target.id);
   }
   return "done";
 }

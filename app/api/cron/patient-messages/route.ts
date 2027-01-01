@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
     sendAppointmentReminders(),
     makeMissingVideoLinks({ budgetMs: 15_000 }),
     sendCheckIns(20_000),
-    sendWaitingTdlOrders(15_000),
+    sendWaitingTdlOrders(40_000),
     // The day's catch-up; the full history import goes a step further once everything else is done.
     mirrorRecent({ scan: 100, budgetMs: 20_000 }),
   ]);

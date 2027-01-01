@@ -30,6 +30,8 @@ alter table public.tdl_order_messages enable row level security;
 alter table public.tdl_order_messages force row level security;
 revoke all on table public.tdl_order_messages from public, anon, authenticated, service_role;
 grant select on public.tdl_order_messages to authenticated;
+-- The server tells the team when an order already with TDL is refunded.
+grant select (lab_order_id, status) on public.tdl_order_messages to service_role;
 create policy "Doctors, PAs and admins in scope see what was sent to TDL" on public.tdl_order_messages
   for select to authenticated
   using (
@@ -54,7 +56,7 @@ as $$
     l.name, l.tubes, o.fasting, o.sample_date, o.clinical_notes, u.full_name, o.created_at
   from public.lab_orders o
   join public.patient_profiles p on p.id = o.patient_id
-  join public.lab_panels l on l.id = o.panel_id
+  join public.lab_panels l on l.id = o.panel_id and l.send_to_tdl
   join public.lab_partners b on b.id = o.lab_partner_id
   join public.staff_profiles s on s.id = o.ordered_by
   join public.profiles u on u.id = s.user_id
@@ -76,7 +78,11 @@ stable
 security definer
 set search_path = ''
 as $$
-  select r.* from public.lab_orders o cross join lateral private.tdl_request(o.id) r
+  select r.barcode, r.clinic_ref, r.surname, r.forename, r.date_of_birth, r.sex, r.panel_code, r.panel_name, r.tubes, r.fasting, r.sample_date,
+    -- Notes are for the team (18 November 2026): never on the patient's or guardian's copy, whoever else they are.
+    case when o.patient_id in (select private.my_patient_ids()) then null else r.clinical_notes end,
+    r.ordered_by, r.ordered_at
+  from public.lab_orders o cross join lateral private.tdl_request(o.id) r
   where o.id = _order
     and (
       o.patient_id in (select private.my_patient_ids())
@@ -104,7 +110,7 @@ begin
   from public.lab_orders o
   join public.lab_panels l on l.id = o.panel_id and l.send_to_tdl
   join public.patient_profiles p on p.id = o.patient_id and p.archived_at is null
-  where o.id = _order and o.status = 'paid'
+  where o.id = _order and o.status in ('paid', 'sample_taken')
   for update of o;
   if not found or not exists (select 1 from private.tdl_request(_order)) then
     return;
@@ -151,7 +157,7 @@ as $$
   join public.lab_panels l on l.id = o.panel_id and l.send_to_tdl
   join public.lab_partners b on b.id = o.lab_partner_id and b.name ~* 'tdl|doctors laboratory'
   left join public.tdl_order_messages m on m.lab_order_id = o.id
-  where o.status = 'paid' and o.refunded_at is null
+  where o.status in ('paid', 'sample_taken') and o.refunded_at is null
     and (
       (m.lab_order_id is null and o.paid_at > now() - interval '3 days')
       or (m.attempts < 5 and (m.status = 'failed' or (m.status = 'sending' and m.claimed_at < now() - interval '10 minutes')))

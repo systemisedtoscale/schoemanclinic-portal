@@ -43,6 +43,8 @@ revoke insert, update on table public.library_documents from authenticated;
 revoke insert (title, kind, body, tags, source, use_for_ai, added_by) on public.library_documents from authenticated;
 revoke update (title, kind, body, tags, source, use_for_ai, archived_at) on public.library_documents from authenticated;
 grant update (archived_at) on public.library_documents to authenticated;
+-- The overnight reviews run as the server. Without this they have been reading an empty library.
+grant select on public.library_documents to service_role;
 
 create policy "The team reads the library, and approvers its archive" on public.library_documents
   for select to authenticated

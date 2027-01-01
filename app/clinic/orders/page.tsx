@@ -43,14 +43,14 @@ export default async function ClinicOrdersPage({ searchParams }: { searchParams:
             {o.refundedAt ? `Sent to TDL ${formatDate(message.at)}, before the refund. Please tell TDL it is cancelled.` : `Sent to TDL ${formatDate(message.at)}`}
           </span>
         ) : null}
-        {message?.status === "failed" && message.reason ? <span className="type-small text-status-danger">Not sent to TDL. {TDL_PROBLEMS[message.reason]}</span> : null}
+        {message?.status === "failed" && message.reason ? <span className="type-small text-status-danger">Not confirmed by TDL. {TDL_PROBLEMS[message.reason]}</span> : null}
         {message?.status === "sending" ? <span className="type-small text-content-muted">Being sent to TDL</span> : null}
-        {waiting ? (
+        {live && waiting && o.toTdl ? (
           <a href={`/clinic/orders/${o.id}/form`} target="_blank" rel="noopener noreferrer" className="type-small text-content underline underline-offset-4">
             Request form<span className="sr-only"> for {label} (opens in a new tab)</span>
           </a>
         ) : null}
-        {live && canAct && o.status === "paid" && message?.status !== "sent" ? <SendToTdlButton orderId={o.id} label={label} again={Boolean(message)} /> : null}
+        {live && canAct && waiting && o.toTdl && message?.status !== "sent" ? <SendToTdlButton orderId={o.id} label={label} again={Boolean(message)} /> : null}
       </>
     );
   };

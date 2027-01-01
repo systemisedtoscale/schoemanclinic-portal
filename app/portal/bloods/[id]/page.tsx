@@ -49,7 +49,7 @@ export default async function PortalOrderPage({
   const unpaid = order.status === "sent_to_patient";
   const cancelled = order.status === "cancelled";
   // The printed form, once TDL has approved it and while the sample is still to reach the lab.
-  const formReady = areTdlOrdersLive() && order.isTdl && (order.status === "paid" || order.status === "sample_taken");
+  const formReady = areTdlOrdersLive() && order.toTdl && (order.status === "paid" || order.status === "sample_taken");
 
   return (
     <>

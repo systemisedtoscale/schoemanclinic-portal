@@ -70,7 +70,7 @@ export function OrderForm({
       <Field id="order-sample-date" label="Sample date (optional)" hint="Printed on the request form.">
         <Input id="order-sample-date" name="sampleDate" type="date" />
       </Field>
-      <Field id="order-notes" label="Clinical notes (optional)" hint="Sent to the lab and printed on the request form, which the patient sees and carries.">
+      <Field id="order-notes" label="Clinical notes (optional)" hint="For the team and the lab, and printed on the form when the team prints it. Not on the patient's own copy.">
         <Textarea id="order-notes" name="notes" maxLength={2000} />
       </Field>
       <p className="type-small text-content-muted">The patient is told by email, and by WhatsApp if they have it on. The email does not name the panel.</p>

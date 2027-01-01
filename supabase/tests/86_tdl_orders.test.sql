@@ -36,11 +36,12 @@ from (values
   ('b8600000-0000-4000-8000-000000000004', 'T86-D', 'd0000000-0000-4000-8000-000000000001', 'f8600000-0000-4000-8000-000000000003', 'e8600000-0000-4000-8000-000000000002', 'paid', 'SCH-8600004', now()),
   ('b8600000-0000-4000-8000-000000000005', 'T86-E', 'd8600000-0000-4000-8000-000000000002', 'f8600000-0000-4000-8000-000000000001', 'e8600000-0000-4000-8000-000000000001', 'paid', 'SCH-8600005', now() - interval '9 days')
 ) v(id, ref, patient, panel, partner, status, barcode, paid);
+update public.lab_orders set clinical_notes = 'For the team only' where id in ('b8600000-0000-4000-8000-000000000001', 'b8600000-0000-4000-8000-000000000005');
 
 select ok(not has_table_privilege('authenticated', 'public.tdl_order_messages', 'insert'), 'nobody writes by hand what was sent');
 select ok(not has_table_privilege('authenticated', 'public.tdl_order_messages', 'update'), 'or changes it');
 select ok(not has_table_privilege('anon', 'public.tdl_order_messages', 'select'), 'nobody signed out reads it');
-select ok(not has_table_privilege('service_role', 'public.tdl_order_messages', 'select'), 'the server goes through its functions');
+select ok(not has_table_privilege('service_role', 'public.tdl_order_messages', 'update') and not has_column_privilege('service_role', 'public.tdl_order_messages', 'reason', 'select'), 'the server goes through its functions');
 select ok(not has_function_privilege('authenticated', 'public.claim_tdl_order(uuid)', 'execute'), 'only the server takes an order to send');
 select ok(not has_function_privilege('authenticated', 'private.finish_tdl_order(uuid, text)', 'execute'), 'or records the outcome');
 select ok(not has_function_privilege('authenticated', 'private.tdl_request(uuid)', 'execute'), 'the unchecked reader is nobody''s');
@@ -50,7 +51,7 @@ select ok(not has_function_privilege('anon', 'public.tdl_request_form(uuid)', 'e
 -- Sending
 select pg_temp.become_server();
 select results_eq($$ select lab_order_id from public.tdl_orders_to_send() where lab_order_id::text like 'b86%' $$, $$ values ('b8600000-0000-4000-8000-000000000001'::uuid) $$, 'the daily job finds new paid orders for marked panels only');
-select results_eq($$ select barcode, panel_code from public.claim_tdl_order('b8600000-0000-4000-8000-000000000001') $$, $$ values ('SCH-8600001', 'T86-1') $$, 'a paid order is taken');
+select results_eq($$ select barcode, panel_code, clinical_notes from public.claim_tdl_order('b8600000-0000-4000-8000-000000000001') $$, $$ values ('SCH-8600001', 'T86-1', 'For the team only') $$, 'a paid order is taken, with its notes for the lab');
 select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-8000-000000000001')), 0, 'once only');
 select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-8000-000000000002')), 0, 'never before payment');
 select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-8000-000000000003')), 0, 'never for a panel not marked');
@@ -61,6 +62,11 @@ select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-
 select lives_ok($$ select public.finish_tdl_order('b8600000-0000-4000-8000-000000000001', null) $$, 'then sent');
 select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-8000-000000000001')), 0, 'and never sent again');
 select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-8000-000000000005')), 1, 'an older order can be sent by hand');
+select public.finish_tdl_order('b8600000-0000-4000-8000-000000000005', 'upload');
+reset role;
+update public.lab_orders set status = 'sample_taken', sample_taken_at = now() where id = 'b8600000-0000-4000-8000-000000000005';
+select pg_temp.become_server();
+select is((select count(*)::int from public.tdl_orders_to_send() where lab_order_id = 'b8600000-0000-4000-8000-000000000005'), 1, 'a failed order is still retried once the sample is taken');
 reset role;
 select results_eq($$ select status, attempts, sent_at is not null from public.tdl_order_messages where lab_order_id = 'b8600000-0000-4000-8000-000000000001' $$, $$ values ('sent', 2, true) $$, 'the outcome is kept');
 select ok(exists (select 1 from public.audit_log where entity = 'tdl_order_messages'), 'and audited');
@@ -68,6 +74,8 @@ select ok(exists (select 1 from public.audit_log where entity = 'tdl_order_messa
 -- The form
 select pg_temp.become('a0000000-0000-4000-8000-000000000011');
 select is((select count(*)::int from public.tdl_request_form('b8600000-0000-4000-8000-000000000001')), 1, 'the patient gets their own form');
+select is((select clinical_notes from public.tdl_request_form('b8600000-0000-4000-8000-000000000001')), null, 'without the team''s notes');
+select is((select count(*)::int from public.tdl_request_form('b8600000-0000-4000-8000-000000000003')), 0, 'none for a panel TDL does not know');
 select is((select count(*)::int from public.tdl_request_form('b8600000-0000-4000-8000-000000000005')), 0, 'never someone else''s');
 select is((select count(*)::int from public.tdl_request_form('b8600000-0000-4000-8000-000000000002')), 0, 'or one before payment');
 select is((select count(*)::int from public.tdl_request_form('b8600000-0000-4000-8000-000000000004')), 0, 'or one for another lab');
@@ -75,6 +83,7 @@ select is((select count(*)::int from public.tdl_order_messages), 0, 'and does no
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
 select is((select count(*)::int from public.tdl_request_form('b8600000-0000-4000-8000-000000000005')), 1, 'a PA prints any patient''s');
+select is((select clinical_notes from public.tdl_request_form('b8600000-0000-4000-8000-000000000005')), 'For the team only', 'with the notes');
 select is((select count(*)::int from public.tdl_order_messages where lab_order_id = 'b8600000-0000-4000-8000-000000000001'), 1, 'and sees what was sent');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000007');

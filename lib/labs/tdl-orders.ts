@@ -29,7 +29,8 @@ async function upload(orderNumber: string, message: string): Promise<boolean> {
   if (!container) return false;
   try {
     const response = await azure(blobUrl(container, `${orderNumber}.hl7`), "PUT", message);
-    return response.ok || response.status === 409 || response.status === 412;
+    // Already there: an earlier try arrived. Azure uses 409 for other refusals too, which are failures.
+    return response.ok || response.headers.get("x-ms-error-code") === "BlobAlreadyExists";
   } catch {
     return false;
   }
@@ -72,7 +73,7 @@ export async function sendTdlOrder(orderId: string): Promise<SendOutcome> {
     if (finished.error) console.error("The outcome of an order to TDL was not recorded.");
     if (!problem) return "sent";
     console.error(`An order did not reach TDL (${problem}).`);
-    await tellPas();
+    await tellTeam(["pa"], "A blood test order may not have reached TDL", "Open Lab orders to see why and send it again.");
     return "failed";
   } catch {
     console.error("An order could not be sent to TDL.");
@@ -80,18 +81,25 @@ export async function sendTdlOrder(orderId: string): Promise<SendOutcome> {
   }
 }
 
-/** PAs hear in Clinic Hub that an order needs them: a link only, never a name or a test. */
-async function tellPas(): Promise<void> {
+/** After a refund: the lab may already have the order, and has no message for cancelling one. */
+export async function warnIfWithTdl(orderId: string): Promise<void> {
+  const { data, error } = await pendingAdmin(createAdminClient()).from("tdl_order_messages").select("status").eq("lab_order_id", orderId).maybeSingle();
+  if (error) console.error("Could not check whether a refunded order is with TDL.");
+  if (data) await tellTeam(["pa", "admin"], "A refunded blood test may be with TDL", "Open Lab orders, then tell TDL the order is cancelled.");
+}
+
+/** The team hears in Clinic Hub that an order needs them: a link only, never a name or a test. */
+async function tellTeam(roleNames: ("pa" | "admin")[], title: string, body: string): Promise<void> {
   const admin = createAdminClient();
-  const roles = await admin.from("user_roles").select("user_id, profile:profiles!user_roles_user_id_fkey!inner(status)").eq("role", "pa");
+  const roles = await admin.from("user_roles").select("user_id, profile:profiles!user_roles_user_id_fkey!inner(status)").in("role", roleNames);
   const people = [...new Set((roles.data ?? []).filter((r) => r.profile?.status !== "suspended").map((r) => r.user_id))];
   if (people.length === 0) return;
   const { error } = await admin.from("notifications").insert(
     people.map((userId) => ({
       user_id: userId,
       topic: "results" as const,
-      title: "A blood test order did not reach TDL",
-      body: "Open Lab orders to see why and send it again.",
+      title,
+      body,
       link: "/clinic/orders",
     })),
   );
@@ -106,7 +114,8 @@ export async function sendWaitingTdlOrders(budgetMs: number): Promise<{ sent: nu
   const waiting = await pendingAdmin(createAdminClient()).rpc("tdl_orders_to_send");
   if (waiting.error) throw new Error("Could not read the orders waiting for TDL.");
   for (const { lab_order_id: id } of waiting.data) {
-    if (Date.now() > until) break;
+    // One order can take as long as TDL's own time limit.
+    if (until - Date.now() < 16_000) break;
     const outcome = await sendTdlOrder(id);
     if (outcome !== "nothing") totals[outcome] += 1;
   }

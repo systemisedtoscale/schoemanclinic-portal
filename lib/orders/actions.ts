@@ -9,7 +9,8 @@ import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { getPortalPatientId } from "@/lib/data/education";
 import { getSiteUrl, isStripeConfigured } from "@/lib/env";
 import { ORDER_ROUTES } from "@/lib/orders/constants";
-import { areTdlOrdersLive, isTdlRequestsConfigured, sendTdlOrder, sendTdlTestOrder } from "@/lib/labs/tdl-orders";
+import { plainLatin } from "@/lib/labs/hl7-order";
+import { areTdlOrdersLive, isTdlRequestsConfigured, sendTdlOrder, sendTdlTestOrder, warnIfWithTdl } from "@/lib/labs/tdl-orders";
 import { announceOrderMade, announceOrderRefunded } from "@/lib/orders/notify";
 import { parsePanelImport } from "@/lib/orders/panel-import";
 import { createOrderCheckout, refundOrderPayment } from "@/lib/stripe/client";
@@ -86,6 +87,12 @@ export async function createOrder(_state: OrderFormState, formData: FormData): P
   if (!(await allowAuthAttempt("bloods-order", user.email))) return { error: TOO_MANY };
 
   const d = parsed.data;
+  // The lab's system takes plain characters only, and notes cannot be changed once the patient has paid.
+  try {
+    plainLatin(d.notes ?? "", "notes");
+  } catch {
+    return { error: "The lab cannot read a symbol in the notes, such as an arrow or a raised number. Please write it in words." };
+  }
   const supabase = await createClient();
   // Optional values go to the database as null; the generated types cannot say so.
   const { data: orderId, error } = await supabase.rpc("create_lab_order", {
@@ -203,6 +210,7 @@ export async function refundOrder(_state: OrderFormState, formData: FormData): P
     return { error: "Stripe has refunded this order, but Clinic Hub could not record it. Press Refund again: it will not refund twice." };
   }
   const delivery = recorded.data ? await announceOrderRefunded(o.id) : null;
+  if (recorded.data) await warnIfWithTdl(o.id);
   revalidatePath("/clinic/orders");
   revalidatePath("/portal/bloods", "layout");
   // The refunded order leaves "In progress", taking this button with it, so the result is shown on the list.

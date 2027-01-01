@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 
 import { handleCardSaved } from "@/lib/cards/webhook";
@@ -226,7 +226,11 @@ export async function POST(request: NextRequest) {
       }
     }
     await admin.from("webhook_events").update({ status: "processed", processed_at: new Date().toISOString() }).eq("id", eventRowId);
-    if (paidOrder.data) await Promise.all([announceOrderPaid(orderId), sendTdlOrder(orderId)]);
+    if (paidOrder.data) {
+      // After the reply, so a slow lab never holds up Stripe. The daily job sends any that are missed.
+      after(() => sendTdlOrder(orderId));
+      await announceOrderPaid(orderId);
+    }
     return new NextResponse(null, { status: 200 });
   }
   if (!requestId) return new NextResponse(null, { status: 200 });

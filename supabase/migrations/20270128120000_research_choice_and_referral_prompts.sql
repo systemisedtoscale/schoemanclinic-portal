@@ -74,6 +74,9 @@ begin
   if char_length(btrim(coalesce(_version, ''))) not between 1 and 40 then
     raise exception 'The version of the wording is missing.' using errcode = '22023';
   end if;
+  -- Always later than the last answer, so the newest one wins even within the same instant.
+  select greatest(at, max(c.changed_at) + interval '1 microsecond') into at
+  from public.consents c where c.patient_id = _patient and c.consent_type in ('research', 'research_named');
   select c.granted into was_named from public.consents c
   where c.patient_id = _patient and c.consent_type = 'research_named'
   order by c.changed_at desc, c.created_at desc limit 1;

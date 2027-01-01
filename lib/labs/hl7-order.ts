@@ -35,6 +35,7 @@ export const TDL_SOURCE = "SCHOEMAN";
 const PLAIN: Record<string, string> = {
   ß: "ss", æ: "ae", Æ: "AE", ø: "o", Ø: "O", ł: "l", Ł: "L", đ: "d", Đ: "D", ð: "d", Ð: "D", þ: "th", Þ: "Th", œ: "oe", Œ: "OE", ı: "i",
   "‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "...", "•": "-", "\u00a0": " ",
+  "→": "->", "−": "-", "α": "alpha", "β": "beta", "γ": "gamma",
   "µ": "u", "μ": "u", "≥": ">=", "≤": "<=", "±": "+/-", "×": "x", "°": " deg ", "£": "GBP ", "½": " 1/2", "¼": " 1/4", "¾": " 3/4",
 };
 
@@ -44,7 +45,8 @@ export function plainLatin(text: string, problem: OrderProblem): string {
     .map((c) => PLAIN[c] ?? c)
     .join("")
     .normalize("NFD")
-    .replace(/\p{M}/gu, "")
+    // A stroke through a sign reverses it ("not equal"), so it is refused, never taken off.
+    .replace(/(?![\u0334-\u0338])\p{M}/gu, "")
     .replace(/\s+/g, " ")
     .trim();
   if (!/^[\x20-\x7e]*$/.test(plain)) throw new OrderError(problem);
@@ -69,8 +71,8 @@ function stamp(at: Date): string {
   return `${part("year")}${part("month")}${part("day")}${part("hour")}${part("minute")}${part("second")}`;
 }
 
-/** The patient's name as the message and the form both show it. */
-export function tdlName(order: Pick<TdlOrder, "surname" | "forename">): { surname: string; forename: string } {
+/** The patient's name as the message shows it. */
+function tdlName(order: Pick<TdlOrder, "surname" | "forename">): { surname: string; forename: string } {
   return { surname: personName(order.surname), forename: personName(order.forename) };
 }
 
