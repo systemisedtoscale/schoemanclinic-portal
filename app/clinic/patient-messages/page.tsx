@@ -122,7 +122,7 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
       ) : null}
       {junk ? (
         <p className="type-small mb-4 text-content-muted">
-          Conversations taken out of the inbox. New messages from the same people stay here too, and are not counted as unread in the sidebar. Nothing is deleted. To bring one back, open it and choose Move back to the inbox{seesContacts ? "" : " (PAs and admins)"}.
+          Conversations taken out of the inbox. If a patient writes or calls again, their conversation returns to the inbox by itself. Messages from anyone else stay here, and are not counted as unread in the sidebar. Nothing is deleted. To bring one back, open it and choose Move back to the inbox{seesContacts ? "" : " (PAs and admins)"}.
         </p>
       ) : null}
       {inbox.length === 0 ? (

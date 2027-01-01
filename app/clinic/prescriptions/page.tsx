@@ -56,7 +56,7 @@ export default async function ClinicPrescriptionsPage() {
       </section>
 
       <section aria-labelledby="running-out" className="mb-12 flex flex-col gap-4">
-        <SectionHeader id="running-out" title="Running out before the " accent="next visit" />
+        <SectionHeader id="running-out" title="Running out before the next " accent="visit" />
         <p className="type-small max-w-[62ch] text-content-muted">
           Prescriptions that end within two weeks, or ended in the last two, with no visit to a doctor on or before that day. A doctor may consider a bridging supply of up to two months. The doctor chooses whether, and how
           long, on the patient&apos;s record: nothing is prescribed or requested by itself.

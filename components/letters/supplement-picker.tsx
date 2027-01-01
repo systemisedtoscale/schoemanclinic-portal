@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -19,6 +19,8 @@ const seen = (s: Supplement | undefined): SupplementLink[] => (s ? [{ id: s.id, 
 export function SupplementPicker({ list, chosen }: { list: Supplement[]; chosen: SupplementLink[] }) {
   const [ids, setIds] = useState(chosen.map((c) => c.id));
   const [next, setNext] = useState("");
+  const [said, setSaid] = useState("");
+  const select = useRef<HTMLSelectElement>(null);
   const byId = new Map(list.map((s) => [s.id, s]));
   const groups = new Map<string, Supplement[]>();
   for (const s of list) {
@@ -39,7 +41,7 @@ export function SupplementPicker({ list, chosen }: { list: Supplement[]; chosen:
         <Label htmlFor="letter-supplement-choice">Supplements to link to, with the clinic&apos;s discount codes</Label>
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1">
-            <Select id="letter-supplement-choice" value={next} onChange={(event) => setNext(event.target.value)} disabled={ids.length >= MAX}>
+            <Select id="letter-supplement-choice" ref={select} value={next} onChange={(event) => setNext(event.target.value)} aria-disabled={ids.length >= MAX || undefined}>
               <option value="">Choose from the list</option>
               {[...groups].map(([purpose, items]) => (
                 <optgroup key={purpose} label={purpose}>
@@ -59,6 +61,8 @@ export function SupplementPicker({ list, chosen }: { list: Supplement[]; chosen:
             onClick={() => {
               setIds((current) => [...current, next]);
               setNext("");
+              const added = byId.get(next);
+              setSaid(added ? `${supplementTitle(added)} added to the letter.` : "");
             }}
           >
             Add to the letter
@@ -66,6 +70,9 @@ export function SupplementPicker({ list, chosen }: { list: Supplement[]; chosen:
         </div>
         {note ? <p className="type-small text-content-muted">Note for you: {note}</p> : null}
       </div>
+      <p role="status" className="sr-only">
+        {said}
+      </p>
       {ids.length > 0 ? (
         <ul className="flex flex-col divide-y divide-surface-border">
           {ids.map((id) => {
@@ -79,6 +86,7 @@ export function SupplementPicker({ list, chosen }: { list: Supplement[]; chosen:
                     {current ? (
                       <a href={current.link} target="_blank" rel="noopener noreferrer">
                         {title}
+                        <span className="sr-only"> (opens in a new tab)</span>
                       </a>
                     ) : (
                       title
@@ -93,7 +101,18 @@ export function SupplementPicker({ list, chosen }: { list: Supplement[]; chosen:
                     <p className="type-small text-status-danger">No longer on the clinic&apos;s list. Remove it to save or sign.</p>
                   )}
                 </div>
-                <Button type="button" size="sm" variant="ghost" aria-label={`Remove ${title} from the letter`} onClick={() => setIds((all) => all.filter((other) => other !== id))}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Remove ${title} from the letter`}
+                  onClick={() => {
+                    setIds((all) => all.filter((other) => other !== id));
+                    setSaid(`${title} removed from the letter.`);
+                    // This button goes with its row, so the keyboard returns to the list.
+                    select.current?.focus();
+                  }}
+                >
                   Remove
                 </Button>
               </li>

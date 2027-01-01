@@ -37,6 +37,7 @@ export function LetterView({ letter, patientName }: { letter: Letter; patientNam
                 <li key={supplement.id} className="type-body">
                   <a href={supplement.link} target="_blank" rel="noopener noreferrer">
                     {supplementTitle(supplement)}
+                    <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                   <span className="block">{supplementDetail(supplement)}</span>
                 </li>

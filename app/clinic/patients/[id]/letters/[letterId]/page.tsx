@@ -66,8 +66,8 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
       </Link>
       <PageHeader
         eyebrow={`${record.clinicRef} · ${letter.signedAt ? `Signed ${formatDate(letter.signedAt)}, final` : "Draft"}`}
-        title={`${record.name} `}
-        accent={referral ? "referral letter" : "letter"}
+        title={referral ? `${record.name} referral ` : `${record.name} `}
+        accent="letter"
         description={letter.title}
       />
 
@@ -127,7 +127,7 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
             <div className="mb-6 flex flex-col gap-2 rounded-card border border-surface-border bg-surface-raised px-4 py-3">
               <h2 className="type-eyebrow text-content-muted">The consultant</h2>
               {referralSending.sendings.map((s) => (
-                <p key={s.id} className="type-small text-content">
+                <p key={s.id} className={s.outcome === "failed" ? "type-small text-status-danger" : "type-small text-content"}>
                   {s.outcome === "sent" ? "Sent" : s.outcome === "failed" ? "Could not be sent" : "Being sent"} to {s.to} on {formatDate(s.at)}.
                 </p>
               ))}

@@ -72,7 +72,7 @@ export function SupplementArchiveButton({ id, name, archived }: { id: string; na
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="archived" value={archived ? "false" : "true"} />
-      <Button type="submit" size="sm" variant="ghost" loading={pending} aria-label={archived ? `Put ${name} back on the list` : `Take ${name} off the list`}>
+      <Button type="submit" size="sm" variant="ghost" loading={pending} aria-label={archived ? `Put back: ${name}` : `Take off the list: ${name}`}>
         {archived ? "Put back" : "Take off the list"}
       </Button>
       {state.error ? (

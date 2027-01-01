@@ -13,7 +13,7 @@ import { createClient } from "@/lib/supabase/server";
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
- * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108120000_staff_two_factor.sql, 20270108130000_before_visits_and_staff_activity.sql, 20270109120000_inbox_junk_handler_social.sql, 20270110120000_supplement_list.sql, 20270112120000_contact_speciality.sql, 20270113120000_referral_letters.sql), typed here until
+ * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108120000_staff_two_factor.sql, 20270108130000_before_visits_and_staff_activity.sql, 20270109120000_inbox_junk_handler_social.sql, 20270110120000_supplement_list.sql, 20270112120000_contact_speciality.sql, 20270113120000_referral_letters.sql, 20270115120000_video_link_delivery.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */

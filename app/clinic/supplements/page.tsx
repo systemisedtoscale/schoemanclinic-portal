@@ -59,6 +59,7 @@ export default async function SupplementsPage() {
                   <p className="type-body">
                     <a href={s.link} target="_blank" rel="noopener noreferrer">
                       {supplementTitle(s)}
+                      <span className="sr-only"> (opens in a new tab)</span>
                     </a>
                   </p>
                   <p className="type-small text-content-muted">

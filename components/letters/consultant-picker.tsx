@@ -50,6 +50,7 @@ export function ConsultantPicker({ list, chosenId, onChoose }: { list: ContactRo
           ))}
         </Select>
       </div>
+      <div role="status">
       {chosen ? (
         <div>
           <p className="type-body">{chosen.name}</p>
@@ -59,6 +60,7 @@ export function ConsultantPicker({ list, chosenId, onChoose }: { list: ContactRo
       ) : chosenId && !find(chosenId) ? (
         <p className="type-small text-status-danger">The consultant chosen before is no longer listed in Contacts. Choose another.</p>
       ) : null}
+      </div>
       <p className="type-small text-content-muted">Specialists and doctors are kept under Contacts. A doctor, PA or admin adds someone who is missing.</p>
     </div>
   );
