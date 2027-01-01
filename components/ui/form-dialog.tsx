@@ -32,11 +32,13 @@ function FormDialog({ label, ariaLabel, title, description, submitLabel, action,
   const [tried, setTried] = React.useState(false);
   const trigger = React.useRef<HTMLButtonElement>(null);
   const [state, submit, pending] = React.useActionState(async (previous: FormState, formData: FormData) => {
+    // Kept from before the wait, so the result never shows on a page the person has moved on to.
+    const path = window.location.pathname;
     const next = await action(previous, formData);
     if (next.error) setTried(true);
     else {
       setOpen(false);
-      if (next.saved) showSaved(next.saved);
+      if (next.saved) showSaved(next.saved, path);
     }
     return next;
   }, {} as FormState);

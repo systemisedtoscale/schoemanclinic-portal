@@ -29,7 +29,7 @@ export type ClinicianTime = { hours: ClinicianHours[]; blocked: [number, number]
  * A clinician's hours and busy times over some days: their live bookings (read without patient
  * details) and anything timed in their Google Calendar if they have connected it.
  */
-export async function clinicianTime(params: { staffId: string; clinicianUserId: string; fromDay: string; days: number }): Promise<ClinicianTime> {
+export async function clinicianTime(params: { staffId: string; clinicianUserId: string; fromDay: string; days: number; /** A time in milliseconds after which Google is no longer waited for. */ deadline?: number }): Promise<ClinicianTime> {
   const supabase = await createClient();
   const fromIso = londonInstant(params.fromDay, "00:00");
   const toIso = londonInstant(addDays(params.fromDay, params.days), "00:00");
@@ -47,7 +47,7 @@ export async function clinicianTime(params: { staffId: string; clinicianUserId: 
   try {
     const session = await googleSessionFor(params.clinicianUserId);
     if (session) {
-      for (const event of await listEvents(session, fromIso, toIso)) {
+      for (const event of await listEvents({ ...session, deadline: params.deadline }, fromIso, toIso)) {
         if (!event.allDay && !event.free) blocked.push([Date.parse(event.start), Date.parse(event.end)]);
       }
     }

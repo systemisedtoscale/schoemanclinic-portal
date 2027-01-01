@@ -1,5 +1,5 @@
 import { placeKindFor } from "@/lib/booking/formats";
-import { computeSlots, minutes, type ClinicianTime } from "@/lib/booking/slots";
+import { computeSlots, minutes, type ClinicianTime, type Slot } from "@/lib/booking/slots";
 import { isoWeekday, londonParts } from "@/lib/calendar/time";
 import type { WaitingEntry } from "@/lib/data/admin-lists";
 
@@ -55,6 +55,8 @@ export function whoSuits(
 }
 
 export type OpenTime = { staffId: string; startsAt: string };
+/** Free times already worked out for this page, so people who want the same thing share one calculation. */
+export type SlotCache = Map<string, Slot[]>;
 
 /** The first few free times that suit one entry, across the clinicians it can be seen by. */
 export function firstFreeTimes(
@@ -64,21 +66,21 @@ export function firstFreeTimes(
   placeKinds: ReadonlyMap<string, string>,
   fromDay: string,
   days: number,
+  cache: SlotCache,
   count = 3,
 ): OpenTime[] {
   const found: OpenTime[] = [];
   for (const [staffId, time] of times) {
     if (!suitsClinician(entry, staffId, doctorIds)) continue;
-    const free = computeSlots({
-      hours: hoursFor(entry, time, placeKinds),
-      blocked: time.blocked,
-      durationMin: entry.durationMin ?? 30,
-      fromDay,
-      days,
-      earliest: Date.now() + 60 * 60_000,
-    })
-      .flatMap((d) => d.slots)
-      .filter((s) => suitsDirection(entry, s.startsAt));
+    const format = entry.format ?? entry.currentFormat;
+    const durationMin = entry.durationMin ?? 30;
+    const key = [staffId, durationMin, format ? placeKindFor(format) : ""].join("|");
+    let slots = cache.get(key);
+    if (!slots) {
+      slots = computeSlots({ hours: hoursFor(entry, time, placeKinds), blocked: time.blocked, durationMin, fromDay, days, earliest: Date.now() + 60 * 60_000 }).flatMap((d) => d.slots);
+      cache.set(key, slots);
+    }
+    const free = slots.filter((s) => suitsDirection(entry, s.startsAt));
     // One a day at most, so the choice is not three times in the same morning.
     const seen = new Set<string>();
     for (const slot of free) {

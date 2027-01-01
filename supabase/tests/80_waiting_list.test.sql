@@ -76,7 +76,10 @@ reset role;
 -- Closing by itself ------------------------------------------------------------------------------------------------
 
 select set_config('test.to', pg_temp.slot(40, '11:00')::text, true);
+select set_config('test.wrong', pg_temp.slot(80, '11:00')::text, true);
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
+select lives_ok($$ select public.move_appointment('f8000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', current_setting('test.wrong')::timestamptz) $$, 'the clinic moves it later');
+select is((select count(*)::int from public.waiting_list where patient_id = 'd8000000-0000-4000-8000-000000000001' and closed_at is null), 1, 'someone who wants an earlier time is still waiting');
 select lives_ok($$ select public.move_appointment('f8000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', current_setting('test.to')::timestamptz) $$, 'the appointment is moved');
 select is((select closed_reason from public.waiting_list where patient_id = 'd8000000-0000-4000-8000-000000000001'), 'moved', 'and the entry closes');
 select results_eq($$ with changed as (update public.waiting_list set comment = 'x' where patient_id = 'd8000000-0000-4000-8000-000000000001' returning 1) select count(*)::int from changed $$, $$ values (0) $$, 'a closed entry is final');

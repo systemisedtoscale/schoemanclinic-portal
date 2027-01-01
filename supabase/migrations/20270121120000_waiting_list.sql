@@ -120,7 +120,9 @@ begin
     end if;
   elsif new.status in ('booked', 'confirmed') and new.starts_at is distinct from old.starts_at then
     update public.waiting_list w set closed_at = now(), closed_reason = 'moved'
-    where w.appointment_id = new.id and w.closed_at is null;
+    where w.appointment_id = new.id and w.closed_at is null
+      -- Moved the other way, they are still waiting.
+      and (w.wants = 'any' or (w.wants = 'earlier' and new.starts_at < old.starts_at) or (w.wants = 'later' and new.starts_at > old.starts_at));
   elsif new.status = 'cancelled' and old.status in ('booked', 'confirmed') then
     -- Booked the new time first, then cancelled the old one.
     update public.waiting_list w set closed_at = now(), closed_reason = 'booked'

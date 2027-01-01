@@ -30,6 +30,7 @@ import { formatDate, formatDayDate, formatTime } from "@/lib/format";
 import { pendingClient } from "@/lib/supabase/pending";
 import { cn } from "@/lib/utils";
 
+export const maxDuration = 60;
 export const metadata: Metadata = { title: "Admin lists · The Schoeman Clinic" };
 
 const when = (at: string) => `${formatDayDate(at)}, ${formatTime(at)}`;
@@ -250,7 +251,7 @@ export default async function AdminListsPage() {
       <section aria-labelledby="waiting" className="mb-12 flex flex-col gap-4">
         <SectionHeader id="waiting" title="Waiting " accent="list" />
         <p className="type-small text-content-muted">
-          Patients who want a different time. Add one from their booking in the diary, or from &ldquo;Book&rdquo; on their record. An entry closes by itself when their appointment is moved, or when they are booked.
+          Patients who want a different time. Add one from their booking in the diary, or from &ldquo;Book&rdquo; on their record. An entry closes by itself when their appointment is moved the way they asked, or when they are booked.
         </p>
         {openings.unread.length > 0 ? <p className="type-small text-status-danger">Free times could not be read for {openings.unread.join(", ")}. Check the diary.</p> : null}
         {openings.googleUnread.length > 0 ? (

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { firstFreeTimes, isFree, whoSuits, type OpenTime } from "@/lib/admin-lists/match";
+import { firstFreeTimes, isFree, whoSuits, type OpenTime, type SlotCache } from "@/lib/admin-lists/match";
 import { OUTCOMES, oneOf, PRIORITIES, RESPONSES, WANTS, type Outcome, type Priority, type Response, type Wants } from "@/lib/admin-lists/constants";
 import type { AppointmentFormat } from "@/lib/booking/formats";
 import { clinicianTime, type ClinicianTime } from "@/lib/booking/slots";
@@ -183,6 +183,9 @@ export type Openings = {
   googleUnread: string[];
 };
 
+/** How long the page waits for Google Calendar in all. */
+const GOOGLE_BUDGET_MS = 12_000;
+
 /** What the clinicians' diaries hold for the people waiting: read live each time, never stored. */
 export async function getOpenings(entries: WaitingEntry[], changes: AppointmentChange[], team: TeamMember[]): Promise<Openings> {
   if (entries.length === 0) return { freed: [], free: new Map(), unread: [], googleUnread: [] };
@@ -195,12 +198,14 @@ export async function getOpenings(entries: WaitingEntry[], changes: AppointmentC
   if (places.error) throw new Error("Could not load the places.");
   const placeKinds = new Map(places.data.map((p) => [p.id, p.kind as string]));
 
+  // One limit for every calendar, so a slow Google never holds the whole page up.
+  const deadline = Date.now() + GOOGLE_BUDGET_MS;
   const times = new Map<string, ClinicianTime>();
   const unread: string[] = [];
   await Promise.all(
     clinicians.map(async (c) => {
       try {
-        times.set(c.staffId, await clinicianTime({ staffId: c.staffId, clinicianUserId: c.profileId, fromDay, days: LOOK_AHEAD_DAYS }));
+        times.set(c.staffId, await clinicianTime({ staffId: c.staffId, clinicianUserId: c.profileId, fromDay, days: LOOK_AHEAD_DAYS, deadline }));
       } catch {
         unread.push(c.name);
       }
@@ -221,9 +226,10 @@ export async function getOpenings(entries: WaitingEntry[], changes: AppointmentC
     freed.set(key, { key, staffId, startsAt: slot.startsAt, durationMin: slot.durationMin, kind: change.kind, suits });
   }
 
+  const cache: SlotCache = new Map();
   return {
     freed: [...freed.values()].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
-    free: new Map(entries.map((e) => [e.id, firstFreeTimes(e, times, doctorIds, placeKinds, fromDay, LOOK_AHEAD_DAYS)])),
+    free: new Map(entries.map((e) => [e.id, firstFreeTimes(e, times, doctorIds, placeKinds, fromDay, LOOK_AHEAD_DAYS, cache)])),
     unread,
     googleUnread: clinicians.filter((c) => times.get(c.staffId)?.googleFailed).map((c) => c.name),
   };

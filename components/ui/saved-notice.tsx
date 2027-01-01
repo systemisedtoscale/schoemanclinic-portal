@@ -24,9 +24,9 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Shows a result at the top of the page, for a form whose own row or button goes once it is saved. */
-function showSaved(text: string) {
-  publish({ text, path: window.location.pathname });
+/** Shows a result at the top of the page it was sent from, for a form whose own row or button goes once it is saved. */
+function showSaved(text: string, path: string) {
+  publish({ text, path });
 }
 
 /** The latest result. It stays until dismissed or the person goes to another page: it never times out. */
