@@ -64,6 +64,7 @@ samples["app-run-out-reminder"] = runOutReminderEmail({ siteUrl: SITE, firstName
 
 samples["app-appointment-bloods"] = appointmentBloodsReminderEmail({ siteUrl: SITE, firstName: "Eleanor", weeks: 4, clinicianName: "Dr Gina Schoeman", takeBy: "3 Dec 2026", portalUrl: `${SITE}/portal`, hasOrder: true });
 samples["app-appointment-three-days"] = threeDayReminderEmail({ siteUrl: SITE, firstName: "Eleanor", clinicianName: "Dr Gina Schoeman", day: "Monday 7 December 2026", time: "10:00", where: "online" });
+samples["app-run-out-reminder-seen-first"] = runOutReminderEmail({ siteUrl: SITE, firstName: "Eleanor", portalUrl: `${SITE}/portal/prescriptions`, seenFirst: true });
 samples["app-appointment-three-days-with-fee"] = threeDayReminderEmail({ siteUrl: SITE, firstName: "Eleanor", clinicianName: "Dr Gina Schoeman", day: "Monday 7 December 2026", time: "10:00", where: "online", fee: "£250" });
 samples["app-late-fee-receipt"] = lateFeeReceiptEmail({ siteUrl: SITE, firstName: "Eleanor", amount: "£250", appointmentDate: "7 Dec 2026" });
 samples["app-pharmacy-prescription"] = pharmacyPrescriptionEmail({ siteUrl: SITE, reference: "1A2B3C4D" });

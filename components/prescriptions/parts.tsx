@@ -3,7 +3,7 @@ import { Ban, CircleCheck, Clock, CreditCard, Send, X, type LucideIcon } from "l
 
 import { StatusPill } from "@/components/ui/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { RequestDetail, RequestSummary } from "@/lib/data/prescriptions";
+import type { RequestDetail, RequestSummary, RunningOut } from "@/lib/data/prescriptions";
 import { formatDate } from "@/lib/format";
 import { STAGE_LABELS, type RequestStage } from "@/lib/prescriptions/constants";
 
@@ -49,6 +49,47 @@ export function RequestsTable({ rows, base, showPatient }: { rows: RequestSummar
             <TableCell>{formatDate(r.requestedAt)}</TableCell>
             <TableCell>
               <RequestStagePill stage={r.stage} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+/** Supplies that end before a doctor next sees the patient, soonest first. */
+export function RunningOutTable({ rows }: { rows: RunningOut[] }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Medicine</TableHead>
+          <TableHead>Patient</TableHead>
+          <TableHead>Runs out</TableHead>
+          <TableHead>Next visit to a doctor</TableHead>
+          <TableHead>Repeat</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={r.medicationId}>
+            <TableCell>{r.medicine}</TableCell>
+            <TableCell>
+              <Link href={`/clinic/patients/${r.patientId}#medications`} className="text-content">
+                {r.patientName}
+              </Link>
+              <span className="type-small text-content-muted"> · {r.clinicRef}</span>
+            </TableCell>
+            <TableCell className={r.daysLeft < 0 ? "tabular-nums text-status-danger" : "tabular-nums"}>{r.daysLeft < 0 ? `Ran out ${formatDate(r.runOut)}` : formatDate(r.runOut)}</TableCell>
+            <TableCell className="tabular-nums">{r.doctorVisitAt ? formatDate(r.doctorVisitAt) : "None booked"}</TableCell>
+            <TableCell>
+              {r.requestId ? (
+                <Link href={`/clinic/prescriptions/${r.requestId}`} className="text-content">
+                  Requested<span className="sr-only">: {r.medicine} for {r.patientName}</span>
+                </Link>
+              ) : (
+                "Not requested"
+              )}
             </TableCell>
           </TableRow>
         ))}

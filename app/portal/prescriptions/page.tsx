@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader, SectionHeader } from "@/components/ui/page-header";
 import { getPortalPatientId } from "@/lib/data/education";
-import { getCurrentMedicines, listRepeatRequests } from "@/lib/data/prescriptions";
+import { getCurrentMedicines, getNextDoctorVisit, listRepeatRequests } from "@/lib/data/prescriptions";
 import { listSupplyOrders } from "@/lib/data/supply-orders";
 import { SupplyOrderList } from "@/components/supply-orders/order-list";
 import { formatDate } from "@/lib/format";
 import { RUN_OUT_WARNING_DAYS } from "@/lib/prescriptions/constants";
+import { isCoveredByVisit } from "@/lib/prescriptions/cover";
 
 export const metadata: Metadata = { title: "Prescriptions · The Schoeman Clinic" };
 
@@ -20,7 +21,7 @@ export const metadata: Metadata = { title: "Prescriptions · The Schoeman Clinic
 export default async function PrescriptionsPage() {
   const patient = await getPortalPatientId();
   if (!patient) return <EmptyState>Your record is not ready yet.</EmptyState>;
-  const [medicines, requests, orders] = await Promise.all([getCurrentMedicines(patient.id), listRepeatRequests({ patientId: patient.id }), listSupplyOrders(patient.id)]);
+  const [medicines, doctorVisit, requests, orders] = await Promise.all([getCurrentMedicines(patient.id), getNextDoctorVisit(patient.id), listRepeatRequests({ patientId: patient.id }), listSupplyOrders(patient.id)]);
   const runningLow = medicines.filter((m) => m.kind === "prescription" && m.daysLeft <= RUN_OUT_WARNING_DAYS).sort((a, b) => a.daysLeft - b.daysLeft);
 
   return (
@@ -40,7 +41,9 @@ export default async function PrescriptionsPage() {
 
       {runningLow[0] ? (
         <AlertBar tone="warning" icon={Pill} lead={runningLow[0].daysLeft > 0 ? `${runningLow[0].name} runs out on ${formatDate(runningLow[0].runOut)}.` : `${runningLow[0].name} has run out.`} className="mb-8">
-          Please request a repeat at least three weeks ahead, so there is time to prepare and send it.
+          {doctorVisit && isCoveredByVisit(runningLow[0].runOut, doctorVisit)
+            ? `You have an appointment with a doctor on ${formatDate(doctorVisit)} and can talk about your next supply then.`
+            : "Please request a repeat at least two weeks ahead, so there is time to prepare and send it."}
         </AlertBar>
       ) : null}
 

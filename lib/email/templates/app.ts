@@ -398,27 +398,33 @@ export function orderUpdateEmail({ siteUrl, firstName, portalUrl, delivered }: B
   };
 }
 
-/** A patient is reminded, three weeks ahead, that a prescription will run out. Never which one. */
+/**
+ * A patient is reminded, two weeks ahead, that a prescription will run out. Never which one. When a doctor
+ * sees them first, it says so instead of asking for a repeat.
+ */
 export function runOutReminderEmail({
   siteUrl,
   firstName,
   portalUrl,
-}: Base & { firstName?: string; portalUrl: string }): EmailContent {
+  seenFirst = false,
+}: Base & { firstName?: string; portalUrl: string; seenFirst?: boolean }): EmailContent {
   const hello = firstName ? `Dear ${firstName},` : "Hello,";
-  const line =
-    "One of your prescriptions runs out within the next three weeks. Please request a repeat in your portal now, so there is time to prepare it and send it to you.";
+  const line = seenFirst
+    ? "One of your prescriptions runs out within the next two weeks. You have an appointment with a doctor before then and can talk about your next supply at that visit. If your plans change, please contact the clinic."
+    : "One of your prescriptions runs out within the next two weeks. Please request a repeat in your portal now, so there is time to prepare it and send it to you.";
+  const action = seenFirst ? "View your prescriptions" : "Request a repeat";
   const reason = "You are receiving this email because you have a prescription with The Schoeman Clinic.";
   return {
-    subject: "Time to request your repeat prescription",
+    subject: seenFirst ? "Your prescription and your next appointment" : "Time to request your repeat prescription",
     html: renderEmail({
       siteUrl,
       preheader: line,
       eyebrow: "Prescriptions",
-      title: { before: "Time to ", accent: "reorder" },
-      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + button("Request a repeat", portalUrl) + paragraph(SIGN_OFF_HTML),
+      title: seenFirst ? { before: "Your next ", accent: "supply" } : { before: "Time to ", accent: "reorder" },
+      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + button(action, portalUrl) + paragraph(SIGN_OFF_HTML),
       reason,
     }),
-    text: `${hello}\n\n${line}\n\nRequest a repeat: ${portalUrl}\n\n${textFooter(reason)}`,
+    text: `${hello}\n\n${line}\n\n${action}: ${portalUrl}\n\n${textFooter(reason)}`,
   };
 }
 

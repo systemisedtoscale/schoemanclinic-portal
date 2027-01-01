@@ -27,7 +27,7 @@ function sameValue(a: string, b: string): boolean {
 
 /**
  * Run daily by Vercel Cron (vercel.json), which sends "Bearer CRON_SECRET". Sends the day's patient
- * messages: reminders three weeks before a prescription runs out, and feedback surveys after
+ * messages: reminders two weeks before a prescription runs out, and feedback surveys after
  * appointments. The same job also keeps lab files to their retention period (lib/labs/retention.ts) and reads
  * each patient's linked wearables (lib/wearables/sync.ts), reminds patients about blood test orders they have not paid
  * for and closes those left for 30 days (lib/orders/chase.ts), and reminds the team of online bookings nobody has checked

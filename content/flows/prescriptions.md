@@ -11,7 +11,8 @@ Repeat prescriptions replace the clinic's Typeform. A patient (or a guardian who
 5. **The team is told.** Admins, PAs and the patient's doctors see it in Clinic Hub, the clinic inbox is emailed, and the patient gets a receipt.
 6. **Decision.** A doctor or PA approves, declines (with a reason the patient reads in the portal) or marks it sent to the pharmacy after prescribing in SignatureRx. The patient is told at each step, without the note or any medicine named.
 7. **Refund.** An admin can refund the whole fee of a declined request, and the patient is told. A refund made in Stripe's dashboard is recorded too.
-8. **Running out.** Doctors record each medicine on the patient's record, with the day a supply starts and how long it lasts. Patients are reminded three weeks before it runs out, on the home screen, on the Prescriptions page and by a daily email or WhatsApp, unless a repeat is already on its way.
+8. **Running out.** Doctors record each medicine on the patient's record, with the day a supply starts and how long it lasts. Patients are reminded two weeks before it runs out, on the home screen, on the Prescriptions page and by a daily email or WhatsApp, unless a repeat is already on its way. If they see a doctor on or before that day, the message says they can talk about it then, instead of asking for a repeat.
+9. **Running out before the next visit.** When no visit to a doctor is booked on or before the day a supply ends, the patient's doctors, the PAs and admins get a notice, and it shows under **Prescriptions**, in **Running out before the next visit**. A doctor may consider a bridging supply of up to two months: they choose whether and how long, prescribe it, and record it on the patient's record. Nothing is prescribed or requested by itself.
 
 Admins and doctors keep the clinic's medicine list under **Prescriptions**, then **Medicines**.
 

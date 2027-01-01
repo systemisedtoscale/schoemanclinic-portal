@@ -233,12 +233,21 @@ An amber or red answer alerts the team (red also the patient's doctors), without
 
 ### A prescription is running out
 
-**When:** three weeks before a supply ends, checked daily. **To:** the patient. **Status:** Built.
+**When:** two weeks before a supply ends, checked daily. **To:** the patient. **Status:** Built. The second wording is new: please confirm it.
+
+With no visit to a doctor on or before the day it runs out:
 
 > **Email.** Subject: *Time to request your repeat prescription*
-> Dear [first name], one of your prescriptions runs out within the next three weeks. Please request a repeat in your portal now, so there is time to prepare it and send it to you.
+> Dear [first name], one of your prescriptions runs out within the next two weeks. Please request a repeat in your portal now, so there is time to prepare it and send it to you.
 >
-> **WhatsApp.** Hello [first name], one of your prescriptions runs out within three weeks. Please request a repeat in your portal.
+> **WhatsApp.** Hello [first name], one of your prescriptions runs out within two weeks. Please request a repeat in your portal.
+
+With a visit to a doctor booked on or before that day:
+
+> **Email.** Subject: *Your prescription and your next appointment*
+> Dear [first name], one of your prescriptions runs out within the next two weeks. You have an appointment with a doctor before then and can talk about your next supply at that visit. If your plans change, please contact the clinic.
+>
+> **WhatsApp.** Hello [first name], one of your prescriptions runs out within two weeks. You have an appointment with a doctor before then and can talk about your next supply at that visit. If your plans change, please contact the clinic.
 
 ### A prescription by email
 
