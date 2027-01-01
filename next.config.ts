@@ -21,12 +21,14 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), display-capture=(), geolocation=()" },
         ],
       },
-      // Only a patient's record in the clinic records calls: the microphone and screen-share audio,
-      // on this site only. A later rule for the same header replaces the one above.
-      {
-        source: "/clinic/patients/:id",
+      // Calls are recorded from a patient's record. The browser keeps the rule of the page that was
+      // loaded first, and moving around the clinic loads no new page, so the whole clinic area and the
+      // sign-in pages that lead to it allow the microphone and screen-share audio, on this site only.
+      // The patient portal and every other page still deny them. A later rule replaces the one above.
+      ...["/clinic/:path*", "/login", "/update-password"].map((source) => ({
+        source,
         headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), display-capture=(self), geolocation=()" }],
-      },
+      })),
     ];
   },
 };
