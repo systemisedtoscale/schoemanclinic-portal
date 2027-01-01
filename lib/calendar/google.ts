@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { decryptToken } from "@/lib/calendar/crypto";
 import { getGoogleEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -156,12 +158,13 @@ export async function tryRevokeToken(token: string): Promise<boolean> {
   }
 }
 
-type Session = { accessToken: string; calendarId: string };
+/** `deadline` (a time in milliseconds) cuts every call off there, for a job with a time budget. */
+type Session = { accessToken: string; calendarId: string; deadline?: number };
 
 /**
- * The signed-in staff member's Google access, or null if they have not connected. Uses the
- * service role only to read their own encrypted token: callers pass the id of the person
- * already checked by getCurrentUser, never an id from a form.
+ * A staff member's Google access, or null if they have not connected. Reads their encrypted token with the
+ * service role, so it checks nobody itself. Callers pass the id of the signed-in person, or of the clinician
+ * of a booking the caller has checked or is working through as a server job. Never an id from a form.
  */
 export async function googleSessionFor(userId: string): Promise<Session | null> {
   const admin = createAdminClient();
@@ -236,11 +239,13 @@ export type CalendarEvent = {
 };
 
 async function calendarFetch(session: Session, path: string, init?: RequestInit): Promise<Response> {
+  const timeout = Math.min(TIMEOUT_MS, (session.deadline ?? Infinity) - Date.now());
+  if (timeout <= 0) throw new GoogleRequestError("Out of time.", 0);
   const response = await fetch(`${CALENDAR_URL}/calendars/${encodeURIComponent(session.calendarId)}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${session.accessToken}`, "Content-Type": "application/json", ...init?.headers },
     cache: "no-store",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeout),
   });
   if (response.status === 401) throw new GoogleDisconnectedError("Google refused the access token.");
   return response;
@@ -314,31 +319,74 @@ function eventBody(input: EventInput) {
 
 const MEET_LINK = /^https:\/\/meet\.google\.com\/[a-z0-9-]{3,40}$/;
 
-type ConferenceEvent = { id?: string; hangoutLink?: string; conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] } };
+type ConferenceEvent = { id?: string; status?: string; hangoutLink?: string; conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] } };
 
 function meetLinkOf(event: ConferenceEvent): string | null {
   const link = event.hangoutLink ?? event.conferenceData?.entryPoints?.find((e) => e.entryPointType === "video")?.uri ?? null;
   return link && MEET_LINK.test(link) ? link : null;
 }
 
+function newMeetCall() {
+  return { conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: "hangoutsMeet" } } } };
+}
+
+async function readMeetLinkAgain(session: Session, eventId: string): Promise<string | null> {
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  const again = await calendarFetch(session, `/events/${encodeURIComponent(eventId)}`);
+  return again.ok ? meetLinkOf((await again.json().catch(() => ({}))) as ConferenceEvent) : null;
+}
+
+/** `created` is true when this call added the event, so that only its maker ever removes it again. */
+export type MeetEvent = { id: string; meetLink: string | null; created: boolean };
+
+/** How many times an event for the same booking and time can be deleted in Google before its id stops being fixed. */
+const FIXED_IDS = 5;
+
 /**
- * Adds an event with a Google Meet call and returns its id and the Meet link. Google sometimes makes
- * the call a moment after the event, so it is read back once if the link is not there yet. A null
- * link means the event is in the calendar without a call (the account may not allow Meet).
+ * Adds an event with a Google Meet call. `key` names the booking, clinician and time: the event's id comes from
+ * it, so two requests at once end with one event, the second finding the first's (Google answers 409). Google
+ * never frees the id of a deleted event, so then the next id from the same key is tried, and after a few an id
+ * of Google's own. Google sometimes makes the call a moment after the event, so it is read back once if the
+ * link is not there yet. A null link means the event has no call (the account may not allow Meet).
  */
-export async function createEventWithMeet(session: Session, input: EventInput): Promise<{ id: string; meetLink: string | null }> {
-  const body = { ...eventBody(input), conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: "hangoutsMeet" } } } };
-  const response = await calendarFetch(session, "/events?conferenceDataVersion=1", { method: "POST", body: JSON.stringify(body) });
-  if (!response.ok) throw new GoogleRequestError("Could not add the event.", response.status);
-  const created = (await response.json().catch(() => ({}))) as ConferenceEvent;
-  const id = created.id ?? "";
-  let meetLink = meetLinkOf(created);
-  if (!meetLink && id) {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    const again = await calendarFetch(session, `/events/${encodeURIComponent(id)}`);
-    if (again.ok) meetLink = meetLinkOf((await again.json().catch(() => ({}))) as ConferenceEvent);
+export async function createEventWithMeet(session: Session, input: EventInput, key: string): Promise<MeetEvent> {
+  for (let n = 0; n <= FIXED_IDS; n += 1) {
+    // Hexadecimal is within the letters and digits Google allows in an id.
+    const fixed = n < FIXED_IDS ? { id: createHash("sha256").update(`${key}|${n}`).digest("hex") } : {};
+    const body = { ...eventBody(input), ...newMeetCall(), ...fixed };
+    const response = await calendarFetch(session, "/events?conferenceDataVersion=1", { method: "POST", body: JSON.stringify(body) });
+    if (response.status === 409 && fixed.id) {
+      const existing = await addMeetToEvent(session, fixed.id, input);
+      if (existing) return existing;
+      continue;
+    }
+    if (!response.ok) throw new GoogleRequestError("Could not add the event.", response.status);
+    const created = (await response.json().catch(() => ({}))) as ConferenceEvent;
+    const id = created.id ?? fixed.id ?? "";
+    return { id, meetLink: meetLinkOf(created) ?? (id ? await readMeetLinkAgain(session, id) : null), created: true };
   }
-  return { id, meetLink };
+  throw new GoogleRequestError("Could not add the event.", 409);
+}
+
+/**
+ * Brings an event already in the calendar to this booking's time and title, and adds a Google Meet call unless
+ * it has one. Null when the event is gone, so the caller makes a new one. A null link means Google made no call.
+ */
+export async function addMeetToEvent(session: Session, eventId: string, input: EventInput): Promise<MeetEvent | null> {
+  const path = `/events/${encodeURIComponent(eventId)}`;
+  const response = await calendarFetch(session, path);
+  if (response.status === 404 || response.status === 410) return null;
+  if (!response.ok) throw new GoogleRequestError("Could not read the event.", response.status);
+  const event = (await response.json().catch(() => ({}))) as ConferenceEvent;
+  // Google keeps a deleted event for a while, marked as cancelled.
+  if (event.status === "cancelled") return null;
+  const link = meetLinkOf(event);
+  // The time is put right even when there is a call: the booking may have moved while Google was not answering.
+  const { summary, start, end } = eventBody(input);
+  const changed = await calendarFetch(session, `${path}?conferenceDataVersion=1`, { method: "PATCH", body: JSON.stringify({ summary, start, end, ...(link ? {} : newMeetCall()) }) });
+  if (!changed.ok) throw new GoogleRequestError("Could not change the event.", changed.status);
+  const meetLink = link ?? meetLinkOf((await changed.json().catch(() => ({}))) as ConferenceEvent) ?? (await readMeetLinkAgain(session, eventId));
+  return { id: eventId, meetLink, created: false };
 }
 
 /** Adds an event and returns Google's id for it. */

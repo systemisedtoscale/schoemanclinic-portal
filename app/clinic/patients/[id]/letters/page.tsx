@@ -14,11 +14,12 @@ import { listLetters, listNoteChoices } from "@/lib/data/letters";
 import { getMyStaffId, getPatientRecord } from "@/lib/data/patient-record";
 import { getPatientReports } from "@/lib/data/results";
 import { formatDate } from "@/lib/format";
+import { readLetterKind } from "@/lib/letters/sections";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Letters · The Schoeman Clinic" };
 
-export default async function PatientLettersPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ appointment?: string }> }) {
+export default async function PatientLettersPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ appointment?: string; kind?: string }> }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   if (!z.uuid().safeParse(id).success) notFound();
   const user = await getCurrentUser();
@@ -50,22 +51,23 @@ export default async function PatientLettersPage({ params, searchParams }: { par
         <ArrowLeft className="size-4" aria-hidden />
         Back to the record
       </Link>
-      <PageHeader eyebrow={record.clinicRef} title={`${record.name} `} accent="letters" description="Letters written and signed by doctors. A signed letter is final. A signed letter reaches the patient only when a doctor or PA shares it." />
+      <PageHeader eyebrow={record.clinicRef} title={`${record.name} `} accent="letters" description="Letters to the patient, and referral letters to consultants, written and signed by doctors. A signed letter is final. It reaches the patient or the consultant only when a doctor or PA shares or sends it." />
 
       {canWrite ? (
         <Card className="mb-8">
           <CardHeader>
-            <CardTitle>New consultation letter</CardTitle>
+            <CardTitle>New letter</CardTitle>
           </CardHeader>
           <CardContent>
             {appointment ? (
               <p className="type-small mb-4 text-content-muted">
-                For the {appointment.type} on {formatDate(appointment.starts_at)}. Signing it ticks the letter on the follow-up list.
+                For the {appointment.type} on {formatDate(appointment.starts_at)}. Signing a consultation letter ticks Letter on the follow-up list. Signing a referral letter shows Referral as in progress: mark it done once it is sent.
               </p>
             ) : null}
             <NewLetterForm
               patientId={record.id}
               appointmentId={appointment?.id ?? null}
+              kind={readLetterKind(query.kind)}
               notes={notes}
               reports={reports.map((r) => ({ id: r.id, label: `${r.sampleDate ? formatDate(r.sampleDate) : "No sample date"} · ${r.labName ?? "Lab results"}` }))}
             />
@@ -84,6 +86,7 @@ export default async function PatientLettersPage({ params, searchParams }: { par
               </Link>
               <span className="flex items-center gap-2">
                 <span className="type-small text-content-muted">{letter.authorName}</span>
+                {letter.kind === "referral" ? <Badge variant="neutral">Referral</Badge> : null}
                 {letter.status === "signed" ? (
                   <Badge variant="neutral">
                     <Lock className="size-3" aria-hidden /> Signed, final

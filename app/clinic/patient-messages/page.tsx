@@ -30,6 +30,7 @@ const FILTERS = [
   { key: "messages", label: "Patient messages" },
   { key: "questions", label: "Portal questions" },
   { key: "contacts", label: "Other contacts" },
+  { key: "junk", label: "Junk" },
 ] as const;
 type Filter = (typeof FILTERS)[number]["key"];
 
@@ -45,16 +46,18 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
   if (user.isSuspended || !user.isStaff) redirect("/clinic");
   const seesContacts = user.roles.some((r) => r === "pa" || r === "admin");
   const show: Filter = FILTERS.some((f) => f.key === rawShow) && (rawShow !== "contacts" || seesContacts) ? (rawShow as Filter) : "all";
+  const junk = show === "junk";
   const withClosed = show === "questions" && closed === "1";
   const [patients, contacts, questions] = await Promise.all([
-    getPatientInbox(),
-    seesContacts ? getContactInbox() : Promise.resolve([]),
-    listQuestions({ open: !withClosed }),
+    getPatientInbox({ junk }),
+    seesContacts ? getContactInbox({ junk }) : Promise.resolve([]),
+    // A portal question is from a registered patient, so it is closed, never junk.
+    junk ? Promise.resolve([]) : listQuestions({ open: !withClosed }),
   ]);
   const replied = await latestReplyTimes(questions.map((q) => q.id));
   const all = [
-    ...patients.map((r) => ({ key: r.patientId, kind: "message" as const, href: `/clinic/patient-messages/${r.patientId}`, name: r.patientName, detail: r.clinicRef, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, questionStatus: null as QuestionStatus | null })),
-    ...contacts.map((r) => ({ key: r.contactId, kind: "contact" as const, href: `/clinic/patient-messages/contact/${r.contactId}`, name: r.label, detail: null, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, questionStatus: null as QuestionStatus | null })),
+    ...patients.map((r) => ({ key: r.patientId, kind: "message" as const, href: `/clinic/patient-messages/${r.patientId}`, name: r.patientName, detail: r.clinicRef, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, handledBy: r.handledBy, questionStatus: null as QuestionStatus | null })),
+    ...contacts.map((r) => ({ key: r.contactId, kind: "contact" as const, href: `/clinic/patient-messages/contact/${r.contactId}`, name: r.label, detail: null, lastAt: r.lastAt, channel: r.lastChannel, outbound: r.lastDirection === "outbound", preview: r.preview, unread: r.unread, handledBy: r.handledBy, questionStatus: null as QuestionStatus | null })),
     ...questions.map((q) => ({
       key: q.id,
       kind: "question" as const,
@@ -66,6 +69,7 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
       outbound: false,
       preview: q.urgency === "important" ? `Important: ${q.subject}` : q.subject,
       unread: q.status === "awaiting_reply" ? 1 : 0,
+      handledBy: null,
       questionStatus: q.status as QuestionStatus | null,
     })),
   ].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
@@ -90,14 +94,8 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
         eyebrow="Inbox"
         title="Patient "
         accent="inbox"
-        description="Everything patients send, in one place: WhatsApp, email and other GoHighLevel channels, kept in step both ways, and questions from the portal. Anyone on the team can answer. Reply here by email, WhatsApp or in the question; other channels are answered in GoHighLevel."
-      >
-        {seesContacts ? (
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/clinic/patient-messages/unmatched">See dismissed contacts</Link>
-          </Button>
-        ) : null}
-      </PageHeader>
+        description="Everything patients send, in one place: WhatsApp, email and other GoHighLevel channels, kept in step both ways, and questions from the portal. Anyone on the team can answer. Reply here by email, WhatsApp or in the question; other channels are answered in GoHighLevel. Facebook and Instagram messages are shown only to a doctor who is also an admin."
+      />
       {!isGhlConfigured() ? <p className="type-small mb-4 text-content-muted">GoHighLevel is not connected yet, so nothing is fetched or sent.</p> : null}
       {user.isAdmin && progress && !progress.finished ? (
         <p className="type-small mb-4 text-content-muted">
@@ -110,7 +108,7 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
           <Button key={f.key} asChild size="sm" variant={show === f.key ? "primary" : "outline"}>
             <Link href={f.key === "all" ? "/clinic/patient-messages" : `/clinic/patient-messages?show=${f.key}`} aria-current={show === f.key ? "page" : undefined}>
               {f.label}
-              {f.key === "unread" && unreadCount > 0 ? ` (${unreadCount})` : ""}
+              {f.key === "unread" && !junk && unreadCount > 0 ? ` (${unreadCount})` : ""}
             </Link>
           </Button>
         ))}
@@ -122,8 +120,13 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
           </Link>
         </p>
       ) : null}
+      {junk ? (
+        <p className="type-small mb-4 text-content-muted">
+          Conversations taken out of the inbox. If a patient writes or calls again, their conversation returns to the inbox by itself. Messages from anyone else stay here, and are not counted as unread in the sidebar. Nothing is deleted. To bring one back, open it and choose Move back to the inbox{seesContacts ? "" : " (PAs and admins)"}.
+        </p>
+      ) : null}
       {inbox.length === 0 ? (
-        <EmptyState>{show === "unread" ? "Nothing unread or waiting. You are up to date." : "Nothing here yet. Messages and questions appear as patients send them."}</EmptyState>
+        <EmptyState>{junk ? "Nothing in Junk." : show === "unread" ? "Nothing unread or waiting. You are up to date." : "Nothing here yet. Messages and questions appear as patients send them."}</EmptyState>
       ) : (
         <ul className="flex flex-col divide-y divide-surface-border overflow-hidden rounded-card border border-surface-border bg-surface-raised">
           {inbox.map((row) => {
@@ -142,6 +145,7 @@ export default async function PatientMessagesPage({ searchParams }: { searchPara
                       <span className={cn("type-value", row.unread > 0 && "font-semibold")}>{row.name}</span>
                       {row.detail ? <span className="type-small text-content-muted">{row.detail}</span> : null}
                       {row.kind === "contact" ? <Badge variant="outline">Contact</Badge> : null}
+                      {row.handledBy ? <Badge variant="neutral">Handled by {row.handledBy}</Badge> : null}
                       {row.kind === "question" ? <Badge variant="outline">Portal question</Badge> : null}
                     </div>
                     <p className="type-small truncate text-content-muted">

@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { SUBTYPE_LABEL, type AppointmentSubtype } from "@/lib/booking/formats";
+import { isVideoAppointment, SUBTYPE_LABEL, type AppointmentSubtype } from "@/lib/booking/formats";
 import { videoLinksFor } from "@/lib/data/appointments";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getMyStaffId } from "@/lib/data/patient-record";
@@ -41,7 +41,7 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
   const isVideo = (await (await pendingClient()).from("appointments").select("format, subtype, location:locations(kind), kind:appointment_types(location_kind)").eq("id", id).maybeSingle()).data;
   // A booking made with a format follows it; an older one follows the place it was held at.
   const isPhone = isVideo?.format === "phone";
-  const videoWithoutLink = !videoLink && (isVideo?.format ? isVideo.format === "video" : isVideo?.location?.kind === "video" || isVideo?.kind?.location_kind === "video");
+  const videoWithoutLink = !videoLink && isVideoAppointment({ format: isVideo?.format ?? null, placeKind: isVideo?.location?.kind, typeKind: isVideo?.kind?.location_kind });
   if (!day) notFound();
   if (own.data?.status === "cancelled") {
     return (
@@ -106,7 +106,7 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
         <div className="mb-6">
           <Alert variant="warning">
             <AlertDescription>
-              This is a video appointment with no Google Meet link. The clinician&apos;s Google Calendar may not be connected: connect it under Calendar, then move the booking to make a link, or send the patient a link yourself.
+              This video appointment has no joining link yet. The clinician&apos;s Google Calendar may not be connected: they connect it under Calendar. {entry.source === "clinic_hub" ? "Clinic Hub then makes the link and sends it to the patient, and it tries again every morning. If the appointment is soon, send the patient a link yourself." : "This booking was not made in Clinic Hub, so no link is made for it here: please send the patient a link yourself."}
             </AlertDescription>
           </Alert>
         </div>

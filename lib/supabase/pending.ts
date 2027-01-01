@@ -13,7 +13,7 @@ import { createClient } from "@/lib/supabase/server";
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
- * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108120000_staff_two_factor.sql, 20270108130000_before_visits_and_staff_activity.sql), typed here until
+ * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108120000_staff_two_factor.sql, 20270108130000_before_visits_and_staff_activity.sql, 20270109120000_inbox_junk_handler_social.sql, 20270110120000_supplement_list.sql, 20270112120000_contact_speciality.sql, 20270113120000_referral_letters.sql, 20270115120000_video_link_delivery.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -91,6 +91,8 @@ type LibraryRow = {
   archived_at: string | null;
 };
 type LibraryWrite = { title?: string; kind?: string; body?: string; tags?: string[]; source?: string | null; use_for_ai?: boolean; added_by?: string; archived_at?: string | null };
+type SupplementWrite = { name: string; brand: string | null; purpose: string | null; supplier: string; link: string; discount_code: string | null; staff_note: string | null };
+type SupplementRow = SupplementWrite & { id: string; created_by: string | null; created_at: string; updated_at: string; archived_at: string | null };
 type EnvironmentDay = {
   day: string;
   pm2_5: number | null;
@@ -116,6 +118,14 @@ type ChatTables = {
   };
   chat_saved_messages: { Row: { user_id: string; message_id: string; saved_at: string; removed_at: string | null }; Insert: never; Update: never; Relationships: [] };
   chat_mutes: { Row: { channel_id: string; user_id: string; muted: boolean; updated_at: string }; Insert: never; Update: never; Relationships: [] };
+};
+// 20270115120000_video_link_delivery.sql: joining links made after the booking. Server only.
+type VideoLinkFunctions = {
+  video_links_waiting: { Args: { _clinician_user: string | null; _limit: number }; Returns: { appointment_id: string; clinician_user: string; connected: boolean; has_link: boolean; total: number }[] };
+  save_video_link: { Args: { _appointment: string; _clinician: string; _starts_at: string; _event: string; _link: string | null }; Returns: boolean };
+  claim_video_link: { Args: { _appointment: string; _clinician: string; _starts_at: string; _link: string }; Returns: boolean };
+  mark_video_link_sent: { Args: { _appointment: string; _link: string }; Returns: undefined };
+  clear_calendar_event: { Args: { _appointment: string; _event: string }; Returns: undefined };
 };
 type ChatFunctions = {
   my_chat_conversations: {
@@ -190,9 +200,9 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: Tables["documents"]["Relationships"];
       };
       letters: {
-        Row: Tables["letters"]["Row"] & { appointment_id: string | null };
-        Insert: Tables["letters"]["Insert"] & { appointment_id?: string | null };
-        Update: Tables["letters"]["Update"];
+        Row: Tables["letters"]["Row"] & { appointment_id: string | null; supplement_ids: string[]; supplement_links: Json; kind: string; contact_id: string | null; patient_details: string | null };
+        Insert: Tables["letters"]["Insert"] & { appointment_id?: string | null; kind?: string };
+        Update: Tables["letters"]["Update"] & { supplement_ids?: string[]; contact_id?: string | null };
         Relationships: Tables["letters"]["Relationships"];
       };
       patient_profiles: {
@@ -207,6 +217,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
           id: string;
           kind: string;
           name: string;
+          speciality: string | null;
           organisation: string | null;
           email: string | null;
           phone: string | null;
@@ -218,8 +229,8 @@ export type PendingDatabase = Omit<Database, "public"> & {
           updated_at: string;
           archived_at: string | null;
         };
-        Insert: { kind: string; name: string; organisation?: string | null; email?: string | null; phone?: string | null; address?: string | null; notes?: string | null; created_by: string };
-        Update: { kind?: string; name?: string; organisation?: string | null; email?: string | null; phone?: string | null; address?: string | null; notes?: string | null; archived_at?: string | null };
+        Insert: { kind: string; name: string; speciality?: string | null; organisation?: string | null; email?: string | null; phone?: string | null; address?: string | null; notes?: string | null; created_by: string };
+        Update: { kind?: string; name?: string; speciality?: string | null; organisation?: string | null; email?: string | null; phone?: string | null; address?: string | null; notes?: string | null; archived_at?: string | null };
         Relationships: [];
       };
       contact_sends: {
@@ -363,6 +374,22 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Update: { status?: string; tracking?: string | null; note?: string | null; archived_at?: string | null };
         Relationships: [];
       };
+      supplements: { Row: SupplementRow; Insert: SupplementWrite; Update: Partial<SupplementWrite> & { archived_at?: string | null }; Relationships: [] };
+      conversation_states: {
+        Row: {
+          id: string;
+          ghl_contact_id: string;
+          junked_at: string | null;
+          junked_by: string | null;
+          handled_by: string | null;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       letter_deliveries: { Row: DeliveryRow; Insert: never; Update: never; Relationships: [] };
       document_signatures: { Row: SignatureRow; Insert: never; Update: never; Relationships: [] };
       cloudrx_orders: { Row: CloudRxOrderRow; Insert: never; Update: never; Relationships: [] };
@@ -404,7 +431,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: [];
       };
     };
-    Functions: Omit<Pub["Functions"], "book_appointment" | "book_online" | "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & {
+    Functions: Omit<Pub["Functions"], "book_appointment" | "book_online" | "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & VideoLinkFunctions & {
       book_appointment: { Args: { _patient: string; _staff: string; _type: string; _starts_at: string; _location?: string | null; _format?: AppointmentFormat | null; _subtype?: string | null }; Returns: string };
       book_online: {
         Args: { _type: string; _staff: string; _starts_at: string; _location: string | null; _first_name: string; _last_name: string; _date_of_birth: string; _email: string; _phone: string; _format?: AppointmentFormat | null; _subtype?: string | null };
@@ -547,6 +574,19 @@ export type PendingDatabase = Omit<Database, "public"> & {
       save_environment_area: { Args: { _outcode: string; _latitude: number; _longitude: number }; Returns: string };
       save_environment_reading: { Args: { _area: string; _day: string; _values: Record<string, number | null> }; Returns: undefined };
       patient_environment: { Args: { _patient: string; _days: number }; Returns: EnvironmentDay[] };
+      patient_conversations: {
+        Args: { _junk: boolean };
+        Returns: {
+          patient_id: string; ghl_contact_id: string; patient_name: string; clinic_ref: string; last_at: string; last_channel: string;
+          last_direction: string; preview: string; unread: number; handled_by_name: string | null;
+        }[];
+      };
+      contact_conversations: {
+        Args: { _junk: boolean };
+        Returns: { ghl_contact_id: string; label: string; last_at: string; last_channel: string; last_direction: string; preview: string; unread: number; handled_by_name: string | null }[];
+      };
+      set_conversation_junk: { Args: { _contact: string; _junk: boolean }; Returns: undefined };
+      set_conversation_handler: { Args: { _contact: string; _staff: string | null }; Returns: undefined };
       contact_unread_count: { Args: Record<PropertyKey, never>; Returns: number };
       mark_contact_messages_read: { Args: { _contact: string }; Returns: undefined };
       claim_ghl_import_run: { Args: { _gap_seconds: number }; Returns: boolean };

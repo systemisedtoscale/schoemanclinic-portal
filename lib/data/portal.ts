@@ -1,9 +1,10 @@
 import "server-only";
 
 import type { Database } from "@/lib/database.types";
-import { daysBetween, londonDate } from "@/lib/format";
+import { addDays, daysBetween, londonDate } from "@/lib/format";
 import { getPortalPatient, type PortalRecord } from "@/lib/portal/patient";
 import { RUN_OUT_WARNING_DAYS } from "@/lib/prescriptions/constants";
+import { firstDoctorVisit, isCoveredByVisit } from "@/lib/prescriptions/cover";
 import { createClient } from "@/lib/supabase/server";
 
 type PatientRecord = PortalRecord;
@@ -44,10 +45,10 @@ export type PortalHome = {
   } | null;
   glance: MarkerGlance[];
   letter: { title: string; createdAt: string; authorName: string | null } | null;
-  runningLow: { name: string; daysLeft: number } | null;
+  runningLow: { name: string; daysLeft: number; seenFirst: boolean } | null;
 };
 
-// The home card warns three weeks ahead, like the reminder email (agreed on 6 November 2026).
+// The home card warns two weeks ahead, like the reminder email.
 const LOW_SUPPLY_DAYS = RUN_OUT_WARNING_DAYS;
 const GLANCE_COUNT = 4;
 
@@ -68,7 +69,7 @@ export async function getPortalHome(): Promise<PortalHome | null> {
       .in("status", ["booked", "confirmed"])
       .gte("starts_at", new Date().toISOString())
       .order("starts_at")
-      .limit(1),
+      .limit(20),
     supabase
       .from("lab_orders")
       .select("id, status, due_by, panel:lab_panels(name)")
@@ -142,10 +143,13 @@ export async function getPortalHome(): Promise<PortalHome | null> {
     .slice(0, GLANCE_COUNT);
 
   const today = londonDate();
+  const roleOf = new Map(staff.map((s) => [s.staff_id, s.clinical_role]));
+  const doctorVisit = firstDoctorVisit((appointments.data ?? []).map((a) => ({ startsAt: a.starts_at, role: a.clinician_id ? (roleOf.get(a.clinician_id) ?? null) : null })));
   const runningLow = (medications.data ?? [])
     .map((m) => ({
       name: m.name,
       daysLeft: m.supply_days - daysBetween(m.start_date, today),
+      seenFirst: isCoveredByVisit(addDays(m.start_date, m.supply_days), doctorVisit),
     }))
     .filter((m) => m.daysLeft <= LOW_SUPPLY_DAYS)
     .sort((a, b) => a.daysLeft - b.daysLeft)[0];

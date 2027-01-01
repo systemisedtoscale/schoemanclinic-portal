@@ -20,6 +20,7 @@ const CRUMBS: readonly [string, string][] = [
   ["/clinic/results", "Clinical / Results"],
   ["/clinic/orders", "Clinical / Lab orders"],
   ["/clinic/prescriptions", "Clinical / Prescriptions"],
+  ["/clinic/supplements", "Clinical / Supplements"],
   ["/clinic/safeguarding", "Clinical / Safeguarding"],
   ["/clinic/feedback", "Clinical / Feedback"],
   ["/clinic/team", "Admin / Team and settings"],

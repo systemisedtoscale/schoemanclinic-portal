@@ -59,9 +59,13 @@ function EnquiryCard({ e }: { e: AwaitingReply }) {
 function NewEnquiryCard({ e }: { e: NewEnquiry }) {
   return (
     <li className="flex flex-col gap-1 border border-surface-border bg-surface-raised p-3">
-      <Link href={e.href} className="type-body font-semibold text-content underline-offset-4 hover:underline">
-        {e.name}
-      </Link>
+      {e.href ? (
+        <Link href={e.href} className="type-body font-semibold text-content underline-offset-4 hover:underline">
+          {e.name}
+        </Link>
+      ) : (
+        <span className="type-body font-semibold text-content">{e.name}</span>
+      )}
       <span className="type-small tabular-nums text-content-muted">
         New {formatDate(e.addedAt)}
         {e.source ? ` · ${e.source}` : ""}

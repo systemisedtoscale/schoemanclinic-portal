@@ -46,6 +46,7 @@ const optional = (max: number) =>
 const contactSchema = z.object({
   kind: z.enum(CONTACT_KINDS, "Choose what kind of contact this is."),
   name: z.string().trim().min(1, "Give a name.").max(160, "Use 160 characters or fewer for the name."),
+  speciality: optional(120),
   organisation: optional(160),
   email: z
     .string()
@@ -61,7 +62,7 @@ const contactSchema = z.object({
 
 function readContact(formData: FormData) {
   const get = (k: string) => (typeof formData.get(k) === "string" ? (formData.get(k) as string) : "");
-  return contactSchema.safeParse({ kind: get("kind"), name: get("name"), organisation: get("organisation"), email: get("email"), phone: get("phone"), address: get("address"), notes: get("notes") });
+  return contactSchema.safeParse({ kind: get("kind"), name: get("name"), speciality: get("speciality"), organisation: get("organisation"), email: get("email"), phone: get("phone"), address: get("address"), notes: get("notes") });
 }
 
 /** Adds a contact, then adds it to GoHighLevel with its tag (when connected), so both lists match. */

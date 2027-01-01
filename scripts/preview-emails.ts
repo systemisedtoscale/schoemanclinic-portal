@@ -17,6 +17,7 @@ import {
   onlineBookingEmail,
   feedbackRequestEmail,
   runOutReminderEmail,
+  videoLinkEmail,
   appointmentBloodsReminderEmail,
   missingBloodsAlertEmail,
   threeDayReminderEmail,
@@ -60,7 +61,10 @@ samples["app-feedback-request"] = feedbackRequestEmail({ siteUrl: SITE, firstNam
 samples["app-feedback-reminder"] = feedbackRequestEmail({ siteUrl: SITE, firstName: "Eleanor", surveyUrl: `${SITE}/portal/feedback/example`, reminder: true });
 samples["app-feedback-alert"] = feedbackAlertEmail({ siteUrl: SITE, feedbackUrl: `${SITE}/clinic/feedback/example`, urgent: true });
 samples["app-online-booking"] = onlineBookingEmail({ siteUrl: SITE, firstName: "Eleanor", when: "Tuesday 1 December at 10:00", clinicianName: "Dr Gina Schoeman" });
+samples["app-online-booking-link-to-follow"] = onlineBookingEmail({ siteUrl: SITE, firstName: "Eleanor", when: "Tuesday 1 December at 10:00", clinicianName: "Dr Example", linkToFollow: true });
+samples["app-video-link"] = videoLinkEmail({ siteUrl: SITE, firstName: "Eleanor", when: "Tuesday 1 December at 10:00", clinicianName: "Dr Example", videoLink: "https://meet.google.com/abc-defg-hij" });
 samples["app-run-out-reminder"] = runOutReminderEmail({ siteUrl: SITE, firstName: "Eleanor", portalUrl: `${SITE}/portal/prescriptions` });
+samples["app-run-out-reminder-seen-first"] = runOutReminderEmail({ siteUrl: SITE, firstName: "Eleanor", portalUrl: `${SITE}/portal/prescriptions`, seenFirst: true });
 
 samples["app-appointment-bloods"] = appointmentBloodsReminderEmail({ siteUrl: SITE, firstName: "Eleanor", weeks: 4, clinicianName: "Dr Gina Schoeman", takeBy: "3 Dec 2026", portalUrl: `${SITE}/portal`, hasOrder: true });
 samples["app-appointment-three-days"] = threeDayReminderEmail({ siteUrl: SITE, firstName: "Eleanor", clinicianName: "Dr Gina Schoeman", day: "Monday 7 December 2026", time: "10:00", where: "online" });

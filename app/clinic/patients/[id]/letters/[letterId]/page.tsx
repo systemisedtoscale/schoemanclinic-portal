@@ -6,13 +6,15 @@ import { z } from "zod";
 
 import { LetterEditor } from "@/components/letters/letter-forms";
 import { LetterView } from "@/components/letters/letter-view";
-import { SendToGpForm, ShareLetterForm } from "@/components/letters/share-letter";
+import { SendToConsultantForm, SendToGpForm, ShareLetterForm } from "@/components/letters/share-letter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
+import { getReferralSending, listConsultants } from "@/lib/data/contacts";
 import { getGpSending, getLetter, getLetterFiling, hasUnreleasedReport } from "@/lib/data/letters";
 import { getMyStaffId, getPatientRecord } from "@/lib/data/patient-record";
+import { listSupplements } from "@/lib/data/supplements";
 import { isLetterDraftingOn } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 import { writesAboutResults } from "@/lib/letters/sections";
@@ -43,8 +45,18 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
   const unreleased = mayShare ? await hasUnreleasedReport(record.id) : false;
   const held = unreleased && (writesAboutResults(letter.content) || !canWrite);
   const editing = canWrite && letter.status === "draft" && letter.authorId === (await getMyStaffId(user.id));
+  const referral = letter.kind === "referral";
+  const supplements = editing && !referral ? await listSupplements() : [];
+  const consultants = editing && referral ? await listConsultants() : [];
   const mayGp = letter.status === "signed" && user.roles.some((r) => r === "doctor" || r === "pa");
   const gpSending = mayGp ? await getGpSending(record.id, letter.id) : null;
+
+  const referralSending = mayGp && referral ? await getReferralSending(letter.id, letter.contactId) : null;
+  const consultant = referralSending?.contact ?? null;
+  const consultantEmail = consultant?.email ?? null;
+  // The contact may have become someone else since signing: then it is not offered here.
+  const renamed = consultant !== null && consultant.name !== letter.recipientName;
+  const sentToConsultant = referralSending?.sendings.some((s) => s.outcome !== "failed" && s.email.toLowerCase() === consultantEmail?.toLowerCase()) ?? false;
 
   return (
     <>
@@ -54,7 +66,7 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
       </Link>
       <PageHeader
         eyebrow={`${record.clinicRef} · ${letter.signedAt ? `Signed ${formatDate(letter.signedAt)}, final` : "Draft"}`}
-        title={`${record.name} `}
+        title={referral ? `${record.name} referral ` : `${record.name} `}
         accent="letter"
         description={letter.title}
       />
@@ -72,7 +84,19 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
             <CardTitle>Edit the letter</CardTitle>
           </CardHeader>
           <CardContent>
-            <LetterEditor patientId={record.id} letterId={letter.id} title={letter.title} letterDate={letter.letterDate} content={letter.content} canDraft={Boolean(letter.note) && isLetterDraftingOn()} />
+            <LetterEditor
+              patientId={record.id}
+              letterId={letter.id}
+              kind={letter.kind}
+              title={letter.title}
+              letterDate={letter.letterDate}
+              content={letter.content}
+              consultants={consultants}
+              contactId={letter.contactId}
+              supplements={supplements}
+              chosenSupplements={letter.supplements}
+              canDraft={Boolean(letter.note) && isLetterDraftingOn()}
+            />
           </CardContent>
         </Card>
       ) : (
@@ -97,6 +121,27 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
               ) : mayShare ? (
                 <ShareLetterForm patientId={record.id} letterId={letter.id} unreleased={unreleased} />
               ) : null}
+            </div>
+          ) : null}
+          {referralSending ? (
+            <div className="mb-6 flex flex-col gap-2 rounded-card border border-surface-border bg-surface-raised px-4 py-3">
+              <h2 className="type-eyebrow text-content-muted">The consultant</h2>
+              {referralSending.sendings.map((s) => (
+                <p key={s.id} className={s.outcome === "failed" ? "type-small text-status-danger" : "type-small text-content"}>
+                  {s.outcome === "sent" ? "Sent" : s.outcome === "failed" ? "Could not be sent" : "Being sent"} to {s.to} on {formatDate(s.at)}.
+                </p>
+              ))}
+              {!consultant ? (
+                <p className="type-small text-content-muted">{letter.recipientName} is no longer in Contacts, so the letter cannot be sent to them from here.</p>
+              ) : renamed ? (
+                <p className="type-small text-content-muted">
+                  This letter is to {letter.recipientName}, and that contact is now {consultant.name}. Check Contacts before sending it.
+                </p>
+              ) : !consultantEmail ? (
+                <p className="type-small text-content-muted">{consultant.name} has no email address. Add one under Contacts to send the letter.</p>
+              ) : sentToConsultant ? null : (
+                <SendToConsultantForm patientId={record.id} letterId={letter.id} contact={{ id: consultant.id, name: consultant.name, email: consultantEmail }} />
+              )}
             </div>
           ) : null}
           {gpSending ? (

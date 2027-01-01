@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, CalendarPlus, ChartLine, FlaskConical, Lock, Mail, Microscope, Pill } from "lucide-react";
+import { ArrowLeft, CalendarPlus, ChartLine, FlaskConical, Lock, Mail, Microscope, Pill, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { z } from "zod";
 
@@ -244,7 +244,7 @@ export default async function PatientRecordPage({
     canBill ? (noteAppointments.length ? Promise.resolve(noteAppointments) : getNoteAppointments(record.id)) : Promise.resolve([]),
   ]);
   const sendableDocuments = documents.filter((d) => d.kind !== "lab_report").map((d) => ({ id: d.id, label: `${d.title} (${formatDate(d.createdAt)})` }));
-  const signedLetters = sendLetters.filter((l) => l.status === "signed").map((l) => ({ id: l.id, label: `${l.title} (${formatDate(l.letterDate)})` }));
+  const signedLetters = sendLetters.filter((l) => l.status === "signed").map((l) => ({ id: l.id, label: `${l.title}${l.kind === "referral" && l.recipientName ? `, to ${l.recipientName}` : ""} (${formatDate(l.letterDate)})` }));
   const CHARGE_WORDS = { draft: "Not sent", sent: "Waiting for payment", paid: "Paid", cancelled: "Cancelled", expired: "Link expired" } as const;
   const signed = record.notes.filter((note) => note.status === "signed");
 
@@ -257,6 +257,7 @@ export default async function PatientRecordPage({
   const sinceNote = lastNote?.signedAt ?? null;
   const newReports = reports.filter((r) => !sinceNote || r.receivedAt > sinceNote);
   const outOfRange = newReports.reduce((n, r) => n + r.outOfRangeCount, 0);
+  const withoutLink = appointments.find((a) => a.missingLink);
   const nextAppointment = appointments.find((a) => a.startsAt > new Date().toISOString() && a.status !== "cancelled");
   const activeMeds = summary.medications.filter((m) => m.status === "active");
   const startedSince = sinceNote ? activeMeds.filter((m) => m.startDate > sinceNote.slice(0, 10)) : [];
@@ -352,6 +353,18 @@ export default async function PatientRecordPage({
           className="mb-6"
         >
           Paid: {awaited.map((o) => o.panelName).join(", ")}.
+        </AlertBar>
+      ) : null}
+
+      {withoutLink ? (
+        <AlertBar
+          tone="warning"
+          icon={Video}
+          lead={`The video appointment on ${formatDate(withoutLink.startsAt)} has no joining link yet.`}
+          action={<Link href={`/clinic/diary/${withoutLink.id}`} className="type-small">Open the booking</Link>}
+          className="mb-6"
+        >
+          The clinician&apos;s Google Calendar may not be connected.
         </AlertBar>
       ) : null}
 
@@ -818,6 +831,7 @@ export default async function PatientRecordPage({
         ) : (
           <AppointmentsTable
             rows={appointments}
+            showMissingLinks
             action={(row) =>
               row.status === "booked" || row.status === "confirmed" ? (
                 <CancelAppointmentButton appointmentId={row.id} patientId={record.id} label={`${row.type} on ${formatDate(row.startsAt)}`} />

@@ -8,7 +8,8 @@ const EVERY_MS = 2 * 60_000;
 
 /**
  * Keeps Clinic Hub in step with GoHighLevel while the team is using it: on opening and every two
- * minutes while a tab is in view. Patient messages pages refresh when something new arrived.
+ * minutes while a tab is in view. Patient messages pages refresh after each check:
+ * the server does not say whether anything arrived, as it may be a message this person cannot read.
  */
 function GhlMirror() {
   const router = useRouter();
@@ -36,10 +37,10 @@ function GhlMirror() {
     const run = async () => {
       if (document.visibilityState !== "visible") return;
       // A plain request, not a server action: the page's own buttons never wait behind it.
-      const added = await fetch("/api/clinic/ghl/mirror", { method: "POST", cache: "no-store" })
-        .then(async (r) => (r.ok ? ((await r.json()) as { added: number }).added : 0))
-        .catch(() => 0);
-      if (stopped || added === 0 || !onMessages.current) return;
+      const checked = await fetch("/api/clinic/ghl/mirror", { method: "POST", cache: "no-store" })
+        .then(async (r) => r.ok && ((await r.json()) as { ok: boolean }).ok)
+        .catch(() => false);
+      if (stopped || !checked || !onMessages.current) return;
       if (Date.now() - lastActive < EVERY_MS) router.refresh();
       else waiting = true;
     };
