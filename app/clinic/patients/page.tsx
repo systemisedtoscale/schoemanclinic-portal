@@ -3,10 +3,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AddToCareTeamDialog, RemoveFromCareTeamButton } from "@/components/patients/care-team-forms";
+import { PatientListSearch } from "@/components/patients/patient-list-search";
 import { RELATIONSHIP_LABELS } from "@/lib/patients/care-team-labels";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableCell, TableRow } from "@/components/ui/table";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getPatientList } from "@/lib/data/patients";
 import { formatDate } from "@/lib/format";
@@ -36,16 +37,13 @@ export default async function PatientsPage() {
       {patients.length === 0 ? (
         <EmptyState>No patients yet.</EmptyState>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Patient</TableHead>
-              <TableHead>Date of birth</TableHead>
-              <TableHead>Care team</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {patients.map((patient) => (
+        <PatientListSearch
+          rows={patients.map((patient) => ({
+            id: patient.id,
+            name: patient.name,
+            clinicRef: patient.clinicRef,
+            dateOfBirth: patient.dateOfBirth,
+            row: (
               <TableRow key={patient.id}>
                 <TableCell>
                   <Link href={`/clinic/patients/${patient.id}`} className="text-content underline underline-offset-2">
@@ -77,9 +75,9 @@ export default async function PatientsPage() {
                   </ul>
                 </TableCell>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            ),
+          }))}
+        />
       )}
     </>
   );
