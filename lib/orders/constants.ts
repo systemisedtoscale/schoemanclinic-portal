@@ -29,5 +29,13 @@ export const OPEN_STATUSES: readonly OrderStatus[] = ["sent_to_patient", "paid",
 
 export const SEX_LABELS = { F: "Female patients only", M: "Male patients only" } as const;
 
+/** Why an order did not reach TDL, and what to do. */
+export const TDL_PROBLEMS = {
+  name: "TDL takes plain letters only: check the patient's name.",
+  details: "The panel's code, or the patient's details, cannot be sent. Check them.",
+  notes: "The clinical notes have a symbol TDL cannot read. Send the printed form instead, and tell TDL.",
+  upload: "TDL could not be reached. It is tried again each day, or send it again now.",
+} as const;
+
 /** Where the team orders GutMap tests, on the provider's own page for the clinic (Dr Schoeman, 3 December 2026). */
 export const GUTMAP_ORDER_URL = "https://healthlabdx.com/theschoemanclinic";

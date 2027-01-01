@@ -2,17 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { CancelOrderButton, CloseByHandForm, FollowUpForm, RefundOrderButton, SampleTakenButton } from "@/components/orders/forms";
+import { CancelOrderButton, CloseByHandForm, FollowUpForm, RefundOrderButton, SampleTakenButton, SendToTdlButton } from "@/components/orders/forms";
 import { PartRefundForm } from "@/components/payments/part-refund-form";
 import { OrdersTable } from "@/components/orders/parts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader, SectionHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
-import { listClinicOrders, listOrderFollowUps, type OrderSummary } from "@/lib/data/orders";
+import { listClinicOrders, listOrderFollowUps, listTdlMessages, type OrderSummary } from "@/lib/data/orders";
 import { isStripeConfigured } from "@/lib/env";
 import { formatDate, formatMoney } from "@/lib/format";
-import { GUTMAP_ORDER_URL, OPEN_STATUSES } from "@/lib/orders/constants";
+import { areTdlOrdersLive } from "@/lib/labs/tdl-orders";
+import { GUTMAP_ORDER_URL, OPEN_STATUSES, TDL_PROBLEMS } from "@/lib/orders/constants";
 
 export const metadata: Metadata = { title: "Lab orders · Clinic Hub" };
 
@@ -28,6 +29,31 @@ export default async function ClinicOrdersPage({ searchParams }: { searchParams:
   const open = orders.filter((o) => OPEN_STATUSES.includes(o.status));
   const finished = orders.filter((o) => !OPEN_STATUSES.includes(o.status));
   const done = finished.slice(0, 50);
+  const tdl = await listTdlMessages([...open, ...done].filter((o) => o.paidAt).map((o) => o.id));
+  const live = areTdlOrdersLive();
+  /** Where a paid order stands with TDL, and its request form. */
+  const lab = (o: OrderSummary) => {
+    const message = tdl.get(o.id);
+    const label = `${o.panelName} for ${o.patientName}`;
+    const waiting = o.status === "paid" || o.status === "sample_taken";
+    return (
+      <>
+        {message?.status === "sent" ? (
+          <span className="type-small text-content-muted">
+            {o.refundedAt ? `Sent to TDL ${formatDate(message.at)}, before the refund. Please tell TDL it is cancelled.` : `Sent to TDL ${formatDate(message.at)}`}
+          </span>
+        ) : null}
+        {message?.status === "failed" && message.reason ? <span className="type-small text-status-danger">Not sent to TDL. {TDL_PROBLEMS[message.reason]}</span> : null}
+        {message?.status === "sending" ? <span className="type-small text-content-muted">Being sent to TDL</span> : null}
+        {waiting ? (
+          <a href={`/clinic/orders/${o.id}/form`} target="_blank" rel="noopener noreferrer" className="type-small text-content underline underline-offset-4">
+            Request form<span className="sr-only"> for {label} (opens in a new tab)</span>
+          </a>
+        ) : null}
+        {live && canAct && o.status === "paid" && message?.status !== "sent" ? <SendToTdlButton orderId={o.id} label={label} again={Boolean(message)} /> : null}
+      </>
+    );
+  };
   const partRefund = (o: OrderSummary) =>
     isAdmin && o.paidAt && !o.refundedAt ? <PartRefundForm target="order" id={o.id} left={formatMoney(o.pricePence - o.partRefundedPence)} label={`${o.panelName} for ${o.patientName}`} /> : null;
 
@@ -117,13 +143,14 @@ export default async function ClinicOrdersPage({ searchParams }: { searchParams:
               const cancel = canAct && o.status === "sent_to_patient";
               const refund = isAdmin && (o.status === "paid" || o.status === "sample_taken");
               const close = isAdmin && o.status === "sent_to_patient";
-              if (!sample && !cancel && !refund && !close) return <span className="type-small text-content-muted">None</span>;
+              if (!sample && !cancel && !refund && !close && !o.paidAt) return <span className="type-small text-content-muted">None</span>;
               return (
                 <div className="flex flex-wrap items-start gap-2">
                   {sample ? <SampleTakenButton orderId={o.id} label={`${o.panelName} for ${o.patientName}`} /> : null}
                   {cancel ? <CancelOrderButton orderId={o.id} label={`${o.panelName} for ${o.patientName}`} /> : null}
                   {refund ? <RefundOrderButton orderId={o.id} amount={formatMoney(o.pricePence - o.partRefundedPence)} label={`${o.panelName} for ${o.patientName}`} /> : null}
                   {partRefund(o)}
+                  {o.paidAt ? lab(o) : null}
                   {close ? <CloseByHandForm orderId={o.id} label={`${o.panelName} for ${o.patientName}`} /> : null}
                 </div>
               );
@@ -134,7 +161,12 @@ export default async function ClinicOrdersPage({ searchParams }: { searchParams:
 
       <section aria-labelledby="done" className="flex flex-col gap-4">
         <SectionHeader id="done" title="Recently " accent="finished" />
-        {done.length === 0 ? <EmptyState>None yet.</EmptyState> : <OrdersTable rows={done} showPatient actions={isAdmin ? (o) => partRefund(o) : undefined} />}
+        {done.length === 0 ? <EmptyState>None yet.</EmptyState> : <OrdersTable rows={done} showPatient actions={(o) => (
+              <div className="flex flex-wrap items-start gap-2">
+                {partRefund(o)}
+                {o.paidAt ? lab(o) : null}
+              </div>
+            )} />}
         {finished.length > done.length ? <p className="type-small text-content-muted">Showing the 50 most recent. Older orders are kept on each patient&apos;s record.</p> : null}
       </section>
     </>
