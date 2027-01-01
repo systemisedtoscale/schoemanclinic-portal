@@ -22,6 +22,17 @@ create index consents_recorded_by_idx on public.consents (recorded_by);
 alter policy "Patients and guardians who can act add consents" on public.consents
   with check (private.can_act_for(patient_id) and consent_type <> 'research_named');
 
+-- Named research stays shut here, not only on the screens, until the clinic's legal reviewer approves the
+-- wording. Then, in the SQL editor, with RESEARCH_NAMED_ENABLED in Vercel:
+--   update private.research_settings set named_offered = true;
+create table private.research_settings (
+  only_row boolean primary key default true check (only_row),
+  named_offered boolean not null default false
+);
+comment on table private.research_settings is 'Whether named research is offered. One row, never exposed through the Data API.';
+insert into private.research_settings default values;
+revoke all on private.research_settings from public, anon, authenticated, service_role;
+
 create function private.set_research_choice(_patient uuid, _choice text, _version text, _in_person boolean)
 returns void
 language plpgsql
@@ -46,6 +57,19 @@ begin
   end if;
   if _choice is null or _choice not in ('none', 'anonymised', 'named') then
     raise exception 'Choose one of the research options.' using errcode = '22023';
+  end if;
+  if _choice = 'named' and not coalesce((select s.named_offered from private.research_settings s), false) then
+    raise exception 'Named research is not offered yet.' using errcode = '42501';
+  end if;
+  -- A yes entered late must not undo a patient's own later no: they say yes again on their privacy page.
+  if _in_person and _choice <> 'none' and exists (
+    select 1 from (
+      select c.granted, c.in_person from public.consents c
+      where c.patient_id = _patient and c.consent_type = 'research'
+      order by c.changed_at desc, c.created_at desc limit 1
+    ) last where not last.granted and not last.in_person
+  ) then
+    raise exception 'This patient said no themselves, so only they can change it.' using errcode = 'P0001', hint = 'patient_said_no';
   end if;
   if char_length(btrim(coalesce(_version, ''))) not between 1 and 40 then
     raise exception 'The version of the wording is missing.' using errcode = '22023';

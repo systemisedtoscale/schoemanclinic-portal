@@ -96,7 +96,12 @@ export default async function PrivacyPage() {
                 <CardDescription>{CONSENTS[type].description}</CardDescription>
               </CardHeader>
               <CardContent>
-                {current ? <p className="type-small text-content-muted">Last changed {formatDate(current.changedAt)}.</p> : null}
+                {current ? (
+                  <p className="type-small text-content-muted">
+                    Last changed {formatDate(current.changedAt)}
+                    {type === "research" && research?.inPerson ? ", recorded by the clinic when you told them in person" : ""}.
+                  </p>
+                ) : null}
                 {type === "research" && research?.choice === "named" ? <p className="type-small">You also agreed to named research. Withdrawing this consent ends both.</p> : null}
                 {patient.canAct ? <ConsentChoice patientId={patient.id} type={type} granted={current ? current.granted : null} /> : null}
               </CardContent>

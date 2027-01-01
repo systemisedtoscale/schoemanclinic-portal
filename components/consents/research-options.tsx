@@ -6,7 +6,7 @@ import { FormMessage } from "@/components/profile/form-message";
 import { Button } from "@/components/ui/button";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { recordResearchChoice, setResearchChoice, type ConsentFormState } from "@/lib/consents/actions";
-import { RESEARCH_OPTIONS, type ResearchChoice } from "@/lib/consents/research";
+import { RESEARCH_INTRO, RESEARCH_OPTIONS, type ResearchChoice } from "@/lib/consents/research";
 
 const initial: ConsentFormState = {};
 
@@ -59,6 +59,7 @@ export function RecordResearchChoice({ patientId, offered }: { patientId: string
       action={recordResearchChoice}
     >
       <input type="hidden" name="patientId" value={patientId} />
+      <p className="type-small text-content-muted">Read to the patient: {RESEARCH_INTRO}</p>
       <ResearchOptions offered={offered} legend="What the patient chose" />
     </FormDialog>
   );

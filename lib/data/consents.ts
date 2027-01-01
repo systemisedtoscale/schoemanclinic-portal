@@ -47,7 +47,7 @@ export async function getResearchChoice(patientId: string): Promise<ResearchStat
   const r = research.data;
   if (!r) return null;
   const isNamed = Boolean(r.granted && named.data?.granted && named.data.changed_at === r.changed_at);
-  // Only staff can read the directory, and only a choice given in person names one of them.
+  // Only a choice given in person names a member of the team.
   const people = r.in_person && r.recorded_by ? (await supabase.rpc("get_staff_directory")).data : null;
   return {
     choice: !r.granted ? "none" : isNamed ? "named" : "anonymised",

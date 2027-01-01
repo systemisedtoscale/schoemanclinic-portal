@@ -40,6 +40,14 @@ select is(pg_temp.choice('d0000000-0000-4000-8000-000000000001'), 'true/never', 
 select ok(private.has_research_consent('d0000000-0000-4000-8000-000000000001'), 'she counts in the research figures');
 
 select pg_temp.become('a0000000-0000-4000-8000-000000000011');
+select throws_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'named', 'v2', false) $$, '42501', 'Named research is not offered yet.', 'named research is shut until it is approved');
+select throws_ok($$ update private.research_settings set named_offered = true $$, '42501', null, 'and nobody signed in opens it');
+reset role;
+select pg_temp.become('a0000000-0000-4000-8000-000000000007');
+select throws_ok($$ select public.set_research_choice('d8500000-0000-4000-8000-000000000001', 'named', 'v2', true) $$, '42501', 'Named research is not offered yet.', 'for staff too');
+reset role;
+update private.research_settings set named_offered = true;
+select pg_temp.become('a0000000-0000-4000-8000-000000000011');
 select lives_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'named', 'v2', false) $$, 'a patient chooses named research');
 reset role;
 select is(pg_temp.choice('d0000000-0000-4000-8000-000000000001'), 'true/true', 'both are recorded');
@@ -66,6 +74,10 @@ select throws_ok($$ select public.set_research_choice('d8500000-0000-4000-8000-0
 reset role;
 select results_eq($$ select consent_type::text, recorded_by, in_person from public.consents where patient_id = 'd8500000-0000-4000-8000-000000000001' $$,
   $$ values ('research', 'a0000000-0000-4000-8000-000000000007'::uuid, true) $$, 'with who recorded it, and no answer to a question not asked');
+select pg_temp.become('a0000000-0000-4000-8000-000000000007');
+select throws_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'anonymised', 'v2', true) $$, 'P0001', null, 'staff cannot undo a no the patient gave themselves');
+select lives_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'none', 'v2', true) $$, 'but can always record a no');
+reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
 select throws_ok($$ select public.set_research_choice('d8500000-0000-4000-8000-000000000001', 'none', 'v2', true) $$, '42501', null, 'a PA does not');
 reset role;

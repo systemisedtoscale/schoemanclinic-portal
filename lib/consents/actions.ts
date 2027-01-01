@@ -29,7 +29,7 @@ export async function setConsent(_state: ConsentFormState, formData: FormData): 
   // Research has its own record, so that an answer here also ends named research.
   if (parsed.data.type === "research") {
     const saved = await saveResearchChoice(parsed.data.patientId, parsed.data.granted === "yes" ? "anonymised" : "none", CONSENT_VERSION, false);
-    if (!saved) return { error: "We could not save that. Please try again." };
+    if (saved !== "saved") return { error: "We could not save that. Please try again." };
     revalidatePath("/portal/privacy");
     return { saved: parsed.data.granted === "yes" ? "Consent given." : "Consent withdrawn. The clinic team can see this on your record." };
   }
@@ -46,9 +46,10 @@ export async function setConsent(_state: ConsentFormState, formData: FormData): 
   return { saved: parsed.data.granted === "yes" ? "Consent given." : "Consent withdrawn. The clinic team can see this on your record." };
 }
 
-async function saveResearchChoice(patientId: string, choice: ResearchChoice, version: string, inPerson: boolean): Promise<boolean> {
+async function saveResearchChoice(patientId: string, choice: ResearchChoice, version: string, inPerson: boolean): Promise<"saved" | "patient_said_no" | "failed"> {
   const { error } = await (await pendingClient()).rpc("set_research_choice", { _patient: patientId, _choice: choice, _version: version, _in_person: inPerson });
-  return !error;
+  if (!error) return "saved";
+  return error.hint === "patient_said_no" ? "patient_said_no" : "failed";
 }
 
 const researchSchema = z.object({ patientId: z.uuid(), choice: z.enum(RESEARCH_CHOICES, { message: "Choose one of the options." }) });
@@ -67,7 +68,7 @@ export async function setResearchChoice(_state: ConsentFormState, formData: Form
   if (!user || user.isSuspended || !user.hasPatientView) redirect("/portal");
   const choice = readResearch(formData);
   if ("error" in choice) return choice;
-  if (!(await saveResearchChoice(choice.patientId, choice.choice, researchVersion(isNamedResearchOn()), false))) return { error: "We could not save that. Please try again." };
+  if ((await saveResearchChoice(choice.patientId, choice.choice, researchVersion(isNamedResearchOn()), false)) !== "saved") return { error: "We could not save that. Please try again." };
   revalidatePath("/portal/privacy");
   return { saved: "Your choice is saved. The clinic team can see it on your record." };
 }
@@ -78,7 +79,9 @@ export async function recordResearchChoice(_state: ConsentFormState, formData: F
   if (!user || user.isSuspended || !user.roles.some((r) => r === "doctor" || r === "nurse" || r === "health_coach")) return { error: "Only doctors, nurses and health coaches record this." };
   const choice = readResearch(formData);
   if ("error" in choice) return choice;
-  if (!(await saveResearchChoice(choice.patientId, choice.choice, researchVersion(isNamedResearchOn()), true))) return { error: "That could not be saved. Please try again." };
+  const outcome = await saveResearchChoice(choice.patientId, choice.choice, researchVersion(isNamedResearchOn()), true);
+  if (outcome === "patient_said_no") return { error: "The patient said no themselves in their portal, so only they can change it, on their privacy page." };
+  if (outcome === "failed") return { error: "That could not be saved. Please try again." };
   revalidatePath(`/clinic/patients/${choice.patientId}`);
   return { saved: "The research choice is recorded." };
 }

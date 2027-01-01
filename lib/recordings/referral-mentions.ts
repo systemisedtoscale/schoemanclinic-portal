@@ -9,7 +9,7 @@ import { SPECIALITIES, SPECIALITY_KEYS, type Speciality } from "@/lib/letters/sp
 export function referralMentions(transcript: string): Speciality[] {
   const sentences = transcript
     .replace(/[\u2018\u2019]/g, "'")
-    .replace(/^\s*Speaker [^:\n]{1,20}:\s*/gim, "")
+    .replace(/^[ \t]*Speaker [^:\n]{1,20}:[ \t]*/gim, "")
     .replace(/\b(Dr|Mr|Mrs|Ms|Prof)\./g, "$1")
     .split(/(?<=[.?!])\s+|\n+/);
   const found = new Set<Speciality>();
