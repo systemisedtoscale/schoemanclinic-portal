@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
     // Their coming video appointments booked without a link get one now, and the patients are sent it.
     after(async () => {
       try {
-        await makeMissingVideoLinks({ clinicianUserId: user.id, budgetMs: 40_000 });
+        await makeMissingVideoLinks({ clinicianUserId: user.id, budgetMs: 20_000 });
       } catch {
         console.error("Video links not made after a calendar was connected.");
       }

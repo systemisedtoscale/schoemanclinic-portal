@@ -168,7 +168,7 @@ function videoCall({ videoLink, linkToFollow }: VideoCall): { html: string; text
 }
 
 /** The joining link of a video appointment, when it could only be made after the booking. */
-export function videoLinkEmail({ siteUrl, firstName, when, clinicianName, videoLink }: Base & { firstName?: string; when: string; clinicianName: string; videoLink: string }): EmailContent {
+export function videoLinkEmail({ siteUrl, firstName, when, clinicianName, videoLink, bookedOnline = false }: Base & { firstName?: string; when: string; clinicianName: string; videoLink: string; /** Booked on the website and not checked by the team yet. */ bookedOnline?: boolean }): EmailContent {
   const hello = firstName ? `Dear ${firstName},` : "Hello,";
   const line = `Here is the link for your video appointment with ${clinicianName} on ${when}. Please use it in place of any link sent before.`;
   const reason = "You are receiving this email because you have an appointment at The Schoeman Clinic.";
@@ -180,10 +180,10 @@ export function videoLinkEmail({ siteUrl, firstName, when, clinicianName, videoL
       preheader: `Your appointment is on ${when}.`,
       eyebrow: "Appointments",
       title: { before: "Your video call ", accent: "link" },
-      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + video.html + paragraph(SIGN_OFF_HTML),
+      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + video.html + (bookedOnline ? paragraph(escapeHtml(NOT_YOU)) : "") + paragraph(SIGN_OFF_HTML),
       reason,
     }),
-    text: `${hello}\n\n${line}\n\n${video.text}${textFooter(reason)}`,
+    text: `${hello}\n\n${line}\n\n${video.text}${bookedOnline ? `${NOT_YOU}\n\n` : ""}${textFooter(reason)}`,
   };
 }
 

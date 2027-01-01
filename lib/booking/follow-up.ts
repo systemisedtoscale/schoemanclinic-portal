@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createEvent, createEventWithMeet, deleteEvent, googleSessionFor, type EventInput } from "@/lib/calendar/google";
+import { addMeetToEvent, createEvent, createEventWithMeet, deleteEvent, googleSessionFor, GoogleRequestError, type EventInput, type MeetEvent } from "@/lib/calendar/google";
 import { londonParts } from "@/lib/calendar/time";
 import { isVideoAppointment } from "@/lib/booking/formats";
 import { appointmentEmail, onlineBookingEmail, videoLinkEmail } from "@/lib/email/templates/app";
@@ -23,7 +23,7 @@ export async function appointmentForCalendar(admin: ReturnType<typeof createAdmi
   const { data } = await pendingAdmin(admin)
     .from("appointments")
     .select(
-      "id, patient_id, starts_at, duration_min, type, status, external_id, source, booked_online, format, subtype, video_link, location:locations(name, kind, address), kindOfType:appointment_types(location_kind), clinician:staff_profiles(user_id, profile:profiles(full_name)), patient:patient_profiles(clinic_ref, first_name, user_id, booked_online_at)",
+      "id, patient_id, clinician_id, starts_at, duration_min, type, status, external_id, source, booked_online, format, subtype, video_link, location:locations(name, kind, address), kindOfType:appointment_types(location_kind), clinician:staff_profiles(user_id, profile:profiles(full_name)), patient:patient_profiles(clinic_ref, first_name, user_id, booked_online_at)",
     )
     .eq("id", appointmentId)
     .maybeSingle();
@@ -46,6 +46,47 @@ export function calendarEventFor(a: CalendarAppointment): EventInput {
   };
 }
 
+/** What a booking's calendar event is for: the same booking, clinician and time always give the same event. */
+export function calendarEventKey(a: CalendarAppointment): string {
+  return [a.id, a.clinician_id, new Date(a.starts_at).toISOString()].join("|");
+}
+
+/**
+ * Saves a video appointment's event and link, if the booking is still as it was read. If not (moved, cancelled
+ * or given a link while Google was answering), an event made here is removed again, unless another request
+ * saved that same event, whose link is then returned with `saved` false. `changed`: the booking is another's
+ * to finish.
+ */
+export async function keepVideoEvent(
+  admin: ReturnType<typeof createAdminClient>,
+  session: NonNullable<Awaited<ReturnType<typeof googleSessionFor>>>,
+  a: CalendarAppointment,
+  event: MeetEvent,
+): Promise<{ saved: boolean; changed: boolean; link: string | null }> {
+  if (!event.id || !a.clinician_id) throw new Error("No calendar event to save.");
+  const saved = await pendingAdmin(admin).rpc("save_video_link", { _appointment: a.id, _clinician: a.clinician_id, _starts_at: a.starts_at, _event: event.id, _link: event.meetLink });
+  // Nothing is removed on an error: the next run finds the same event again.
+  if (saved.error) throw new Error("Video link not saved.");
+  if (saved.data) return { saved: true, changed: false, link: event.meetLink };
+  const now = await appointmentForCalendar(admin, a.id);
+  if (now && now.external_id === event.id && calendarEventKey(now) === calendarEventKey(a) && now.status !== "cancelled") return { saved: false, changed: false, link: now.video_link };
+  if (now && event.created) {
+    try {
+      // Past a job's deadline too: a stray event would be worse.
+      await deleteEvent({ ...session, deadline: undefined }, event.id);
+    } catch {
+      console.error("Calendar event not removed for a booking that changed.");
+    }
+  }
+  return { saved: false, changed: true, link: null };
+}
+
+/** A failure here only means the link may be sent once more. */
+export async function markVideoLinkSent(admin: ReturnType<typeof createAdminClient>, appointmentId: string, link: string): Promise<void> {
+  const marked = await pendingAdmin(admin).rpc("mark_video_link_sent", { _appointment: appointmentId, _link: link });
+  if (marked.error) console.error("Video link not marked as sent.");
+}
+
 const whenOf = (startsAt: string) => `${formatDayDate(startsAt)} at ${londonParts(startsAt).time}`;
 
 /**
@@ -65,7 +106,7 @@ export async function afterVideoLinkMade(a: CalendarAppointment, videoLink: stri
     resendOnly: unchecked,
     alwaysEmail: unchecked,
     notice: a.patient?.user_id ? { title: "Your video call link is ready", body: `For your appointment on ${when}.`, link: "/portal/appointments" } : undefined,
-    email: videoLinkEmail({ siteUrl: getSiteUrl(), firstName, when, clinicianName, videoLink }),
+    email: videoLinkEmail({ siteUrl: getSiteUrl(), firstName, when, clinicianName, videoLink, bookedOnline: unchecked }),
     whatsapp: `${firstName ? `Hello ${firstName}` : "Hello"}, here is the link for your video appointment with ${clinicianName} on ${when}: ${videoLink}. Please use it in place of any link sent before.`,
   });
   return patientWasTold(delivery);
@@ -87,24 +128,32 @@ export async function afterChange(appointmentId: string, change: BookingChange |
     // A video appointment gets a Google Meet call with its calendar event.
     const { isVideo } = a;
     let videoLink: string | null = null;
+    // Moved or cancelled again while Google was answering: that change makes the link and tells the team.
+    let changedSince = false;
 
     if (a.source === "clinic_hub") {
-      // A move or cancellation ends the old call with the old event: its link is cleared at once (also
-      // when the booking is no longer a video one), and a move gets a new one below where it can.
-      if (kind !== "booked") {
+      // The database cleared the old link with the move or cancellation itself. A moved booking leaves the old
+      // clinician's calendar first. Its event is let go once it is gone, or when it is in someone else's
+      // calendar. One still in this clinician's calendar is kept on the booking, to be put right later.
+      let staleEvent: string | null = null;
+      if (kind === "moved" && previous?.eventId) {
+        let gone = false;
         try {
-          await pendingAdmin(admin).rpc("set_appointment_video_link", { _appointment: a.id, _link: null });
-        } catch {
-          console.error("Old video link not cleared.");
-        }
-      }
-      // A moved booking leaves the old clinician's calendar first.
-      if (kind === "moved" && previous?.clinicianUserId && previous.eventId) {
-        try {
-          const old = await googleSessionFor(previous.clinicianUserId);
-          if (old) await deleteEvent(old, previous.eventId);
+          const old = previous.clinicianUserId ? await googleSessionFor(previous.clinicianUserId) : null;
+          if (old) {
+            await deleteEvent(old, previous.eventId).catch((error) => {
+              if (!(error instanceof GoogleRequestError && error.status === 404)) throw error;
+            });
+            gone = true;
+          }
         } catch {
           console.error("Old calendar event not removed for a moved booking.");
+        }
+        if (gone || previous.clinicianUserId !== clinicianUser) {
+          const cleared = await pendingAdmin(admin).rpc("clear_calendar_event", { _appointment: a.id, _event: previous.eventId });
+          if (cleared.error) console.error("Old calendar event still named on a moved booking.");
+        } else {
+          staleEvent = previous.eventId;
         }
       }
       if (clinicianUser) {
@@ -112,12 +161,15 @@ export async function afterChange(appointmentId: string, change: BookingChange |
           const session = await googleSessionFor(clinicianUser);
           if (session && kind !== "cancelled") {
             const input = calendarEventFor(a);
-            const made = isVideo ? await createEventWithMeet(session, input) : { id: await createEvent(session, input), meetLink: null };
-            if (made.id) await admin.rpc("set_appointment_calendar_event", { _appointment: a.id, _event: made.id });
             if (isVideo) {
-              videoLink = made.meetLink;
-              if (!made.meetLink) console.error("Video appointment booked without a Google Meet link.");
-              await pendingAdmin(admin).rpc("set_appointment_video_link", { _appointment: a.id, _link: made.meetLink });
+              const event = (staleEvent ? await addMeetToEvent(session, staleEvent, input) : null) ?? (await createEventWithMeet(session, input, calendarEventKey(a)));
+              if (!event.meetLink) console.error("Video appointment booked without a Google Meet link.");
+              const kept = await keepVideoEvent(admin, session, a, event);
+              videoLink = kept.link;
+              changedSince = kept.changed;
+            } else {
+              const id = await createEvent(session, input);
+              if (id) await admin.rpc("set_appointment_calendar_event", { _appointment: a.id, _event: id });
             }
           } else if (session && kind === "cancelled" && a.external_id) {
             await deleteEvent(session, a.external_id);
@@ -130,7 +182,7 @@ export async function afterChange(appointmentId: string, change: BookingChange |
 
     // No link could be made: the patient is told it will follow, and the team is told now. Clinic Hub tries
     // again each morning and when the clinician connects their calendar (lib/booking/video-links.ts).
-    const linkToFollow = a.source === "clinic_hub" && isVideo && kind !== "cancelled" && !videoLink;
+    const linkToFollow = a.source === "clinic_hub" && isVideo && kind !== "cancelled" && !videoLink && !changedSince;
     if (linkToFollow) {
       await tellTeamOfBooking(a.id, "Video appointment without a link", "No joining link could be made for a video appointment. The clinician's Google Calendar may not be connected.");
     }
@@ -144,15 +196,21 @@ export async function afterChange(appointmentId: string, change: BookingChange |
     const first = a.patient?.first_name;
     const hello = first ? `Hello ${first}` : "Hello";
 
+    // A link that reached nobody stays unsent, so the morning run sends it again or tells the team.
+    const settle = async (delivery: Delivery) => {
+      if (videoLink && patientWasTold(delivery)) await markVideoLinkSent(admin, a.id, videoLink);
+      return delivery;
+    };
+
     const unchecked = isUnchecked(a);
     if (kind === "booked" && a.booked_online && unchecked) {
-      return await notifyPatient(a.patient_id, {
+      return await settle(await notifyPatient(a.patient_id, {
         topic: "appointments",
         resendOnly: true,
         alwaysEmail: true,
         email: onlineBookingEmail({ siteUrl, when, clinicianName, videoLink, linkToFollow }),
         whatsapp: `Hello, your appointment with ${clinicianName} is booked for ${when}.${videoLine} The clinic will be in touch before your appointment.`,
-      });
+      }));
     }
 
     const titles: Record<BookingChange, string> = { booked: "Appointment booked", cancelled: "An appointment was cancelled", moved: "Appointment moved" };
@@ -163,7 +221,7 @@ export async function afterChange(appointmentId: string, change: BookingChange |
     };
     // Someone with no portal account yet gets no portal notice or link.
     const hasPortal = Boolean(a.patient?.user_id);
-    return await notifyPatient(a.patient_id, {
+    return await settle(await notifyPatient(a.patient_id, {
       topic: "appointments",
       resendOnly: unchecked,
       // An online booking is made without signing in, so the patient is always emailed about it, whatever
@@ -177,7 +235,7 @@ export async function afterChange(appointmentId: string, change: BookingChange |
           : kind === "moved"
             ? `${hello}, your appointment has moved. It is now with ${clinicianName} on ${when}.${videoLine} Please contact the clinic if this time does not suit you.`
             : `${hello}, your appointment with ${clinicianName} is booked for ${when}.${videoLine} To change it, please contact the clinic at least 48 hours before.`,
-    });
+    }));
   } catch {
     console.error("Booking follow-up not completed.");
     return null;
