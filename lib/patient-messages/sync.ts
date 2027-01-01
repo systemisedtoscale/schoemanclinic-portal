@@ -3,7 +3,7 @@ import "server-only";
 import { isGhlConfigured } from "@/lib/env";
 import type { Channel } from "@/lib/patient-messages/channels";
 import { defaultFor } from "@/lib/profile/notification-options";
-import { contactConversations, conversationMessages, emailMessage, findContact, getContact, listConversations, upsertContact, type GhlMessage } from "@/lib/ghl/client";
+import { contactConversations, conversationMessages, emailDirection, emailMessage, findContact, getContact, GhlError, listConversations, upsertContact, type Direction, type GhlMessage } from "@/lib/ghl/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pendingAdmin, pendingClient } from "@/lib/supabase/pending";
 
@@ -54,6 +54,8 @@ export type StoredMessage = {
   conversation: string | null;
   channel: Channel;
   direction: "inbound" | "outbound";
+  /** GoHighLevel said which way it went, rather than leaving it out. */
+  directionKnown?: boolean;
   subject?: string | null;
   body: string;
   from?: string | null;
@@ -66,6 +68,9 @@ export async function storeMessages(contactId: string, messages: StoredMessage[]
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("store_ghl_messages", { _contact: contactId, _messages: messages });
   if (error) throw new Error("Messages could not be stored.");
+  // Received emails whose direction GoHighLevel gave need no second look; any others are checked later.
+  const sure = messages.filter((m) => m.directionKnown && m.channel === "email" && m.direction === "inbound");
+  if (sure.length > 0) await pendingAdmin(admin).rpc("confirm_email_directions", { _messages: sure.map((m) => ({ id: m.id, direction: m.direction })) });
   return data ?? 0;
 }
 
@@ -95,18 +100,21 @@ async function prepare(contactId: string, page: GhlMessage[], patientKnown: bool
     const channel = channelOf(m.messageType)!;
     let subject: string | null = null;
     let body = m.body;
+    let direction = m.direction;
     if (channel === "email" && m.emailMessageId) {
       const email = await emailMessage(m.emailMessageId).catch(() => null);
       if (email) {
         subject = email.subject || null;
         body = email.body || body;
+        direction = email.direction ?? direction;
       }
     }
     out.push({
       id: m.id,
       conversation: m.conversationId,
       channel,
-      direction: m.direction,
+      direction: direction ?? "inbound",
+      directionKnown: direction !== null,
       subject,
       body: channel === "email" ? htmlToText(body) : body.trim(),
       from: patientKnown ? null : await from(),
@@ -247,6 +255,48 @@ export async function mirrorRecent(options: { scan?: number; budgetMs?: number }
     added += (await syncContact(contact, { force: true, deadline })) ?? 0;
   }
   return added;
+}
+
+/**
+ * Checks emails stored as received against GoHighLevel, newest first, until `budgetMs` runs out: those
+ * the clinic sent were once stored the wrong way round. Once all are checked it does nothing.
+ */
+export async function checkEmailDirections(budgetMs: number): Promise<void> {
+  if (!isGhlConfigured()) return;
+  const admin = pendingAdmin(createAdminClient());
+  const deadline = Date.now() + budgetMs;
+  const { data } = await admin.rpc("claim_emails_to_check", { _limit: 200 });
+  const queue = [...(data ?? [])];
+  let corrected = 0;
+  let stopped = false;
+  const work = async () => {
+    for (let next = queue.shift(); next && !stopped && Date.now() < deadline; next = queue.shift()) {
+      const answers: { id: string; direction: Direction | null }[] = [];
+      try {
+        // The newest page answers most of a conversation's emails in one call; older ones are asked for one by one.
+        const page = await conversationMessages(next.conversation).catch((error) => {
+          if (error instanceof GhlError && (error.status === 400 || error.status === 404)) return { messages: [] };
+          throw error;
+        });
+        const listed = new Map(page.messages.map((m) => [m.id, m]));
+        for (const id of next.message_ids) {
+          if (Date.now() >= deadline) break;
+          const message = listed.get(id);
+          answers.push({ id, direction: message?.direction ?? (await emailDirection(id, message?.emailMessageId)) });
+        }
+      } catch {
+        // GoHighLevel is busy or unreachable: what was learnt is kept, and the rest waits for the next run.
+        stopped = true;
+      }
+      if (answers.length > 0) {
+        const { data: changed } = await admin.rpc("confirm_email_directions", { _messages: answers });
+        corrected += changed ?? 0;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, work));
+  if (corrected > 0) console.info(`Email directions corrected: ${corrected}.`);
+  if (stopped) console.error("Email directions not all checked with GoHighLevel.");
 }
 
 /**

@@ -109,10 +109,13 @@ export async function getContact(contactId: string): Promise<{ name: string; ema
   return { name, email: c.email ?? null, phone: c.phone ?? null, dnd: c.dnd === true, dndChannels };
 }
 
+export type Direction = "inbound" | "outbound";
+
 export type GhlMessage = {
   id: string;
   conversationId: string;
-  direction: "inbound" | "outbound";
+  /** Null when GoHighLevel does not say here: for an email, ask for the email itself. */
+  direction: Direction | null;
   messageType: string;
   body: string;
   dateAdded: string;
@@ -127,23 +130,31 @@ export async function contactConversations(contactId: string): Promise<string[]>
   return (result.conversations ?? []).map((c) => c.id).filter((id): id is string => typeof id === "string");
 }
 
+type RawMessage = { id?: string; direction?: string; messageType?: string; body?: string; dateAdded?: string; meta?: { email?: { messageIds?: string[]; direction?: string } } };
+
+const asDirection = (value: unknown): Direction | null => (value === "inbound" || value === "outbound" ? value : null);
+/** An email carries its own direction, and the message around it can leave it out or differ. */
+function directionOf(m: RawMessage): Direction | null {
+  const isEmail = /EMAIL$/i.test(m.messageType ?? "") || Boolean(m.meta?.email);
+  return isEmail ? asDirection(m.meta?.email?.direction) : asDirection(m.direction);
+}
+
 /** A page of a conversation's messages, newest first. */
 export async function conversationMessages(conversationId: string, lastMessageId?: string): Promise<{ messages: GhlMessage[]; nextPage: string | null }> {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(conversationId)) return { messages: [], nextPage: null };
   const query = new URLSearchParams({ limit: "100", ...(lastMessageId ? { lastMessageId } : {}) });
-  type Raw = { id?: string; direction?: string; messageType?: string; body?: string; dateAdded?: string; meta?: { email?: { messageIds?: string[] } } };
-  const result = await call<{ messages?: { messages?: Raw[]; nextPage?: boolean; lastMessageId?: string } }>(
+  const result = await call<{ messages?: { messages?: RawMessage[]; nextPage?: boolean; lastMessageId?: string } }>(
     `/conversations/${conversationId}/messages?${query}`,
     undefined,
     { method: "GET", version: CONVERSATIONS_VERSION },
   );
   const page = result.messages ?? {};
   const messages = (page.messages ?? [])
-    .filter((m): m is Raw & { id: string; dateAdded: string } => typeof m.id === "string" && typeof m.dateAdded === "string")
+    .filter((m): m is RawMessage & { id: string; dateAdded: string } => typeof m.id === "string" && typeof m.dateAdded === "string")
     .map((m) => ({
       id: m.id,
       conversationId,
-      direction: m.direction === "outbound" ? ("outbound" as const) : ("inbound" as const),
+      direction: directionOf(m),
       messageType: m.messageType ?? "",
       body: m.body ?? "",
       dateAdded: m.dateAdded,
@@ -152,16 +163,35 @@ export async function conversationMessages(conversationId: string, lastMessageId
   return { messages, nextPage: page.nextPage && page.lastMessageId ? page.lastMessageId : null };
 }
 
-/** One email in full: its subject and body. */
-export async function emailMessage(emailMessageId: string): Promise<{ subject: string; body: string } | null> {
+/** One email in full: its subject, body and direction. */
+export async function emailMessage(emailMessageId: string): Promise<{ subject: string; body: string; direction: Direction | null } | null> {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(emailMessageId)) return null;
-  const result = await call<{ emailMessage?: { subject?: string; body?: string }; subject?: string; body?: string }>(
+  const result = await call<{ emailMessage?: { subject?: string; body?: string; direction?: string }; subject?: string; body?: string; direction?: string }>(
     `/conversations/messages/email/${emailMessageId}`,
     undefined,
     { method: "GET", version: CONVERSATIONS_VERSION },
   );
   const email = result.emailMessage ?? result;
-  return { subject: email.subject ?? "", body: email.body ?? "" };
+  return { subject: email.subject ?? "", body: email.body ?? "", direction: asDirection(email.direction) };
+}
+
+/** Which way one email went, by its message id. Null if GoHighLevel no longer has it or does not say. */
+export async function emailDirection(messageId: string, emailMessageId?: string | null): Promise<Direction | null> {
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(messageId)) return null;
+  try {
+    let email = emailMessageId;
+    if (!email) {
+      const result = await call<{ message?: RawMessage } & RawMessage>(`/conversations/messages/${messageId}`, undefined, { method: "GET", version: CONVERSATIONS_VERSION });
+      const message = result.message ?? result;
+      const said = directionOf(message);
+      if (said) return said;
+      email = message.meta?.email?.messageIds?.[0];
+    }
+    return email ? ((await emailMessage(email))?.direction ?? null) : null;
+  } catch (error) {
+    if (error instanceof GhlError && (error.status === 400 || error.status === 404)) return null;
+    throw error;
+  }
 }
 
 export type ConversationSummary = { id: string; contactId: string; lastMessageDate: number };
