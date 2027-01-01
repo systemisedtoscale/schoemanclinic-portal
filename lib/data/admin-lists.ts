@@ -266,23 +266,30 @@ export async function getNewPatients(): Promise<NewPatient[]> {
   if (patients.error) throw new Error("Could not load the new patients.");
   const ids = patients.data.map((p) => p.id);
   if (ids.length === 0) return [];
-  const [registrations, appointments, orders, letters] = await Promise.all([
+  const [registrations, referrers, appointments, orders, letters] = await Promise.all([
     supabase.from("patient_registrations").select("patient_id, submitted_at, heard_about, referred_by").in("patient_id", ids),
+    supabase.from("patient_referrers").select("patient_id, referred_by_patient_id, source").in("patient_id", ids),
     supabase.from("appointments").select("patient_id, starts_at, clinician_id").in("patient_id", ids).in("status", ["booked", "confirmed", "completed"]).order("starts_at"),
     supabase.from("lab_orders").select("patient_id, status").in("patient_id", ids).neq("status", "cancelled").order("created_at", { ascending: false }),
     supabase.from("letters").select("patient_id, signed_at").in("patient_id", ids).eq("status", "signed").eq("kind", "consultation").is("archived_at", null).order("signed_at"),
   ]);
-  if (registrations.error || appointments.error || orders.error || letters.error) throw new Error("Could not load the new patients.");
+  if (registrations.error || referrers.error || appointments.error || orders.error || letters.error) throw new Error("Could not load the new patients.");
+  const referrerIds = referrers.data.flatMap((r) => r.referred_by_patient_id ?? []);
+  const people = referrerIds.length ? await supabase.from("patient_profiles").select("id, first_name, last_name").in("id", referrerIds) : { data: [], error: null };
+  if (people.error) throw new Error("Could not load the new patients.");
+  const names = new Map(people.data.map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
   // Each list is in order, so the first row found for a patient is the one wanted.
   return patients.data.map((p) => {
     const registration = registrations.data.find((r) => r.patient_id === p.id);
+    // What the team recorded comes before what the patient wrote on their form.
+    const checked = referrers.data.find((r) => r.patient_id === p.id);
     const first = appointments.data.find((a) => a.patient_id === p.id);
     const order = orders.data.find((o) => o.patient_id === p.id);
     return {
       patientId: p.id,
       name: `${p.first_name} ${p.last_name}`,
       addedAt: p.created_at,
-      referredBy: registration?.referred_by ?? registration?.heard_about ?? null,
+      referredBy: (checked?.referred_by_patient_id ? names.get(checked.referred_by_patient_id) : checked?.source) ?? registration?.referred_by ?? registration?.heard_about ?? null,
       registeredAt: registration?.submitted_at ?? null,
       hasAccount: p.user_id !== null,
       firstAppointmentAt: first?.starts_at ?? null,

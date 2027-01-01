@@ -3,7 +3,7 @@
  * form is drawn from it and the answers are checked against it. Change QUESTIONNAIRE_VERSION whenever a question
  * changes. A question with `sex` is asked only of patients whose sex at birth it names: the women's or men's part.
  */
-export const QUESTIONNAIRE_VERSION = "2026-12";
+export const QUESTIONNAIRE_VERSION = "2027-01";
 
 export type Question = {
   id: string;
@@ -106,7 +106,9 @@ export const SECTIONS: readonly Section[] = [
       },
       { id: "diagnosesDetail", type: "textarea", label: "For anything you have ticked, please add when it was diagnosed and how it is now" },
       { id: "otherDiagnoses", type: "textarea", label: "Any other diagnosed conditions not listed above?" },
-      { id: "operations", type: "textarea", label: "Have you had any operations, procedures or hospital admissions?", hint: "What, and the year. Please include any hospital admissions in the last 5 years." },
+      { id: "surgery", type: "textarea", label: "Surgical history: have you had any operations or procedures?", hint: "What each one was, and the year. Please include cosmetic surgery, and write none if you have had none." },
+      { id: "anaesthetic", type: "textarea", label: "Have you ever had a problem with an anaesthetic?" },
+      { id: "admissions", type: "textarea", label: "Have you been admitted to hospital for any other reason in the last 5 years?", hint: "Why, and the year." },
       {
         id: "infections",
         type: "textarea",
