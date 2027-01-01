@@ -39,6 +39,17 @@ function encode(text: string): number[] {
   return out;
 }
 
+/** The first character the writer cannot print, or null if it can print them all. */
+export function unprintableCharacter(text: string): string | null {
+  try {
+    encode(text.replace(/\n/g, " "));
+    return null;
+  } catch (error) {
+    if (error instanceof UnprintableCharacter) return error.character;
+    throw error;
+  }
+}
+
 function widthOf(bytes: number[], bold: boolean, size: number): number {
   const table = bold ? BOLD : REGULAR;
   return (bytes.reduce((sum, b) => sum + (table[b - 32] ?? 611), 0) * size) / 1000;
@@ -169,13 +180,16 @@ export function readPicture(bytes: Uint8Array): Picture | null {
 }
 
 export type Block =
-  | { text: string; bold?: boolean; size?: number; gap?: number; keepWithNext?: boolean }
+  /** `link` underlines the text and makes it open that address. Only https is taken. */
+  | { text: string; bold?: boolean; size?: number; gap?: number; keepWithNext?: boolean; link?: string }
   | { picture: Picture; maxWidth: number; maxHeight: number; gap?: number };
 
 /** Lays the blocks out on as many pages as they need, with the footer and page number on each. */
 export function buildPdf(blocks: Block[], options: { title: string; footer: string[] }): Buffer {
   const pages: string[][] = [[]];
   const pictures: Picture[] = [];
+  // Each page's links: the rectangle they cover and where they go.
+  const links: { page: number; area: string; to: string }[] = [];
   const bottom = PAGE.margin + 14 + options.footer.length * 11;
   let y = PAGE.height - PAGE.margin;
   const newPage = () => {
@@ -197,6 +211,8 @@ export function buildPdf(blocks: Block[], options: { title: string; footer: stri
       pages[pages.length - 1].push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${PAGE.margin} ${y.toFixed(2)} cm /Im${pictures.length} Do Q`);
       continue;
     }
+    const address = block.link === undefined ? null : new URL(block.link);
+    if (address && address.protocol !== "https:") throw new Error("Only https links go in a PDF.");
     const size = block.size ?? 10.5;
     const step = size * 1.45;
     const lines = block.text.split("\n").flatMap((paragraph) => wrap(paragraph, Boolean(block.bold), size));
@@ -205,7 +221,13 @@ export function buildPdf(blocks: Block[], options: { title: string; footer: stri
     for (const line of lines) {
       if (y - step < bottom) newPage();
       y -= step;
-      if (line.length) show(pages[pages.length - 1], line, Boolean(block.bold), size, y);
+      if (!line.length) continue;
+      show(pages[pages.length - 1], line, Boolean(block.bold), size, y);
+      if (address) {
+        const right = (PAGE.margin + widthOf(line, Boolean(block.bold), size)).toFixed(2);
+        pages[pages.length - 1].push(`0.5 w ${PAGE.margin} ${(y - 1.5).toFixed(2)} m ${right} ${(y - 1.5).toFixed(2)} l S`);
+        links.push({ page: pages.length - 1, area: `${PAGE.margin} ${(y - 3).toFixed(2)} ${right} ${(y + size).toFixed(2)}`, to: address.href });
+      }
     }
   }
   pages.forEach((page, index) => {
@@ -226,7 +248,12 @@ export function buildPdf(blocks: Block[], options: { title: string; footer: stri
   for (const p of pictures) objects.push(stream(`/Type /XObject /Subtype /Image /Width ${p.width} /Height ${p.height} /ColorSpace ${p.colours} /BitsPerComponent 8 /Filter ${p.filter}`, p.data));
   const images = pictures.map((_, i) => `/Im${i + 1} ${firstPicture + i} 0 R`).join(" ");
   pages.forEach((page, i) => {
-    objects.push(text(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE.width} ${PAGE.height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${images} >> >> /Contents ${firstPage + i * 2 + 1} 0 R >>`));
+    // The address is written in hex, so nothing in it can be read as PDF instructions.
+    const annotations = links
+      .filter((l) => l.page === i)
+      .map((l) => `<< /Type /Annot /Subtype /Link /Rect [${l.area}] /Border [0 0 0] /A << /S /URI /URI <${Buffer.from(l.to, "latin1").toString("hex")}> >> >>`)
+      .join(" ");
+    objects.push(text(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE.width} ${PAGE.height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${images} >> >>${annotations ? ` /Annots [${annotations}]` : ""} /Contents ${firstPage + i * 2 + 1} 0 R >>`));
     objects.push(stream("/Filter /FlateDecode", deflateSync(text(page.join("\n")))));
   });
 
