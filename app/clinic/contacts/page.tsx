@@ -31,7 +31,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
       <PageHeader
         eyebrow="Clinic"
         title="Contacts"
-        description="Pharmacies, specialists, doctors, GP practices and labs. Tag a contact in GoHighLevel (pharmacy, specialist, doctor, gp or lab) and it is copied here each night; one added here is added to GoHighLevel too. Letters and documents go from a patient's record only to someone on this list."
+        description="Pharmacies, specialists, doctors, GP practices and labs. Tag a contact in GoHighLevel (pharmacy, specialist, doctor, gp or lab) and it is copied here each night; one added here is added to GoHighLevel too. Letters and documents go from a patient's record only to someone on this list. Specialists and doctors can be chosen as the consultant on a referral letter."
       >
         {canEdit && isGhlConfigured() ? <SyncContactsButton /> : null}
       </PageHeader>
@@ -68,6 +68,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                     <span className="type-small text-content-muted">
                       {" "}
                       · {CONTACT_KIND_LABELS[c.kind]}
+                      {c.speciality ? `, ${c.speciality}` : ""}
                       {c.fromGhl ? " · from GoHighLevel" : ""}
                     </span>
                   </span>
@@ -83,7 +84,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                       Change<span className="sr-only"> {c.name}</span>
                     </summary>
                     <div className="flex flex-col gap-4 pt-3">
-                      {c.fromGhl ? <p className="type-small text-content-muted">Copied from GoHighLevel: change its kind (tag), name, organisation and phone there, or the nightly copy puts them back. Its email is only ever changed here, so where documents go never changes without you.</p> : null}
+                      {c.fromGhl ? <p className="type-small text-content-muted">Copied from GoHighLevel: change its kind (tag), name, organisation and phone there, or the nightly copy puts them back. Its speciality and email are only ever changed here, so where documents go never changes without you.</p> : null}
                       <ContactForm contact={c} idPrefix={`c-${c.id}`} />
                       <ArchiveContactButton contactId={c.id} name={c.name} />
                     </div>

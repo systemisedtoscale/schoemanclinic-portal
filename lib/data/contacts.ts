@@ -7,6 +7,7 @@ export type ContactRow = {
   id: string;
   kind: ContactKind;
   name: string;
+  speciality: string | null;
   organisation: string | null;
   email: string | null;
   phone: string | null;
@@ -19,7 +20,7 @@ export type ContactRow = {
 /** The address book, through the person's session (RLS: doctors, nurses, PAs and admins). */
 export async function listContacts({ includeArchived = false }: { includeArchived?: boolean } = {}): Promise<ContactRow[]> {
   const supabase = await pendingClient();
-  let query = supabase.from("contacts").select("id, kind, name, organisation, email, phone, address, notes, ghl_contact_id, archived_at").order("name").limit(1000);
+  let query = supabase.from("contacts").select("id, kind, name, speciality, organisation, email, phone, address, notes, ghl_contact_id, archived_at").order("name").limit(1000);
   if (!includeArchived) query = query.is("archived_at", null);
   const { data, error } = await query;
   if (error || !data) return [];
@@ -27,6 +28,7 @@ export async function listContacts({ includeArchived = false }: { includeArchive
     id: c.id,
     kind: c.kind as ContactKind,
     name: c.name,
+    speciality: c.speciality,
     organisation: c.organisation,
     email: c.email,
     phone: c.phone,
@@ -35,6 +37,38 @@ export async function listContacts({ includeArchived = false }: { includeArchive
     fromGhl: Boolean(c.ghl_contact_id),
     archived: Boolean(c.archived_at),
   }));
+}
+
+/** Who a referral letter can be for: the specialists and doctors in the address book. */
+export async function listConsultants(): Promise<ContactRow[]> {
+  return (await listContacts()).filter((c) => c.kind === "specialist" || c.kind === "doctor");
+}
+
+export type ReferralSending = {
+  /** The consultant as the address book has them now, or null once archived. */
+  contact: { id: string; name: string; email: string | null } | null;
+  sendings: { id: string; at: string; to: string; email: string; outcome: "sent" | "failed" | "sending" }[];
+};
+
+/** Where a signed referral letter can be sent now, and every time it was sent to any contact. */
+export async function getReferralSending(letterId: string, contactId: string | null): Promise<ReferralSending> {
+  const supabase = await pendingClient();
+  const [contact, sends] = await Promise.all([
+    contactId ? supabase.from("contacts").select("id, name, email").eq("id", contactId).is("archived_at", null).maybeSingle() : Promise.resolve({ data: null, error: null }),
+    supabase.from("contact_sends").select("id, recipient_name, recipient_email, created_at, sent_at, failed_at").eq("letter_id", letterId).order("created_at", { ascending: false }),
+  ]);
+  if (contact.error || sends.error) throw new Error("Could not load where the letter was sent.");
+  return {
+    contact: contact.data,
+    sendings: sends.data.map((s) => ({
+      id: s.id,
+      at: s.sent_at ?? s.failed_at ?? s.created_at,
+      to: `${s.recipient_name} (${s.recipient_email})`,
+      email: s.recipient_email,
+      // A sending that never finished counts as failed after five minutes, as for the GP.
+      outcome: s.sent_at ? "sent" : s.failed_at || Date.parse(s.created_at) < Date.now() - 5 * 60_000 ? "failed" : "sending",
+    })),
+  };
 }
 
 /** Contacts a document may be sent to: active, with an email address. */

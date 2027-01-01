@@ -15,7 +15,7 @@ import { CONTACT_KIND_LABELS, CONTACT_KINDS, type ContactKind } from "@/lib/cont
 
 const initial: ContactFormState = {};
 
-type ContactValues = { id?: string; kind: ContactKind; name: string; organisation: string | null; email: string | null; phone: string | null; address: string | null; notes: string | null };
+type ContactValues = { id?: string; kind: ContactKind; name: string; speciality: string | null; organisation: string | null; email: string | null; phone: string | null; address: string | null; notes: string | null };
 
 /** Adds a contact, or changes one when `contact` has an id. */
 export function ContactForm({ contact, idPrefix }: { contact?: ContactValues; idPrefix: string }) {
@@ -41,7 +41,8 @@ export function ContactForm({ contact, idPrefix }: { contact?: ContactValues; id
           </Select>
         </div>
         {field("name", "Name", { required: true, maxLength: 160, placeholder: "Dr Jane Smith, or Zen Pharmacy" })}
-        {field("organisation", "Organisation (optional)", { maxLength: 160 })}
+        {field("speciality", "Speciality (for a specialist or doctor)", { maxLength: 120, placeholder: "Cardiology" })}
+        {field("organisation", "Hospital, clinic or organisation (optional)", { maxLength: 160 })}
         {field("email", "Email (needed to send them anything)", { type: "email", maxLength: 254 })}
         {field("phone", "Phone (optional)", { maxLength: 40 })}
         {field("address", "Address (optional)", { maxLength: 500 })}

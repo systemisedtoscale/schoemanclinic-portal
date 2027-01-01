@@ -13,7 +13,7 @@ import { createClient } from "@/lib/supabase/server";
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
- * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108120000_staff_two_factor.sql, 20270108130000_before_visits_and_staff_activity.sql, 20270109120000_inbox_junk_handler_social.sql, 20270110120000_supplement_list.sql), typed here until
+ * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108120000_staff_two_factor.sql, 20270108130000_before_visits_and_staff_activity.sql, 20270109120000_inbox_junk_handler_social.sql, 20270110120000_supplement_list.sql, 20270112120000_contact_speciality.sql, 20270113120000_referral_letters.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -192,9 +192,9 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: Tables["documents"]["Relationships"];
       };
       letters: {
-        Row: Tables["letters"]["Row"] & { appointment_id: string | null; supplement_ids: string[]; supplement_links: Json };
-        Insert: Tables["letters"]["Insert"] & { appointment_id?: string | null };
-        Update: Tables["letters"]["Update"] & { supplement_ids?: string[] };
+        Row: Tables["letters"]["Row"] & { appointment_id: string | null; supplement_ids: string[]; supplement_links: Json; kind: string; contact_id: string | null; patient_details: string | null };
+        Insert: Tables["letters"]["Insert"] & { appointment_id?: string | null; kind?: string };
+        Update: Tables["letters"]["Update"] & { supplement_ids?: string[]; contact_id?: string | null };
         Relationships: Tables["letters"]["Relationships"];
       };
       patient_profiles: {
@@ -209,6 +209,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
           id: string;
           kind: string;
           name: string;
+          speciality: string | null;
           organisation: string | null;
           email: string | null;
           phone: string | null;
@@ -220,8 +221,8 @@ export type PendingDatabase = Omit<Database, "public"> & {
           updated_at: string;
           archived_at: string | null;
         };
-        Insert: { kind: string; name: string; organisation?: string | null; email?: string | null; phone?: string | null; address?: string | null; notes?: string | null; created_by: string };
-        Update: { kind?: string; name?: string; organisation?: string | null; email?: string | null; phone?: string | null; address?: string | null; notes?: string | null; archived_at?: string | null };
+        Insert: { kind: string; name: string; speciality?: string | null; organisation?: string | null; email?: string | null; phone?: string | null; address?: string | null; notes?: string | null; created_by: string };
+        Update: { kind?: string; name?: string; speciality?: string | null; organisation?: string | null; email?: string | null; phone?: string | null; address?: string | null; notes?: string | null; archived_at?: string | null };
         Relationships: [];
       };
       contact_sends: {
