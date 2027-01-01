@@ -5,13 +5,14 @@ import { Mail, MessageCircle, NotebookPen, SendHorizontal } from "lucide-react";
 
 import { CHANNEL_ICONS } from "@/components/patient-messages/channel-icons";
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { PatientMessage } from "@/lib/data/patient-messages";
 import { formatLongDate, formatTime } from "@/lib/format";
 import { addMessageToNotes } from "@/lib/notes/actions";
 import { sendContactMessage, sendPatientMessage, type PatientMessageState } from "@/lib/patient-messages/actions";
-import { CHANNEL_LABELS } from "@/lib/patient-messages/channels";
+import { CHANNEL_LABELS, isSocial } from "@/lib/patient-messages/channels";
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 15_000;
@@ -20,7 +21,8 @@ function dayOf(iso: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(iso));
 }
 
-function AddToNotes({ patientId, messageId }: { patientId: string; messageId: string }) {
+/** `social`: a Facebook or Instagram message, which few may read, so a warning comes first. */
+function AddToNotes({ patientId, messageId, social }: { patientId: string; messageId: string; social: boolean }) {
   const [result, setResult] = React.useState<{ error?: string; saved?: string } | null>(null);
   const [pending, start] = React.useTransition();
   if (result?.saved) {
@@ -32,10 +34,26 @@ function AddToNotes({ patientId, messageId }: { patientId: string; messageId: st
   }
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
-      <Button type="button" size="sm" variant="ghost" loading={pending} onClick={() => start(async () => setResult(await addMessageToNotes(patientId, messageId)))}>
-        <NotebookPen aria-hidden />
-        Add to notes
-      </Button>
+      {social ? (
+        <form action={() => start(async () => setResult(await addMessageToNotes(patientId, messageId, true)))}>
+          <ConfirmButton
+            size="sm"
+            variant="ghost"
+            loading={pending}
+            confirmTitle="Let the whole care team read this message?"
+            confirmText="Only someone who is both a doctor and an admin can read Facebook and Instagram messages. Once this one is in the notes, everyone who can open this patient's record can read all of it, from the draft on."
+            confirmLabel="Add to notes for everyone"
+          >
+            <NotebookPen aria-hidden />
+            Add to notes
+          </ConfirmButton>
+        </form>
+      ) : (
+        <Button type="button" size="sm" variant="ghost" loading={pending} onClick={() => start(async () => setResult(await addMessageToNotes(patientId, messageId)))}>
+          <NotebookPen aria-hidden />
+          Add to notes
+        </Button>
+      )}
       {result?.error ? (
         <span role="alert" className="type-small text-status-danger">
           {result.error}
@@ -64,7 +82,7 @@ function Bubble({ message, them, notesFor }: { message: PatientMessage; them: st
         </div>
         {message.subject ? <p className="type-value mb-1 text-content">{message.subject}</p> : null}
         <p className="type-body break-words whitespace-pre-wrap text-content">{message.body || (message.channel === "call" ? (outbound ? "Call from the clinic" : `Call from ${them}`) : "(no text)")}</p>
-        {notesFor && !outbound && message.channel !== "call" && message.body.trim() ? <AddToNotes patientId={notesFor} messageId={message.id} /> : null}
+        {notesFor && !outbound && message.channel !== "call" && message.body.trim() ? <AddToNotes patientId={notesFor} messageId={message.id} social={isSocial(message.channel)} /> : null}
       </article>
     </div>
   );
