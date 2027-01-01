@@ -3,7 +3,7 @@ import "server-only";
 import { isGhlConfigured } from "@/lib/env";
 import type { Channel } from "@/lib/patient-messages/channels";
 import { defaultFor } from "@/lib/profile/notification-options";
-import { contactConversations, conversationMessages, emailMessage, findContact, getContact, listConversations, upsertContact, type GhlMessage } from "@/lib/ghl/client";
+import { contactConversations, conversationMessages, emailMessage, findContact, getContact, isRefused, listConversations, messageById, upsertContact, type Direction, type GhlMessage } from "@/lib/ghl/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pendingAdmin, pendingClient } from "@/lib/supabase/pending";
 
@@ -82,38 +82,76 @@ async function logFailure(contactId: string) {
   });
 }
 
-/** Turns a page of GoHighLevel messages into stored ones, fetching each new email's full text. */
-async function prepare(contactId: string, page: GhlMessage[], patientKnown: boolean, from: () => Promise<string | null>): Promise<StoredMessage[]> {
+/**
+ * Stores every email of one GoHighLevel thread that Clinic Hub does not have, each under its own id. An email
+ * GoHighLevel no longer has is left out if the thread was copied before, as that copy may be it. Throws if
+ * GoHighLevel refuses, so an email is never stored without its text for that reason.
+ */
+async function storeThread(contactId: string, m: GhlMessage, known: Set<string>, from: string | null): Promise<number> {
+  const emails: (StoredMessage & { known: boolean })[] = [];
+  for (const id of m.emailIds) {
+    // With a copy under the thread's id, all are read, to find which one it holds.
+    if (known.has(id) && !known.has(m.id)) continue;
+    const email = await emailMessage(id);
+    if (!email && known.has(m.id)) continue;
+    const direction = email?.direction ?? m.direction;
+    emails.push({
+      id,
+      conversation: m.conversationId,
+      channel: "email",
+      direction: direction ?? "inbound",
+      known: direction !== null,
+      subject: email?.subject || null,
+      // The message's own text stands in only for a single email: in a thread it may be someone else's words.
+      body: htmlToText(email?.body || (m.emailIds.length === 1 ? m.body : "")),
+      from,
+      sent_at: email?.dateAdded ?? m.dateAdded,
+    });
+  }
+  const { data, error } = await pendingAdmin(createAdminClient()).rpc("store_ghl_email_thread", { _contact: contactId, _thread: m.id, _emails: emails });
+  if (error) throw new Error("Emails could not be stored.");
+  return data ?? 0;
+}
+
+/** Stores what is new on a page of GoHighLevel messages, fetching each new email in full. Returns how many were new. */
+async function storePage(contactId: string, page: GhlMessage[], patientKnown: boolean, from: () => Promise<string | null>): Promise<number> {
   const admin = createAdminClient();
   const wanted = page.filter((m) => channelOf(m.messageType));
-  if (wanted.length === 0) return [];
-  const { data: known } = await admin.rpc("known_ghl_messages", { _ids: wanted.map((m) => m.id) });
-  const already = new Set(known ?? []);
-  const out: StoredMessage[] = [];
+  if (wanted.length === 0) return 0;
+  const { data: stored } = await admin.rpc("known_ghl_messages", { _ids: wanted.flatMap((m) => [m.id, ...m.emailIds]) });
+  const known = new Set(stored ?? []);
+  const isThread = (m: GhlMessage) => channelOf(m.messageType) === "email" && m.emailIds.length > 0;
+  const plain: StoredMessage[] = [];
   for (const m of wanted) {
-    if (already.has(m.id)) continue;
+    if (known.has(m.id) || isThread(m)) continue;
     const channel = channelOf(m.messageType)!;
-    let subject: string | null = null;
-    let body = m.body;
-    if (channel === "email" && m.emailMessageId) {
-      const email = await emailMessage(m.emailMessageId).catch(() => null);
-      if (email) {
-        subject = email.subject || null;
-        body = email.body || body;
-      }
-    }
-    out.push({
+    plain.push({
       id: m.id,
       conversation: m.conversationId,
       channel,
-      direction: m.direction,
-      subject,
-      body: channel === "email" ? htmlToText(body) : body.trim(),
+      direction: m.direction ?? "inbound",
+      subject: null,
+      body: channel === "email" ? htmlToText(m.body) : m.body.trim(),
       from: patientKnown ? null : await from(),
       sent_at: m.dateAdded,
     });
   }
-  return out;
+  // Everything else first, so a problem with an email never holds up a WhatsApp.
+  let added = plain.length > 0 ? await storeMessages(contactId, plain) : 0;
+  let failed = false;
+  for (const m of wanted.filter(isThread)) {
+    // One email copied before, or every email of the thread already here: nothing new.
+    if (m.emailIds.every((id) => known.has(id)) || (m.emailIds.length === 1 && known.has(m.id))) continue;
+    try {
+      added += await storeThread(contactId, m, known, patientKnown ? null : await from());
+    } catch (error) {
+      if (isRefused(error)) throw error;
+      failed = true;
+    }
+  }
+  // The rest of the page is kept; this page is read again next time for the ones that failed.
+  if (failed) throw new Error("Some emails could not be fetched.");
+  return added;
 }
 
 /**
@@ -145,10 +183,19 @@ export async function syncContact(contactId: string, options: { force?: boolean;
 
     let added = 0;
     const conversations = await contactConversations(contactId);
+    // Unfinished until the very end: if anything fails or is cut short, the regular check comes back to them.
+    await admin.rpc("save_ghl_backfill", { _contact: contactId, _backfill: backfill, _complete: false });
+    let problem: unknown = null;
     for (const conversationId of conversations) {
       // The newest page every time, for what arrived since the last run.
       const first = await conversationMessages(conversationId);
-      added += await storeMessages(contactId, await prepare(contactId, first.messages, Boolean(patient), from));
+      try {
+        added += await storePage(contactId, first.messages, Boolean(patient), from);
+      } catch (error) {
+        if (isRefused(error)) throw error;
+        // The contact's other conversations still come in; the failure is noted once they have.
+        problem = error;
+      }
       if (!(conversationId in backfill)) backfill[conversationId] = first.nextPage ?? "done";
     }
     // Then older history, from where the last run stopped, while there is time.
@@ -156,12 +203,13 @@ export async function syncContact(contactId: string, options: { force?: boolean;
       let cursor = backfill[conversationId];
       for (let page = 0; cursor && cursor !== "done" && page < FIRST_SYNC_PAGES && Date.now() < deadline; page += 1) {
         const result = await conversationMessages(conversationId, cursor);
-        added += await storeMessages(contactId, await prepare(contactId, result.messages, Boolean(patient), from));
+        added += await storePage(contactId, result.messages, Boolean(patient), from);
         cursor = result.nextPage ?? "done";
         backfill[conversationId] = cursor;
         await admin.rpc("save_ghl_backfill", { _contact: contactId, _backfill: backfill, _complete: false });
       }
     }
+    if (problem) throw problem;
     const complete = conversations.every((id) => backfill[id] === "done");
     await admin.rpc("save_ghl_backfill", { _contact: contactId, _backfill: backfill, _complete: complete });
     return added;
@@ -247,6 +295,61 @@ export async function mirrorRecent(options: { scan?: number; budgetMs?: number }
     added += (await syncContact(contact, { force: true, deadline })) ?? 0;
   }
   return added;
+}
+
+/**
+ * Checks emails copied before each was stored by itself, newest first, until `budgetMs` runs out: puts right
+ * those the clinic sent but were stored as received, and adds any reply missing from a thread. Once all are
+ * checked it does nothing. Returns false if GoHighLevel refused, so nothing else is asked of it this time.
+ */
+export async function checkEmails(budgetMs: number): Promise<boolean> {
+  if (!isGhlConfigured()) return true;
+  const admin = pendingAdmin(createAdminClient());
+  const deadline = Date.now() + budgetMs;
+  const { data: queue } = await admin.rpc("claim_emails_to_check", { _limit: 100 });
+  let corrected = 0;
+  let found = 0;
+  for (const next of queue ?? []) {
+    if (Date.now() >= deadline) break;
+    const answers: { id: string; direction: Direction | null }[] = [];
+    let refused = false;
+    try {
+      // The newest page answers most of a conversation's emails in one request.
+      const page = await conversationMessages(next.conversation);
+      const listed = new Map(page.messages.flatMap((m) => [m.id, ...m.emailIds].map((id) => [id, m] as const)));
+      for (const id of next.message_ids) {
+        if (Date.now() >= deadline) break;
+        try {
+          const message = listed.get(id) ?? (await messageById(id, next.conversation));
+          if (message && message.emailIds.length > 1) {
+            const { data: here } = await admin.rpc("known_ghl_messages", { _ids: [message.id, ...message.emailIds] });
+            found += await storeThread(next.contact, message, new Set(here ?? []), null);
+            // Done with, even if GoHighLevel could not say which way it went: it stays as it is.
+            answers.push({ id, direction: null });
+          } else {
+            const email = message?.emailIds[0] ?? (message ? null : id);
+            answers.push({ id, direction: message?.direction ?? (email ? ((await emailMessage(email))?.direction ?? null) : null) });
+          }
+        } catch (error) {
+          // One that fails is asked about again next time; the others still are now.
+          if (isRefused(error)) throw error;
+        }
+      }
+    } catch (error) {
+      // What was learnt is kept. Refused: stop here. Anything else: on to the next conversation.
+      refused = isRefused(error);
+    }
+    if (answers.length > 0) {
+      const { data: changed } = await admin.rpc("confirm_email_directions", { _messages: answers });
+      corrected += changed ?? 0;
+    }
+    if (refused) {
+      console.error("GoHighLevel refused the email check.");
+      return false;
+    }
+  }
+  if (corrected + found > 0) console.info(`Emails corrected: ${corrected}. Missing emails added: ${found}.`);
+  return true;
 }
 
 /**
