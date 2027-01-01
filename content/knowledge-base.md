@@ -188,7 +188,7 @@ Sections start closed, apart from the one holding the page on screen, and the li
 
 | Page | What it does | Roles | Uses another system | Status |
 | --- | --- | --- | --- | --- |
-| Patient list | Find a patient and open their record | The whole clinic team | None | Built |
+| Patient list | Search by name, clinic reference or date of birth, and open a record. Find a patient, at the top of every clinic page, does the same from anywhere | The whole clinic team | None | Built |
 | Registration form | Shown in place of the whole portal to a new patient until they complete it: personal details, next of kin and GP, about you, main concerns and health goals, photo ID and consent | Patient (new patients only), or a guardian who can act for a child | None | Built |
 | Registration (on a patient's record) | The answers, who completed them and when. The team can open the photo ID; a PA or admin marks it as checked | Everyone who can open the record; PAs and admins to mark the ID checked | None | Built |
 | Lab orders | Create and follow orders | Doctor, PA, admin | Stripe, lab partner | Built; orders go to TDL once it approves the request form |

@@ -13,6 +13,7 @@ import { LocationSwitcher } from "./location-switcher";
 import { MobileNav } from "./mobile-nav";
 import type { NavCounts, PortalKind } from "./nav";
 import { NotificationsBell } from "./notifications-bell";
+import { PatientFinder } from "./patient-finder";
 import { PatientSwitcher, type SwitcherPatient } from "./patient-switcher";
 import { SidebarContent, type ShellUser } from "./sidebar-content";
 import { parseSections, SECTIONS_COOKIE, SIDEBAR_COOKIE, type SectionChoices } from "./sidebar-cookies";
@@ -75,6 +76,7 @@ async function AppShell({ kind, crumb, user, notifications, counts, locations, p
                 </Button>
               ) : null}
               {patients && patients.list.length > 1 ? <PatientSwitcher patients={patients.list} currentId={patients.currentId} /> : null}
+              {kind === "clinic" ? <PatientFinder /> : null}
               {locations ? (
                 <Suspense>
                   <LocationSwitcher locations={locations} />

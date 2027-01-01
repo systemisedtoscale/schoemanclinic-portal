@@ -71,7 +71,7 @@ export function PatientSearch({ staffId, day }: { staffId?: string; day?: string
     <div className="flex max-w-xl flex-col gap-6">
       <form action={action} className="flex flex-wrap items-end gap-3">
         <div className="flex min-w-64 flex-1 flex-col gap-1.5">
-          <Label htmlFor="q">Patient name or clinic reference</Label>
+          <Label htmlFor="q">Patient name, clinic reference or date of birth</Label>
           <Input id="q" name="q" defaultValue={state.query ?? ""} maxLength={80} required autoComplete="off" />
         </div>
         <Button type="submit" variant="outline" loading={pending}>
