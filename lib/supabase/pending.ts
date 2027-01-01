@@ -13,7 +13,7 @@ import { createClient } from "@/lib/supabase/server";
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
- * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql), typed here until
+ * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108130000_before_visits_and_staff_activity.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -461,6 +461,20 @@ export type PendingDatabase = Omit<Database, "public"> & {
       submit_questionnaire: { Args: { _d: Json }; Returns: string };
       pipeline_invite_exclusions: { Args: Record<string, never>; Returns: { patient_id: string; reason: string }[] };
       log_admin_pipeline: { Args: { _action: string; _patients?: string[] }; Returns: undefined };
+      before_visit_checks: {
+        Args: Record<string, never>;
+        Returns: {
+          appointment_id: string; patient_id: string; patient_name: string; starts_at: string; appointment_type: string | null;
+          consent_missing: boolean; identity_unchecked: boolean; bloods_missing: boolean; results_waiting: number; unpaid: number;
+        }[];
+      };
+      staff_activity: {
+        Args: Record<string, never>;
+        Returns: {
+          staff_id: string; full_name: string; clinical_role: Pub["Enums"]["staff_role"]; last_sign_in_at: string | null;
+          last_action_at: string | null; actions_today: number; actions_week: number;
+        }[];
+      };
       admin_pipeline: {
         Args: Record<string, never>;
         Returns: {

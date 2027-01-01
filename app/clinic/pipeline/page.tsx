@@ -9,7 +9,7 @@ import { StatCard } from "@/components/ui/stat-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getCurrentUser } from "@/lib/auth/session";
 import { todayInLondon } from "@/lib/calendar/time";
-import { getAdminPipeline, getAwaitingReply, getNewEnquiries, getUpcomingBirthdays, STAGES, type AwaitingReply, type NewEnquiry, type PipelinePatient } from "@/lib/data/pipeline";
+import { getAdminPipeline, getAwaitingReply, getNewEnquiries, getUpcomingBirthdays, getVisitChecks, STAGES, type AwaitingReply, type NewEnquiry, type PipelinePatient } from "@/lib/data/pipeline";
 import { formatDate, formatDayDate, formatTime } from "@/lib/format";
 import { REACTIVATION_TAG } from "@/lib/pipeline/constants";
 import { pendingClient } from "@/lib/supabase/pending";
@@ -83,7 +83,7 @@ export default async function AdminPipelinePage() {
   const logged = await (await pendingClient()).rpc("log_admin_pipeline", { _action: "viewed" });
   if (logged.error) throw new Error("Could not write to the activity log.");
 
-  const [patients, awaiting, birthdays, newContacts] = await Promise.all([getAdminPipeline(), getAwaitingReply(), getUpcomingBirthdays(), getNewEnquiries()]);
+  const [patients, awaiting, birthdays, newContacts, visits] = await Promise.all([getAdminPipeline(), getAwaitingReply(), getUpcomingBirthdays(), getNewEnquiries(), getVisitChecks()]);
   const today = todayInLondon();
   const enquiries = awaiting.filter((a) => !a.isPatient);
   // New GoHighLevel contacts not already shown as waiting for a reply.
@@ -92,6 +92,7 @@ export default async function AdminPipelinePage() {
   const notCalledBack = awaiting.filter((a) => a.overdue);
   const lapsed = patients.filter((p) => p.stage === "lapsed");
   const inStage = (key: string) => patients.filter((p) => p.stage === key);
+  const notReady = (visits ?? []).filter((v) => v.missing.length > 0);
   const overdueFollowUps = inStage("follow_up_due").filter((p) => p.followUpDueOn && p.followUpDueOn < today).length;
 
   return (
@@ -109,6 +110,48 @@ export default async function AdminPipelinePage() {
         <StatCard label="Follow-ups due" value={String(inStage("follow_up_due").length)} context={overdueFollowUps ? `${overdueFollowUps} overdue` : undefined} urgent={overdueFollowUps > 0} href="#board" />
         <StatCard label="Unpaid invoices" value="See overview" href="/clinic/overview#unpaid" />
       </div>
+
+      <section aria-labelledby="before-visits" className="mb-12 flex flex-col gap-4">
+        <SectionHeader id="before-visits" title="Before each " accent="visit" />
+        <p className="type-small text-content-muted">Visits in the next 14 days with something missing. Invoices made in GoHighLevel are on the overview, not here.</p>
+        {visits === null ? (
+          <EmptyState>The checks could not be loaded. Look at each record before its visit.</EmptyState>
+        ) : notReady.length === 0 ? (
+          <EmptyState>{visits.length === 0 ? "No visits in the next 14 days." : "Nothing is missing for any visit in the next 14 days."}</EmptyState>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Visit</TableHead>
+                <TableHead>Patient</TableHead>
+                <TableHead>Missing</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {notReady.map((v) => (
+                <TableRow key={v.appointmentId}>
+                  <TableCell className="tabular-nums">
+                    {formatDayDate(v.startsAt)}, {formatTime(v.startsAt)}
+                    {v.type ? <div className="type-small text-content-muted">{v.type}</div> : null}
+                  </TableCell>
+                  <TableCell>
+                    <Link href={`/clinic/patients/${v.patientId}`} className="text-content underline-offset-4 hover:underline">
+                      {v.name}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <ul className="flex flex-col gap-0.5">
+                      {v.missing.map((m) => (
+                        <li key={m}>{m}</li>
+                      ))}
+                    </ul>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </section>
 
       <section aria-labelledby="board" className="mb-12 flex flex-col gap-4">
         <SectionHeader id="board" title="The " accent="board" />
