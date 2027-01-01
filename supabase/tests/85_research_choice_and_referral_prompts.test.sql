@@ -59,6 +59,10 @@ select pg_temp.become('a0000000-0000-4000-8000-000000000011');
 select lives_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'anonymised', 'v2', false) $$, 'she goes back to anonymised');
 reset role;
 select is(pg_temp.choice('d0000000-0000-4000-8000-000000000001'), 'true/false', 'which ends the named part only');
+select pg_temp.become('a0000000-0000-4000-8000-000000000007');
+select throws_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'named', 'v2', true) $$, 'P0001', null, 'and staff cannot put her back to named');
+select lives_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'anonymised', 'v2', true) $$, 'but can confirm anonymised');
+reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000011');
 select lives_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'none', 'v2', false) $$, 'and then to none');
 select throws_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'all', 'v2', false) $$, '22023', null, 'only the three choices exist');
@@ -77,6 +81,7 @@ select results_eq($$ select consent_type::text, recorded_by, in_person from publ
 select pg_temp.become('a0000000-0000-4000-8000-000000000007');
 select throws_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'anonymised', 'v2', true) $$, 'P0001', null, 'staff cannot undo a no the patient gave themselves');
 select lives_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'none', 'v2', true) $$, 'but can always record a no');
+select throws_ok($$ select public.set_research_choice('d0000000-0000-4000-8000-000000000001', 'anonymised', 'v2', true) $$, 'P0001', null, 'which does not open the way to a yes');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
 select throws_ok($$ select public.set_research_choice('d8500000-0000-4000-8000-000000000001', 'none', 'v2', true) $$, '42501', null, 'a PA does not');

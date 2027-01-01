@@ -20,7 +20,7 @@ const LONG = 20_000;
 const size = (d: LibraryText) => d.body.length + d.title.length + (d.source?.length ?? 0) + 100;
 
 /** Library text cannot close its own document or open another. */
-const inert = (text: string) => text.replace(/</g, "&lt;");
+export const inert = (text: string) => text.replace(/</g, "&lt;");
 
 /** How many of the question's words the text holds; a word in the title counts three times. */
 function relevance(d: LibraryText, words: string[]): number {

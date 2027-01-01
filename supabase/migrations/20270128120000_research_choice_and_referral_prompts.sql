@@ -61,13 +61,15 @@ begin
   if _choice = 'named' and not coalesce((select s.named_offered from private.research_settings s), false) then
     raise exception 'Named research is not offered yet.' using errcode = '42501';
   end if;
-  -- A yes entered late must not undo a patient's own later no: they say yes again on their privacy page.
-  if _in_person and _choice <> 'none' and exists (
+  -- A yes recorded by staff must not undo the patient's own latest no, whatever staff have recorded since:
+  -- they say yes again on their privacy page. Named research needs neither answer to be no.
+  if _in_person and exists (
     select 1 from (
-      select c.granted, c.in_person from public.consents c
-      where c.patient_id = _patient and c.consent_type = 'research'
-      order by c.changed_at desc, c.created_at desc limit 1
-    ) last where not last.granted and not last.in_person
+      select distinct on (c.consent_type) c.consent_type, c.granted from public.consents c
+      where c.patient_id = _patient and not c.in_person
+        and ((c.consent_type = 'research' and _choice <> 'none') or (c.consent_type = 'research_named' and _choice = 'named'))
+      order by c.consent_type, c.changed_at desc, c.created_at desc
+    ) own where not own.granted
   ) then
     raise exception 'This patient said no themselves, so only they can change it.' using errcode = 'P0001', hint = 'patient_said_no';
   end if;
