@@ -32,9 +32,32 @@ select is(t.count_as(t.gina(), 'aal1', 'select id from public.patient_profiles w
 select is(t.count_as(t.gina(), 'aal1', 'select id from public.lab_reports'), 0, 'nor any lab report');
 select cmp_ok(t.count_as(t.gina(), 'aal2', 'select id from public.patient_profiles'), '>', 0, 'after the code, the doctor reads patients');
 select cmp_ok(t.count_as(t.laura(), 'aal1', 'select id from public.patient_profiles'), '>', 0, 'one person''s app does not affect a colleague');
-select cmp_ok(t.count_as(t.eleanor(), 'aal1', 'select id from public.patient_profiles'), '>', 0, 'a patient is unaffected');
+select is(t.count_as(t.eleanor(), 'aal1', 'select 1 where private.has_role(''patient'')'), 1, 'a patient is unaffected');
+select cmp_ok(t.count_as(t.gina(), 'aal2', 'select id from public.lab_reports'), '>', 0, 'and lab reports');
+select is(t.count_as(t.gina(), 'aal1', 'select 1 where private.my_staff_id() is not null'), 0, 'the password alone gives no staff identity to write with');
+select is(t.count_as(t.gina(), 'aal2', 'select 1 where private.my_staff_id() is not null'), 1, 'the code gives it back');
 select ok(private.is_active_staff(t.gina()), 'the service checks another person by name without a code');
 select ok(not has_function_privilege('anon', 'private.session_passed_two_factor()', 'execute'), 'anon cannot call the check');
+
+-- Compulsory for everyone.
+update private.staff_security set two_factor_required = true;
+select is(t.count_as(t.laura(), 'aal1', 'select id from public.lab_reports'), 0, 'when compulsory, someone with no app opens nothing');
+select is(t.count_as(t.eleanor(), 'aal1', 'select 1 where private.has_role(''patient'')'), 1, 'and a patient keeps their role');
+update private.staff_security set two_factor_required = false;
+
+-- Resetting a lost app.
+create function t.reset_as(_user uuid, _target uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', _user, 'role', 'authenticated', 'aal', 'aal1')::text, true);
+  perform public.record_two_factor_reset(_target);
+end;
+$$;
+create function t.admin() returns uuid language sql immutable as $$ select 'a0000000-0000-4000-8000-000000000006'::uuid $$;
+select lives_ok($$ select t.reset_as(t.admin(), t.gina()) $$, 'an admin resets a colleague');
+select throws_ok($$ select t.reset_as(t.admin(), t.admin()) $$, '42501', null, 'but never themselves');
+select throws_ok($$ select t.reset_as(t.admin(), t.eleanor()) $$, '22023', null, 'nor a patient');
+select throws_ok($$ select t.reset_as(t.laura(), t.gina()) $$, '42501', null, 'a doctor cannot');
+select is((select count(*)::int from public.audit_log where action = 'reset' and entity = 'two_factor' and entity_id = t.gina()), 1, 'the reset is in the activity log');
 
 select * from finish();
 rollback;

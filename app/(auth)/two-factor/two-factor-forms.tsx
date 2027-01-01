@@ -11,10 +11,10 @@ import { checkTwoFactorCode, startTwoFactorSetUp, type TwoFactorFormState } from
 
 const initial: TwoFactorFormState = {};
 
-function CodeField() {
+function CodeField({ focus = false }: { focus?: boolean }) {
   return (
     <Field id="code" label="Six-digit code">
-      <Input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} required autoFocus />
+      <Input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} required autoFocus={focus} />
     </Field>
   );
 }
@@ -36,7 +36,7 @@ export function TwoFactorCodeForm({ next }: { next?: string }) {
       <AuthHeading title="Enter your code" description="Open the authenticator app on your phone and enter the code for Clinic Hub." />
       <form action={action} className="flex flex-col gap-4">
         {next ? <input type="hidden" name="next" value={next} /> : null}
-        <CodeField />
+        <CodeField focus />
         <FormError message={state.error} />
         <Button type="submit" loading={pending}>
           Continue
@@ -85,7 +85,7 @@ export function TwoFactorSetUp({ required }: { required: boolean }) {
       <img src={started.setUp.qrCode} alt="Picture to scan with your authenticator app" width={200} height={200} className="self-center" />
       <div className="flex flex-col gap-1">
         <p className="type-small text-content-muted">Cannot scan it? Type this key into the app:</p>
-        <code className="type-small break-all">{started.setUp.secret}</code>
+        <code className="type-small font-mono break-all tracking-code">{started.setUp.secret}</code>
       </div>
       <form action={check} className="flex flex-col gap-4">
         <CodeField />

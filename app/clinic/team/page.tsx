@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { GmcForm } from "@/components/team/gmc-form";
-import { MemberSwitch } from "@/components/team/member-switch";
+import { MemberSwitch, ResetTwoFactorButton } from "@/components/team/member-switch";
 import { InvitationsTable } from "@/components/team/invitations-table";
 import { InviteSheet } from "@/components/team/invite-sheet";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -58,7 +58,12 @@ export default async function TeamPage() {
                       {m.suspended ? " · switched off" : ""}
                     </span>
                   </span>
-                  {m.profile_id === user.id ? <span className="type-small text-content-muted">You</span> : <MemberSwitch userId={m.profile_id} name={m.full_name} suspended={m.suspended} />}
+                  {m.profile_id === user.id ? <span className="type-small text-content-muted">You</span> : (
+                    <span className="flex flex-wrap items-start gap-2">
+                      {m.suspended ? null : <ResetTwoFactorButton userId={m.profile_id} name={m.full_name} />}
+                      <MemberSwitch userId={m.profile_id} name={m.full_name} suspended={m.suspended} />
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

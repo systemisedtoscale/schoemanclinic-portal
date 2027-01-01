@@ -22,10 +22,11 @@ const nextConfig: NextConfig = {
         ],
       },
       // Calls are recorded from a patient's record. The browser keeps the rule of the page that was
-      // loaded first, and moving around the clinic loads no new page, so the whole clinic area and the
-      // sign-in pages that lead to it allow the microphone and screen-share audio, on this site only.
-      // The patient portal and every other page still deny them. A later rule replaces the one above.
-      ...["/clinic/:path*", "/login", "/update-password"].map((source) => ({
+      // loaded first, and moving around the clinic loads no new page, so the clinic area and the sign-in
+      // pages that lead to it allow the microphone and screen-share audio, on this site only. Patients use
+      // the same sign-in page, so they keep it until they load a page afresh; the browser still asks each
+      // person before anything is recorded. Every other page denies it. A later rule replaces the one above.
+      ...["/clinic/:path*", "/login", "/two-factor", "/update-password"].map((source) => ({
         source,
         headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), display-capture=(self), geolocation=()" }],
       })),

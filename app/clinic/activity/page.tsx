@@ -19,6 +19,7 @@ const ACTIONS: Record<string, string> = {
   deleted: "Removed",
   released: "Released",
   exported: "Downloaded",
+  reset: "Reset",
 };
 
 const ENTITIES: Record<string, string> = {
@@ -33,6 +34,7 @@ const ENTITIES: Record<string, string> = {
   feedback_follow_ups: "Feedback follow-up",
   form_submissions: "Submitted form",
   patient_registrations: "Registration form",
+  two_factor: "Two-factor sign-in",
 };
 
 function words(value: string): string {
@@ -62,8 +64,8 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
       {cursor ? null : (
         <section aria-labelledby="team-activity" className="mb-12 flex flex-col gap-4">
           <SectionHeader id="team-activity" title="The " accent="team" />
-          <p className="type-small max-w-[70ch] text-content-muted">
-            Work on records in Clinic Hub only. Phone calls, emails and work in other systems do not show, so a quiet day here does not mean nobody was working.
+          <p className="type-small max-w-[62ch] text-content-muted">
+            Opening and changing records in Clinic Hub only. Phone calls, emails and work in other systems do not show, so a quiet day here does not mean nobody was working.
           </p>
           {team === null ? (
             <EmptyState>The team&apos;s activity could not be loaded.</EmptyState>
@@ -96,6 +98,9 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
           )}
         </section>
       )}
+      <div className="mb-4">
+        <SectionHeader id="log" title="The " accent="log" />
+      </div>
       {rows.length === 0 ? (
         <EmptyState>No activity yet. Opening or changing a record will appear here.</EmptyState>
       ) : (

@@ -130,7 +130,7 @@ export function RecordQuickActions({
             <a key={item.kind} href={item.kind === "note" ? "#write-note" : "#record-call"} className={cn(itemClass, "type-small")} onClick={() => {
                 // The same link twice fires no hashchange: tell the record's tabs to open Notes anyway.
                 window.setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0);
-                window.setTimeout(() => document.getElementById(item.kind === "note" ? "new-note-title" : "record-mode")?.focus(), 300);
+                window.setTimeout(() => document.getElementById(item.kind === "note" ? "new-note-title" : "record-call")?.focus(), 300);
               }}>
               <item.icon className="size-4" aria-hidden />
               {item.label}

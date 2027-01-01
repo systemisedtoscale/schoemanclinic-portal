@@ -1,5 +1,6 @@
 "use server";
 
+import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -7,14 +8,11 @@ import { z } from "zod";
 import { newPasswordSchema, PASSWORD_RULES_MESSAGE } from "@/lib/auth/password-rules";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth/session";
 import { allowAuthAttempt } from "@/lib/auth/throttle";
-import { isGhlConfigured } from "@/lib/env";
+import { getPublicEnv, isGhlConfigured } from "@/lib/env";
 import { hasDeclinedWhatsApp } from "@/lib/data/profile";
 import { BASE_CHANNELS, defaultFor, GHL_CHANNELS, NOTIFICATION_TOPICS } from "@/lib/profile/notification-options";
 import { bytesMatchType, IMAGE_TYPES } from "@/lib/profile/image-check";
 import { readPicture } from "@/lib/pdf/writer";
-import { createClient as createPlainClient } from "@supabase/supabase-js";
-
-import { getPublicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
 /** What a profile form hands back. `saved` is the confirmation to show. */
@@ -26,21 +24,29 @@ const GENERIC_FAILURE = "We could not save that. Please try again.";
 async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user || user.isSuspended) redirect("/login");
+  // Their password alone must not change the account while a code is still due.
+  if (user.twoFactor !== "ok") redirect("/two-factor");
   return user;
 }
 
 /**
- * Checks the current password without touching the open session: signing in again on it would drop the
- * two-factor step already passed. The extra session made by the check is ended at once.
+ * Checks the current password. It normally signs in again on the open session, which the sign-in service
+ * counts as recent enough to change a password. A session that has passed the two-factor code is checked
+ * to one side instead, because signing in again would drop that step; the extra session ends at once.
  */
 async function checkPassword(email: string, password: string): Promise<"right" | "wrong" | "later"> {
+  const session = await createClient();
+  const { data } = await session.auth.getClaims();
+  const aside = data?.claims.aal === "aal2";
   const env = getPublicEnv();
-  const plain = createPlainClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-  const { error } = await plain.auth.signInWithPassword({ email, password });
+  const client = aside
+    ? createPlainClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      })
+    : session;
+  const { error } = await client.auth.signInWithPassword({ email, password });
   if (error) return error.status === 429 ? "later" : "wrong";
-  await plain.auth.signOut({ scope: "local" });
+  if (aside) await client.auth.signOut({ scope: "local" });
   return "right";
 }
 
@@ -178,10 +184,10 @@ export async function changePassword(_state: ProfileFormState, formData: FormDat
   if (!newPasswordSchema.safeParse({ password: parsed.data.next }).success) return { error: PASSWORD_RULES_MESSAGE };
   if (!(await allowAuthAttempt("password-change", user.email))) return { error: TRY_LATER };
 
-  const supabase = await createClient();
   // The current password is checked again, so an unattended screen cannot change it.
   const check = await checkPassword(user.email, parsed.data.current);
   if (check !== "right") return { error: check === "later" ? TRY_LATER : "Your current password is not right." };
+  const supabase = await createClient();
 
   const { error } = await supabase.auth.updateUser({ password: parsed.data.next });
   if (error) {
@@ -215,9 +221,9 @@ export async function requestEmailChange(_state: ProfileFormState, formData: For
   }
   if (!(await allowAuthAttempt("email-change", user.email))) return { error: TRY_LATER };
 
-  const supabase = await createClient();
   const check = await checkPassword(user.email, parsed.data.password);
   if (check !== "right") return { error: check === "later" ? TRY_LATER : "Your current password is not right." };
+  const supabase = await createClient();
 
   const { error } = await supabase.auth.updateUser({ email: parsed.data.email });
   // The reply is the same whether or not the address is already in use, so this form cannot

@@ -470,7 +470,7 @@ export default async function PatientRecordPage({
         <RecordFlagsPanel flags={recordFlags} canMark={canWrite} />
 
         {canRecord ? (
-          <Card id="record-call" className="scroll-mt-6">
+          <Card id="record-call" tabIndex={-1} className="scroll-mt-6">
             <CardHeader>
               <CardTitle>Record a call</CardTitle>
             </CardHeader>

@@ -930,8 +930,8 @@ The clinic answered the rest on 11 November. Those answers are under Decisions a
   - **The AI receptionist** has a knowledge base built from Dr Schoeman's December version, the website and the clinic's terms.
 
 - **After the call with Dr Schoeman, 31 December 2026:**
-  - **Two-factor sign-in for the team:** after the password, a code from an app on the person's phone. Once someone has set it up, their password alone opens nothing. The clinic can make it compulsory for everyone.
+  - **Two-factor sign-in for the team:** after the password, a code from an app on the person's phone. Once someone has set it up, their password alone opens nothing. The clinic can make it compulsory for everyone. An admin resets it for a colleague who loses their phone, from Team and settings.
   - **Nightly backup:** an encrypted copy of the database and every stored file goes to the clinic's own Backblaze account each night, and 30 days are kept. Starts once its settings are added.
   - **Before each visit**, on the Admin pipeline: visits in the next 14 days with a consent form, photo ID check, bloods, results or payment still missing.
   - **The team's activity**, for admins, on the Activity page: each person's last sign-in, last action on a record, and how many today and in the last seven days. It covers work in Clinic Hub only, not calls or emails.
-  - **Recording a call** works from any page in the clinic, and has its own button on the patient's record.
+  - **Recording a call** has its own button on the patient's record, and the microphone is no longer blocked after moving between pages.
