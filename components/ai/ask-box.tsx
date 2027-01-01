@@ -64,6 +64,7 @@ export function AskBox({ mode, patientId, placeholder }: { mode: "record" | "pan
         {result?.answer ? (
           <div className="flex flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4">
             <p className="type-body whitespace-pre-wrap text-content">{result.answer}</p>
+            {result.note ? <p className="type-small text-status-warning">{result.note}</p> : null}
             {result.sources?.length ? (
               <div>
                 <h3 className="type-eyebrow mb-1 text-content-muted">Sources</h3>

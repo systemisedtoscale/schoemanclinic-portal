@@ -15,7 +15,7 @@ import { createClient } from "@/lib/supabase/server";
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
  * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108120000_staff_two_factor.sql, 20270108130000_before_visits_and_staff_activity.sql, 20270109120000_inbox_junk_handler_social.sql, 20270110120000_supplement_list.sql, 20270112120000_contact_speciality.sql, 20270113120000_referral_letters.sql, 20270115120000_video_link_delivery.sql,
  * 20270120120000_appointment_changes.sql, 20270121120000_waiting_list.sql, 20270122120000_follow_up_reminders.sql, 20270124120000_email_direction.sql, 20270125120000_check_ins_and_referrers.sql,
- * 20270128115900_named_research_consent.sql, 20270128120000_research_choice_and_referral_prompts.sql), typed here until
+ * 20270126120000_tdl_orders.sql, 20270127120000_library_sections_and_approval.sql, 20270128115900_named_research_consent.sql, 20270128120000_research_choice_and_referral_prompts.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -87,12 +87,29 @@ type LibraryRow = {
   tags: string[];
   source: string | null;
   use_for_ai: boolean;
+  version_no: number;
   added_by: string;
   created_at: string;
   updated_at: string;
   archived_at: string | null;
 };
-type LibraryWrite = { title?: string; kind?: string; body?: string; tags?: string[]; source?: string | null; use_for_ai?: boolean; added_by?: string; archived_at?: string | null };
+type LibraryText = { title: string; kind: string; body: string; tags: string[]; source: string | null; use_for_ai: boolean };
+type LibraryVersionRow = LibraryText & {
+  id: string;
+  document_id: string | null;
+  version_no: number | null;
+  based_on: number | null;
+  status: string;
+  added_by: string;
+  submitted_at: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+type PaperText = { title: string; authors: string | null; year: number | null; journal: string | null; topic: string | null; link: string | null };
 type SupplementWrite = { name: string; brand: string | null; purpose: string | null; supplier: string; link: string; discount_code: string | null; staff_note: string | null };
 type SupplementRow = SupplementWrite & { id: string; created_by: string | null; created_at: string; updated_at: string; archived_at: string | null };
 type EnvironmentDay = {
@@ -201,7 +218,7 @@ type AdminListTables = {
     Relationships: [];
   };
 };
-/** Scheduled check-ins and who referred a patient (20270125120000_check_ins_and_referrers.sql). */
+/** Scheduled check-ins and who referred a patient (20270125120000_check_ins_and_referrers.sql, 20270127120000_library_sections_and_approval.sql). */
 type CheckInTables = {
   patient_check_ins: {
     Row: {
@@ -575,7 +592,19 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Update: never;
         Relationships: [];
       };
-      library_documents: { Row: LibraryRow; Insert: LibraryWrite & { title: string; body: string; added_by: string }; Update: LibraryWrite; Relationships: [] };
+      library_documents: { Row: LibraryRow; Insert: never; Update: { archived_at: string }; Relationships: [] };
+      library_versions: {
+        Row: LibraryVersionRow;
+        Insert: LibraryText & { document_id: string | null; based_on: number | null; status: string };
+        Update: Partial<LibraryText> & { status?: string; archived_at?: string };
+        Relationships: [];
+      };
+      library_papers: {
+        Row: PaperText & { id: string; added_by: string; created_at: string; updated_at: string; archived_at: string | null };
+        Insert: PaperText;
+        Update: Partial<PaperText> & { archived_at?: string };
+        Relationships: [];
+      };
       contact_message_reads: { Row: { user_id: string; ghl_contact_id: string; read_at: string }; Insert: never; Update: never; Relationships: [] };
       record_reviews: {
         Row: { id: string; patient_id: string; requested_by: string | null; source: string; model: string; items: Json; created_at: string; archived_at: string | null };
@@ -739,6 +768,16 @@ export type PendingDatabase = Omit<Database, "public"> & {
       cancel_cloudrx_order: { Args: { _id: string; _reason: string; _by: string }; Returns: undefined };
       list_team_members: { Args: Record<PropertyKey, never>; Returns: { profile_id: string; full_name: string; email: string; roles: string[]; suspended: boolean }[] };
       set_team_member_suspended: { Args: { _user: string; _suspended: boolean }; Returns: undefined };
+      approve_library_version: { Args: { _version: string; _submitted_at: string }; Returns: string };
+      decline_library_version: { Args: { _version: string; _submitted_at: string; _reason: string }; Returns: undefined };
+      library_waiting_count: { Args: Record<PropertyKey, never>; Returns: number };
+      import_library_papers: { Args: { _papers: PaperText[] }; Returns: { added: number; updated: number }[] };
+      search_library: {
+        Args: { _term: string; _kinds: string[] | null };
+        Returns: { id: string; title: string; kind: string; tags: string[]; use_for_ai: boolean; updated_at: string; snippet: string | null; part: number }[];
+      };
+      search_library_papers: { Args: { _term: string; _topic: string | null; _offset: number }; Returns: (PaperText & { id: string; total: number })[] };
+      library_paper_topics: { Args: Record<PropertyKey, never>; Returns: { topic: string; papers: number }[] };
       log_ai_use: { Args: { _kind: string; _patient: string | null; _model: string }; Returns: undefined };
       panel_latest_marker: { Args: { _marker: string; _min: number | null; _max: number | null }; Returns: { patient_id: string; patient_name: string; clinic_ref: string; marker: string; value: number; unit: string | null; sampled_on: string }[] };
       panel_on_medicine: { Args: { _name: string }; Returns: { patient_id: string; patient_name: string; clinic_ref: string; medicine: string; dose: string | null; kind: string; started_on: string }[] };
