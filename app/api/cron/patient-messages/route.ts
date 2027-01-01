@@ -97,6 +97,6 @@ export async function GET(request: NextRequest) {
     environmentAlerts,
     tdlResults,
   };
-  const failed = reminders.status === "rejected" || feedback.status === "rejected" || labs.status === "rejected" || (labs.status === "fulfilled" && labs.value.failed > 0) || wearables.status === "rejected" || orders.status === "rejected" || online.status === "rejected" || appointments.status === "rejected" || (appointments.status === "fulfilled" && appointments.value.failed > 0) || videoLinks.status === "rejected" || ghl.status === "rejected";
+  const failed = reminders.status === "rejected" || (reminders.status === "fulfilled" && reminders.value.teamNoticeFailed) || feedback.status === "rejected" || labs.status === "rejected" || (labs.status === "fulfilled" && labs.value.failed > 0) || wearables.status === "rejected" || orders.status === "rejected" || online.status === "rejected" || appointments.status === "rejected" || (appointments.status === "fulfilled" && appointments.value.failed > 0) || videoLinks.status === "rejected" || ghl.status === "rejected";
   return NextResponse.json(body, { status: failed ? 500 : 200 });
 }

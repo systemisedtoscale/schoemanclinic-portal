@@ -18,7 +18,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * every run-out date is told the doctor can review it then, not pressed for a repeat. For the others, the
  * team is told too, so a doctor can consider a bridging supply. Nothing is prescribed or requested here.
  */
-export async function sendRunOutReminders(): Promise<{ patients: number; medicines: number; uncovered: number }> {
+export async function sendRunOutReminders(): Promise<{ patients: number; medicines: number; uncovered: number; teamNoticeFailed: boolean }> {
   const admin = createAdminClient();
   const today = londonDate();
   const horizon = addDays(today, RUN_OUT_WARNING_DAYS);
@@ -45,7 +45,7 @@ export async function sendRunOutReminders(): Promise<{ patients: number; medicin
   const due = all
     .map((m) => ({ ...m, runOut: addDays(m.start_date, m.supply_days) }))
     .filter((m) => m.runOut >= today && m.runOut <= horizon && m.run_out_reminded_for !== m.runOut);
-  if (due.length === 0) return { patients: 0, medicines: 0, uncovered: 0 };
+  if (due.length === 0) return { patients: 0, medicines: 0, uncovered: 0, teamNoticeFailed: false };
 
   // A medicine already in an open request, made in the last six weeks, needs no reminder.
   const open = await admin
@@ -67,7 +67,7 @@ export async function sendRunOutReminders(): Promise<{ patients: number; medicin
     byPatient.set(m.patient_id, [...(byPatient.get(m.patient_id) ?? []), m]);
   }
 
-  if (byPatient.size === 0) return { patients: 0, medicines: 0, uncovered: 0 };
+  if (byPatient.size === 0) return { patients: 0, medicines: 0, uncovered: 0, teamNoticeFailed: false };
 
   const visits = await admin
     .from("appointments")
@@ -85,7 +85,7 @@ export async function sendRunOutReminders(): Promise<{ patients: number; medicin
   };
   const uncovered = [...byPatient].filter(([patientId, list]) => !covered(patientId, list)).map(([patientId]) => patientId);
   // The team first: a run cut short then repeats a notice tomorrow instead of losing it.
-  if (uncovered.length > 0) await tellTeam(admin, uncovered);
+  const teamNoticeFailed = uncovered.length > 0 && !(await tellTeam(admin, uncovered));
 
   const siteUrl = getSiteUrl();
   let medicines = 0;
@@ -109,23 +109,28 @@ export async function sendRunOutReminders(): Promise<{ patients: number; medicin
       if (!marked.error) medicines += 1;
     }
   }
-  return { patients: byPatient.size, medicines, uncovered: uncovered.length };
+  return { patients: byPatient.size, medicines, uncovered: uncovered.length, teamNoticeFailed };
 }
 
-/** One notice each, with how many of their patients and a link: no name and no medicine. */
-async function tellTeam(admin: ReturnType<typeof createAdminClient>, patientIds: string[]): Promise<void> {
-  const recipients = await prescriptionTeam(admin, patientIds);
-  const inserted = recipients.size
-    ? await admin.from("notifications").insert(
-        [...recipients].map(([userId, count]) => ({
-          user_id: userId,
-          topic: "messages" as const,
-          title: "Prescription runs out before the next visit",
-          body: `${count === 1 ? "A patient has" : `${count} patients have`} no visit with a doctor before a prescription runs out. A doctor may want to consider a bridging supply.`,
-          link: "/clinic/prescriptions#running-out",
-        })),
-      )
-    : null;
-  // The patients are still told, and the list on the Prescriptions page shows them either way.
-  if (!inserted || inserted.error) console.error("Team not told about prescriptions running out before the next visit.");
+/** One notice each, with how many of their patients and a link: no name and no medicine. False when it failed. */
+async function tellTeam(admin: ReturnType<typeof createAdminClient>, patientIds: string[]): Promise<boolean> {
+  try {
+    const recipients = await prescriptionTeam(admin, patientIds);
+    if (recipients.size === 0) throw new Error("No one to tell.");
+    const inserted = await admin.from("notifications").insert(
+      [...recipients].map(([userId, count]) => ({
+        user_id: userId,
+        topic: "messages" as const,
+        title: "Prescription runs out before the next visit",
+        body: `${count === 1 ? "A patient has" : `${count} patients have`} no visit with a doctor before a prescription runs out. A doctor may want to consider a bridging supply.`,
+        link: "/clinic/prescriptions#running-out",
+      })),
+    );
+    if (inserted.error) throw new Error("Notices not stored.");
+    return true;
+  } catch {
+    // The patients are still told, and the list on the Prescriptions page shows them either way.
+    console.error("Team not told about prescriptions running out before the next visit.");
+    return false;
+  }
 }

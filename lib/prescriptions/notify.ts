@@ -10,7 +10,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
  * Who hears about these patients' prescriptions, and about how many of them: admins and PAs about all,
- * and each doctor about the patients whose care team they are on today. Active accounts only.
+ * and each doctor about the patients whose care team they are on today. Active accounts only. Throws when it
+ * cannot be read, so that nobody is taken for no one to tell.
  */
 export async function prescriptionTeam(admin: ReturnType<typeof createAdminClient>, patientIds: string[]): Promise<Map<string, number>> {
   const today = londonDate();
@@ -18,18 +19,19 @@ export async function prescriptionTeam(admin: ReturnType<typeof createAdminClien
     admin.from("user_roles").select("user_id, profile:profiles!user_roles_user_id_fkey!inner(status)").in("role", ["admin", "pa"]),
     admin
       .from("care_team")
-      .select("patient_id, since, until, staff:staff_profiles!inner(user_id, clinical_role, active, archived_at)")
+      .select("patient_id, since, until, staff:staff_profiles!inner(user_id, clinical_role, active, archived_at, profile:profiles(status))")
       .in("patient_id", patientIds)
       .lte("since", today),
   ]);
+  if (roles.error || team.error) throw new Error("Could not read who to tell about prescriptions.");
   const theirs = new Map<string, Set<string>>();
-  for (const row of team.data ?? []) {
-    if ((row.until === null || row.until > today) && row.staff?.clinical_role === "doctor" && row.staff.active && !row.staff.archived_at) {
+  for (const row of team.data) {
+    if ((row.until === null || row.until > today) && row.staff?.clinical_role === "doctor" && row.staff.active && !row.staff.archived_at && row.staff.profile?.status === "active") {
       theirs.set(row.staff.user_id, (theirs.get(row.staff.user_id) ?? new Set<string>()).add(row.patient_id));
     }
   }
   const recipients = new Map([...theirs].map(([userId, patients]) => [userId, patients.size]));
-  for (const row of roles.data ?? []) if (row.profile?.status !== "suspended") recipients.set(row.user_id, new Set(patientIds).size);
+  for (const row of roles.data) if (row.profile?.status === "active") recipients.set(row.user_id, new Set(patientIds).size);
   return recipients;
 }
 
@@ -48,7 +50,11 @@ export async function announceRequest(requestId: string, { paid }: { paid: boole
     if (request.error || !request.data) return;
     const patientId = request.data.patient_id;
 
-    const recipients = await prescriptionTeam(admin, [patientId]);
+    // The inbox email and the patient's receipt still go when the team cannot be read.
+    const recipients = await prescriptionTeam(admin, [patientId]).catch(() => {
+      console.error("Repeat prescription notice not sent: the team could not be read.");
+      return new Map<string, number>();
+    });
     const link = `/clinic/prescriptions/${requestId}`;
     if (recipients.size > 0) {
       await admin.from("notifications").insert(
