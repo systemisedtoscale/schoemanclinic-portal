@@ -23,6 +23,7 @@ import {
   Library,
   LineChart,
   ListChecks,
+  ListOrdered,
   ListTodo,
   Mail,
   Microscope,
@@ -147,6 +148,7 @@ const NAV: Record<PortalKind, NavGroup[]> = {
       items: [
         { label: "Admin overview", icon: Gauge, href: "/clinic/overview", roles: ["pa", "admin"] },
         { label: "Admin pipeline", icon: KanbanSquare, href: "/clinic/pipeline", roles: ["pa", "admin"] },
+        { label: "Admin lists", icon: ListOrdered, href: "/clinic/admin-lists", roles: ["pa", "admin", "doctor"] },
         { label: "Team and settings", icon: Settings, href: "/clinic/team", roles: ["pa", "admin", "doctor"] },
         { label: "Booking settings", icon: Clock, href: "/clinic/booking", alsoCurrent: ["/clinic/calendar", "/clinic/late-fees"] },
         { label: "Products and prices", icon: Receipt, href: "/clinic/products", roles: ["doctor", "pa", "admin"] },

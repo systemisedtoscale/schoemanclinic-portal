@@ -34,3 +34,27 @@ export async function listCharges(patientId: string): Promise<ChargeRow[]> {
     expiresAt: c.expires_at,
   }));
 }
+
+export type UnpaidCharge = { id: string; patientId: string; patientName: string; description: string; amountPence: number; askedAt: string };
+
+/** Payment requests sent from Clinic Hub and not paid yet, across every patient this person can open, oldest first. */
+export async function listUnpaidCharges(): Promise<UnpaidCharge[]> {
+  const supabase = await pendingClient();
+  const { data, error } = await supabase.from("patient_charges").select("id, patient_id, description, amount_pence, created_at, sent_at").eq("status", "sent").order("created_at").limit(500);
+  if (error) throw new Error("Could not load the payment requests.");
+  if (data.length === 0) return [];
+  const patients = await supabase
+    .from("patient_profiles")
+    .select("id, first_name, last_name")
+    .in("id", [...new Set(data.map((c) => c.patient_id))]);
+  if (patients.error) throw new Error("Could not load the payment requests.");
+  const names = new Map(patients.data.map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
+  return data.map((c) => ({
+    id: c.id,
+    patientId: c.patient_id,
+    patientName: names.get(c.patient_id) ?? "Patient",
+    description: c.description,
+    amountPence: c.amount_pence,
+    askedAt: c.sent_at ?? c.created_at,
+  }));
+}

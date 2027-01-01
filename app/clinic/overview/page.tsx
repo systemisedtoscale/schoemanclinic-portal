@@ -7,6 +7,7 @@ import { PageHeader, SectionHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getCurrentUser } from "@/lib/auth/session";
+import { listUnpaidCharges } from "@/lib/data/charges";
 import { listClinicOrders } from "@/lib/data/orders";
 import { listRepeatRequests } from "@/lib/data/prescriptions";
 import { getResultsQueue } from "@/lib/data/results";
@@ -84,13 +85,14 @@ export default async function AdminOverviewPage() {
   const logged = await (await pendingClient()).rpc("log_admin_overview_view");
   if (logged.error) throw new Error("Could not write to the activity log.");
 
-  const [tasks, invoices, labOrders, requests, supply, results] = await Promise.all([
+  const [tasks, invoices, labOrders, requests, supply, results, charges] = await Promise.all([
     fromGhl<GhlTask>(openTasks),
     fromGhl<GhlInvoice>(unpaidInvoices),
     listClinicOrders(),
     listRepeatRequests(),
     listOpenSupplyOrders(),
     getResultsQueue(),
+    listUnpaidCharges(),
   ]);
   const unpaidBloods = labOrders.filter((o) => o.status === "sent_to_patient");
   const unpaidRepeats = requests.filter((r) => r.stage === "unpaid");
@@ -105,7 +107,7 @@ export default async function AdminOverviewPage() {
 
       <div className="mb-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Open tasks" value={tasks.note ? "Not shown" : String(tasks.rows.length)} context={overdueTasks ? `${overdueTasks} overdue` : undefined} urgent={overdueTasks > 0} href="#tasks" />
-        <StatCard label="Unpaid" value={String(invoices.rows.length + unpaidBloods.length + unpaidRepeats.length)} href="#unpaid" />
+        <StatCard label="Unpaid" value={String(invoices.rows.length + charges.length + unpaidBloods.length + unpaidRepeats.length)} href="#unpaid" />
         <StatCard label="Orders on their way" value={String(supply.length)} href="#prescriptions-sent" />
         <StatCard label="Results for sign-off" value={String(results.awaiting.length)} href="#signoff" />
       </div>
@@ -181,7 +183,25 @@ export default async function AdminOverviewPage() {
             </Table>
           )}
         </div>
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="flex flex-col gap-2">
+            <h3 className="type-card-title">Payment links not paid ({charges.length})</h3>
+            {charges.length === 0 ? (
+              <EmptyState>None waiting.</EmptyState>
+            ) : (
+              <ul className="flex flex-col divide-y divide-surface-border border border-surface-border">
+                {charges.map((c) => (
+                  <li key={c.id} className="px-4 py-2">
+                    <Link href={`/clinic/patients/${c.patientId}`}>{c.patientName}</Link>
+                    <span className="type-small text-content-muted">
+                      {" "}
+                      · {c.description} · {formatMoney(c.amountPence)} · sent {formatDate(c.askedAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <div className="flex flex-col gap-2">
             <h3 className="type-card-title">Blood tests not paid ({unpaidBloods.length})</h3>
             {unpaidBloods.length === 0 ? (
