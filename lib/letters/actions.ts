@@ -105,6 +105,7 @@ export async function createLetter(_state: LetterFormState, formData: FormData):
   const noteId = z.uuid().safeParse(read(formData, "noteId"));
   const reportId = z.uuid().safeParse(read(formData, "reportId"));
   const appointmentId = z.uuid().safeParse(read(formData, "appointmentId"));
+  const promptId = z.uuid().safeParse(read(formData, "promptId"));
 
   const defaults = await getLetterDefaults(patientId.data, staffId);
   if (!defaults.firstName) return { error: GENERIC_FAILURE };
@@ -139,6 +140,11 @@ export async function createLetter(_state: LetterFormState, formData: FormData):
     .select("id")
     .single();
   if (error) return { error: friendly(error) };
+  // Answers the prompt it was started from. If this fails the letter still opens, and the prompt stays to dismiss.
+  if (referral && promptId.success) {
+    await supabase.from("referral_prompts").update({ letter_id: data.id }).eq("id", promptId.data).eq("patient_id", patientId.data);
+    revalidatePath(`/clinic/patients/${patientId.data}`);
+  }
   revalidatePath(`/clinic/patients/${patientId.data}/letters`);
   redirect(`/clinic/patients/${patientId.data}/letters/${data.id}`);
 }

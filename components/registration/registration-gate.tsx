@@ -1,6 +1,7 @@
 import { RegistrationForm } from "@/components/registration/registration-form";
 import { PageHeader } from "@/components/ui/page-header";
 import type { MyRegistration } from "@/lib/data/registration";
+import { isNamedResearchOn } from "@/lib/env";
 
 /**
  * What a patient sees in place of the portal until they have completed the registration form. The rest of the
@@ -21,7 +22,7 @@ export function RegistrationGate({ me }: { me: MyRegistration }) {
             : `Please complete this for ${me.firstName} ${me.lastName}. Telling us about them now means that, from the first appointment, our full attention can be on their health. If they are already a patient, we have updated our consent and terms of treatment, so we ask you to check the details we hold and sign once. It takes about five minutes, and you only do it once. A separate medical history questionnaire follows.`
         }
       />
-      <RegistrationForm key={me.patientId} me={me} />
+      <RegistrationForm key={me.patientId} me={me} askResearch={isNamedResearchOn()} />
     </>
   );
 }

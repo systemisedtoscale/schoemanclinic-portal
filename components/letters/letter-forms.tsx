@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { ContactRow } from "@/lib/data/contacts";
 import type { Supplement } from "@/lib/data/supplements";
 import { archiveLetter, createLetter, draftLetterFromNote, signLetter, updateLetter, type LetterFormState } from "@/lib/letters/actions";
+import type { Speciality } from "@/lib/letters/specialities";
 import { DEFAULT_OPENING, LETTER_KIND_LABELS, LETTER_KINDS, readLetterKind, REFERRAL_GREETING, SECTION_MAX, sectionsFor, type LetterContent, type LetterKind } from "@/lib/letters/sections";
 import type { SupplementLink } from "@/lib/supplements/links";
 
@@ -29,23 +30,27 @@ export function NewLetterForm({
   patientId,
   appointmentId = null,
   kind: startKind = "consultation",
+  prompt = null,
   notes,
   reports,
 }: {
   patientId: string;
   appointmentId?: string | null;
   kind?: LetterKind;
+  /** The referral mentioned in a recorded call that the doctor is acting on. */
+  prompt?: { id: string; noteId: string; title: string } | null;
   notes: Choice[];
   reports: Choice[];
 }) {
   const [state, action, pending] = useActionState(createLetter, initial);
   const [kind, setKind] = useState(startKind);
-  const [title, setTitle] = useState(TITLES[startKind]);
+  const [title, setTitle] = useState(prompt?.title ?? TITLES[startKind]);
   const kindSelect = useKeptSelect(kind);
   return (
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="patientId" value={patientId} />
       <input type="hidden" name="kind" value={kind} />
+      {prompt ? <input type="hidden" name="promptId" value={prompt.id} /> : null}
       {appointmentId ? <input type="hidden" name="appointmentId" value={appointmentId} /> : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
@@ -76,7 +81,7 @@ export function NewLetterForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="new-letter-note">Written from a note (needed for a drafted letter)</Label>
-          <Select id="new-letter-note" name="noteId" defaultValue={notes[0]?.id ?? ""}>
+          <Select id="new-letter-note" name="noteId" defaultValue={prompt?.noteId ?? notes[0]?.id ?? ""}>
             <option value="">No note</option>
             {notes.map((note) => (
               <option key={note.id} value={note.id}>
@@ -117,6 +122,7 @@ export function LetterEditor({
   content,
   consultants,
   contactId,
+  speciality = null,
   supplements,
   chosenSupplements,
   canDraft = false,
@@ -130,6 +136,8 @@ export function LetterEditor({
   /** For a referral: the specialists and doctors to choose from, and the one chosen so far. */
   consultants: ContactRow[];
   contactId: string | null;
+  /** The speciality mentioned in the recorded call, if the letter was started from one. */
+  speciality?: Speciality | null;
   /** The clinic's supplement list, to choose from, and what this letter links to so far. */
   supplements: Supplement[];
   chosenSupplements: SupplementLink[];
@@ -209,7 +217,7 @@ export function LetterEditor({
             <Input id="letter-date" type="date" {...bind("letterDate")} required />
           </div>
         </div>
-        {referral ? <ConsultantPicker list={consultants} chosenId={contactId} onChoose={greetConsultant} /> : null}
+        {referral ? <ConsultantPicker list={consultants} chosenId={contactId} speciality={speciality} onChoose={greetConsultant} /> : null}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="letter-greeting">Greeting</Label>
           <Input id="letter-greeting" {...bind("greeting")} maxLength={200} />

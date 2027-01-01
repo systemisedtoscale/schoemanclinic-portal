@@ -9,10 +9,13 @@ import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { getPortalPatientId } from "@/lib/data/education";
 import { getSiteUrl, isStripeConfigured } from "@/lib/env";
 import { ORDER_ROUTES } from "@/lib/orders/constants";
+import { plainLatin } from "@/lib/labs/hl7-order";
+import { areTdlOrdersLive, isTdlRequestsConfigured, sendTdlOrder, sendTdlTestOrder, warnIfWithTdl } from "@/lib/labs/tdl-orders";
 import { announceOrderMade, announceOrderRefunded } from "@/lib/orders/notify";
 import { parsePanelImport } from "@/lib/orders/panel-import";
 import { createOrderCheckout, refundOrderPayment } from "@/lib/stripe/client";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type OrderFormState = { error?: string; saved?: string; sentAt?: number };
@@ -84,6 +87,12 @@ export async function createOrder(_state: OrderFormState, formData: FormData): P
   if (!(await allowAuthAttempt("bloods-order", user.email))) return { error: TOO_MANY };
 
   const d = parsed.data;
+  // The lab's system takes plain characters only, and notes cannot be changed once the patient has paid.
+  try {
+    plainLatin(d.notes ?? "", "notes");
+  } catch {
+    return { error: "The lab cannot read a symbol in the notes, such as an arrow or a raised number. Please write it in words." };
+  }
   const supabase = await createClient();
   // Optional values go to the database as null; the generated types cannot say so.
   const { data: orderId, error } = await supabase.rpc("create_lab_order", {
@@ -122,6 +131,32 @@ export async function cancelOrder(_state: OrderFormState, formData: FormData): P
 
 export async function recordSampleTaken(_state: OrderFormState, formData: FormData): Promise<OrderFormState> {
   return orderAction(formData, "record_sample_taken", "Sample recorded.");
+}
+
+/** A doctor or PA sends a paid order to TDL again, or for the first time if it never went. */
+export async function sendOrderToTdl(_state: OrderFormState, formData: FormData): Promise<OrderFormState> {
+  const user = await requireOrderer();
+  const id = z.uuid().safeParse(formData.get("orderId"));
+  if (!id.success) return { error: GENERIC_FAILURE };
+  if (!areTdlOrdersLive()) return { error: "Sending orders to TDL is not switched on yet." };
+  if (!(await allowAuthAttempt("bloods-order", user.email))) return { error: TOO_MANY };
+  // Read through the session first, so nobody sends an order they cannot open.
+  const supabase = await createClient();
+  const order = await supabase.from("lab_orders").select("id").eq("id", id.data).maybeSingle();
+  if (order.error || !order.data) return { error: "You cannot change this order." };
+  const outcome = await sendTdlOrder(id.data);
+  revalidatePath("/clinic/orders");
+  if (outcome === "sent") return { saved: "Sent to TDL.", sentAt: Date.now() };
+  return { error: outcome === "failed" ? "It did not reach TDL. The reason is beside the order." : "There was nothing to send: it may already be with TDL, or its panel is not set to go to TDL." };
+}
+
+/** An admin checks the connection with a made-up order, marked as a test. */
+export async function sendTestOrderToTdl(): Promise<OrderFormState> {
+  const user = await requireAdmin();
+  if (!isTdlRequestsConfigured()) return { error: "TDL's connection details have not been added yet." };
+  if (!(await allowAuthAttempt("bloods-order", user.email))) return { error: TOO_MANY };
+  const orderNumber = await sendTdlTestOrder();
+  return orderNumber ? { saved: `Test order ${orderNumber} sent. Ask TDL to check it arrived.`, sentAt: Date.now() } : { error: "The test order did not reach TDL. Check the connection details with them." };
 }
 
 /**
@@ -175,6 +210,7 @@ export async function refundOrder(_state: OrderFormState, formData: FormData): P
     return { error: "Stripe has refunded this order, but Clinic Hub could not record it. Press Refund again: it will not refund twice." };
   }
   const delivery = recorded.data ? await announceOrderRefunded(o.id) : null;
+  if (recorded.data) await warnIfWithTdl(o.id);
   revalidatePath("/clinic/orders");
   revalidatePath("/portal/bloods", "layout");
   // The refunded order leaves "In progress", taking this button with it, so the result is shown on the list.
@@ -222,6 +258,7 @@ const panelFields = {
   price: money,
   fasting: z.enum(["on"]).optional(),
   active: z.enum(["on"]).optional(),
+  sendToTdl: z.enum(["on"]).optional(),
   preparation: z.string().trim().max(1000, "Use 1,000 characters or fewer for the preparation.").optional(),
   tubes: z.string().trim().max(200, "Use 200 characters or fewer for the tubes.").optional(),
   sexRestriction: z.enum(["", "F", "M"]).optional(),
@@ -233,6 +270,7 @@ function panelValues(formData: FormData) {
     price: field(formData, "price"),
     fasting: field(formData, "fasting"),
     active: field(formData, "active"),
+    sendToTdl: field(formData, "sendToTdl"),
     preparation: field(formData, "preparation"),
     tubes: field(formData, "tubes"),
     sexRestriction: field(formData, "sexRestriction") ?? "",
@@ -245,7 +283,7 @@ export async function savePanel(_state: OrderFormState, formData: FormData): Pro
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC_FAILURE };
   if (!(await allowAuthAttempt("bloods-order", user.email))) return { error: TOO_MANY };
   const d = parsed.data;
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { error } = await supabase
     .from("lab_panels")
     .update({
@@ -253,6 +291,7 @@ export async function savePanel(_state: OrderFormState, formData: FormData): Pro
       price_pence: d.price,
       fasting_required: d.fasting === "on",
       active: d.active === "on",
+      send_to_tdl: d.sendToTdl === "on",
       preparation: d.preparation ?? null,
       tubes: d.tubes ?? null,
       sex_restriction: d.sexRestriction || null,
@@ -279,7 +318,7 @@ export async function addPanel(_state: OrderFormState, formData: FormData): Prom
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC_FAILURE };
   if (!(await allowAuthAttempt("bloods-order", user.email))) return { error: TOO_MANY };
   const d = parsed.data;
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { error } = await supabase.from("lab_panels").insert({
     lab_partner_id: d.labPartnerId,
     code: d.code,
@@ -287,6 +326,7 @@ export async function addPanel(_state: OrderFormState, formData: FormData): Prom
     price_pence: d.price,
     fasting_required: d.fasting === "on",
     active: d.active === "on",
+    send_to_tdl: d.sendToTdl === "on",
     preparation: d.preparation ?? null,
     tubes: d.tubes ?? null,
     sex_restriction: d.sexRestriction || null,

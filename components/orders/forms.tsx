@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { Panel, RouteFee } from "@/lib/data/orders";
 import { formatDate, formatMoney } from "@/lib/format";
-import { addPanel, cancelOrder, closeOrderByHand, createOrder, followUpOrder, recordSampleTaken, refundOrder, saveRouteFee, savePanel, type OrderFormState } from "@/lib/orders/actions";
+import { addPanel, cancelOrder, closeOrderByHand, createOrder, followUpOrder, recordSampleTaken, refundOrder, sendOrderToTdl, sendTestOrderToTdl, saveRouteFee, savePanel, type OrderFormState } from "@/lib/orders/actions";
 import { ROUTE_LABELS, SEX_LABELS } from "@/lib/orders/constants";
 
 const initial: OrderFormState = {};
@@ -70,7 +70,7 @@ export function OrderForm({
       <Field id="order-sample-date" label="Sample date (optional)" hint="Printed on the request form.">
         <Input id="order-sample-date" name="sampleDate" type="date" />
       </Field>
-      <Field id="order-notes" label="Clinical notes (optional)" hint="Printed on the request form for the lab.">
+      <Field id="order-notes" label="Clinical notes (optional)" hint="For the team and the lab, and printed on the form when the team prints it. Not on the patient's own copy.">
         <Textarea id="order-notes" name="notes" maxLength={2000} />
       </Field>
       <p className="type-small text-content-muted">The patient is told by email, and by WhatsApp if they have it on. The email does not name the panel.</p>
@@ -80,6 +80,32 @@ export function OrderForm({
           Order bloods
         </Button>
       </div>
+    </form>
+  );
+}
+
+export function SendToTdlButton({ orderId, label, again }: { orderId: string; label: string; again: boolean }) {
+  const [state, action, pending] = useActionState(sendOrderToTdl, initial);
+  return (
+    <form action={action} className="flex flex-col gap-2">
+      <input type="hidden" name="orderId" value={orderId} />
+      <Button type="submit" variant="outline" loading={pending} aria-label={`${again ? "Send to TDL again" : "Send to TDL"}: ${label}`}>
+        {again ? "Send to TDL again" : "Send to TDL"}
+      </Button>
+      <FormMessage state={state} />
+    </form>
+  );
+}
+
+/** Checks the connection with a made-up order. No patient's details are in it. */
+export function TdlTestForm() {
+  const [state, action, pending] = useActionState(sendTestOrderToTdl, initial);
+  return (
+    <form action={action} className="flex flex-col items-start gap-2">
+      <Button type="submit" variant="outline" loading={pending}>
+        Send a test order
+      </Button>
+      <FormMessage state={state} />
     </form>
   );
 }
@@ -231,6 +257,10 @@ export function PanelForm({ panel, labs }: { panel?: Panel; labs?: { id: string;
       <label className="type-body flex items-center gap-2">
         <input type="checkbox" name="fasting" defaultChecked={panel?.fasting ?? false} className="size-4 accent-secondary" />
         Fasting needed
+      </label>
+      <label className="type-body flex items-center gap-2">
+        <input type="checkbox" name="sendToTdl" defaultChecked={panel?.sendToTdl ?? false} className="size-4 accent-secondary" />
+        The code is TDL&apos;s own, so send orders to TDL electronically
       </label>
       <label className="type-body flex items-center gap-2">
         <input type="checkbox" name="active" defaultChecked={panel?.active ?? true} className="size-4 accent-secondary" />
