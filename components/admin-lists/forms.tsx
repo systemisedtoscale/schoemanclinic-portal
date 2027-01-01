@@ -114,7 +114,7 @@ export function AddToWaitingList({
   const id = useId();
   const hasBooking = appointments.length > 0;
   return (
-    <FormDialog label="Add to the waiting list" title="Add to the waiting list" submitLabel="Add" action={addToWaitingList}>
+    <FormDialog label="Add to the waiting list" title="Add to the waiting list" description="Nothing is sent to the patient." submitLabel="Add" action={addToWaitingList}>
       <input type="hidden" name="patientId" value={patientId} />
       {hasBooking ? (
         <Field id={`${id}-appointment`} label="Instead of">
@@ -139,7 +139,7 @@ export function WaitingEntryForm({ entry, clinicians }: { entry: WaitingEntry; c
   const id = useId();
   const offered = entry.offeredStartsAt ? londonParts(entry.offeredStartsAt) : null;
   return (
-    <FormDialog label="Update" ariaLabel={`Update the waiting list entry for ${entry.name}`} title={entry.name} submitLabel="Save" action={updateWaitingEntry}>
+    <FormDialog label="Update" ariaLabel={`Update the waiting list entry for ${entry.name}`} title={entry.name} description="Nothing is sent to the patient." submitLabel="Save" action={updateWaitingEntry}>
       <input type="hidden" name="id" value={entry.id} />
       <WishFields id={id} wish={entry} clinicians={clinicians} hasBooking={entry.appointmentId !== null} askLength={entry.appointmentId === null} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -203,7 +203,7 @@ export function RemoveFromWaitingList({ id, name }: { id: string; name: string }
     <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="id" value={id} />
       <div>
-        <ConfirmButton variant="ghost" size="sm" loading={pending} aria-label={`Take ${name} off the waiting list`} confirmTitle={`Take ${name} off the list?`} confirmText="The entry is closed and kept. Their appointment does not change." confirmLabel="Take off">
+        <ConfirmButton variant="ghost" size="sm" loading={pending} aria-label={`Take off: ${name}, from the waiting list`} confirmTitle={`Take ${name} off the list?`} confirmText="The entry is closed and kept. Their appointment does not change." confirmLabel="Take off">
           Take off
         </ConfirmButton>
       </div>
@@ -216,7 +216,7 @@ export function RemoveFromWaitingList({ id, name }: { id: string; name: string }
 export function AppointmentChangeForm({ change }: { change: AppointmentChange }) {
   const id = useId();
   return (
-    <FormDialog label="Update" ariaLabel={`Update the ${change.kind} appointment of ${change.name}`} title={change.name} submitLabel="Save" action={updateAppointmentChange}>
+    <FormDialog label="Update" ariaLabel={`Update the ${change.kind} appointment of ${change.name}`} title={change.name} description="Nothing is sent to the patient." submitLabel="Save" action={updateAppointmentChange}>
       <input type="hidden" name="id" value={change.id} />
       <Field id={`${id}-reason`} label="Reason" hint="Administrative only, such as away that week.">
         <Input id={`${id}-reason`} name="reason" defaultValue={change.reason ?? ""} maxLength={REASON_MAX} />
@@ -237,7 +237,7 @@ export function AppointmentChangeForm({ change }: { change: AppointmentChange })
 export function FollowUpReminderForm({ row, team }: { row: FollowUpReminder; team: Person[] }) {
   const id = useId();
   return (
-    <FormDialog label="Update" ariaLabel={`Update the follow-up of ${row.name}`} title={row.name} submitLabel="Save" action={saveFollowUpReminder}>
+    <FormDialog label="Update" ariaLabel={`Update the follow-up of ${row.name}`} title={row.name} description="Nothing is sent to the patient." submitLabel="Save" action={saveFollowUpReminder}>
       <input type="hidden" name="appointmentId" value={row.appointmentId} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id={`${id}-first`} label="First reminder">

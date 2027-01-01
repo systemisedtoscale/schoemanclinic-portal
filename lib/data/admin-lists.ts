@@ -179,11 +179,13 @@ export type Openings = {
   free: Map<string, OpenTime[]>;
   /** Clinicians whose diary could not be read, so nothing is shown for them. */
   unread: string[];
+  /** Clinicians whose Google Calendar could not be read: their free times rest on Clinic Hub bookings alone. */
+  googleUnread: string[];
 };
 
 /** What the clinicians' diaries hold for the people waiting: read live each time, never stored. */
 export async function getOpenings(entries: WaitingEntry[], changes: AppointmentChange[], team: TeamMember[]): Promise<Openings> {
-  if (entries.length === 0) return { freed: [], free: new Map(), unread: [] };
+  if (entries.length === 0) return { freed: [], free: new Map(), unread: [], googleUnread: [] };
   const doctorIds = new Set(team.filter((t) => t.role === "doctor").map((t) => t.staffId));
   const wanted = new Set(entries.flatMap((e) => (e.clinicianId ? [e.clinicianId] : [...doctorIds])));
   const clinicians = team.filter((t) => wanted.has(t.staffId));
@@ -223,6 +225,7 @@ export async function getOpenings(entries: WaitingEntry[], changes: AppointmentC
     freed: [...freed.values()].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
     free: new Map(entries.map((e) => [e.id, firstFreeTimes(e, times, doctorIds, placeKinds, fromDay, LOOK_AHEAD_DAYS)])),
     unread,
+    googleUnread: clinicians.filter((c) => times.get(c.staffId)?.googleFailed).map((c) => c.name),
   };
 }
 

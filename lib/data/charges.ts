@@ -35,12 +35,12 @@ export async function listCharges(patientId: string): Promise<ChargeRow[]> {
   }));
 }
 
-export type UnpaidCharge = { id: string; patientId: string; patientName: string; description: string; amountPence: number; askedAt: string };
+export type UnpaidCharge = { id: string; patientId: string; patientName: string; description: string; amountPence: number; askedAt: string; /** An older 24-hour checkout page that has closed, so a new request is needed. */ expired: boolean };
 
 /** Payment requests sent from Clinic Hub and not paid yet, across every patient this person can open, oldest first. */
 export async function listUnpaidCharges(): Promise<UnpaidCharge[]> {
   const supabase = await pendingClient();
-  const { data, error } = await supabase.from("patient_charges").select("id, patient_id, description, amount_pence, created_at, sent_at").eq("status", "sent").order("created_at").limit(500);
+  const { data, error } = await supabase.from("patient_charges").select("id, patient_id, description, amount_pence, created_at, sent_at, expires_at").eq("status", "sent").order("created_at").limit(500);
   if (error) throw new Error("Could not load the payment requests.");
   if (data.length === 0) return [];
   const patients = await supabase
@@ -48,6 +48,7 @@ export async function listUnpaidCharges(): Promise<UnpaidCharge[]> {
     .select("id, first_name, last_name")
     .in("id", [...new Set(data.map((c) => c.patient_id))]);
   if (patients.error) throw new Error("Could not load the payment requests.");
+  const now = new Date().toISOString();
   const names = new Map(patients.data.map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
   return data.map((c) => ({
     id: c.id,
@@ -56,5 +57,6 @@ export async function listUnpaidCharges(): Promise<UnpaidCharge[]> {
     description: c.description,
     amountPence: c.amount_pence,
     askedAt: c.sent_at ?? c.created_at,
+    expired: c.expires_at !== null && c.expires_at < now,
   }));
 }

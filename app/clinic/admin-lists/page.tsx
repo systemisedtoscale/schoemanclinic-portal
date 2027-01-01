@@ -36,7 +36,7 @@ const when = (at: string) => `${formatDayDate(at)}, ${formatTime(at)}`;
 
 function PatientLink({ id, name }: { id: string; name: string }) {
   return (
-    <Link href={`/clinic/patients/${id}`} className="text-content underline-offset-4 hover:underline">
+    <Link href={`/clinic/patients/${id}`} className="text-content underline decoration-surface-border underline-offset-4 hover:decoration-current">
       {name}
     </Link>
   );
@@ -64,7 +64,7 @@ function FollowUpTable({ rows, today, names, team, canKeep }: { rows: FollowUpRe
           <TableHead>Reminders</TableHead>
           <TableHead>Answer</TableHead>
           <TableHead>Status</TableHead>
-          {canKeep ? <TableHead>Change</TableHead> : null}
+          {canKeep ? <TableHead>Update</TableHead> : null}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -253,6 +253,9 @@ export default async function AdminListsPage() {
           Patients who want a different time. Add one from their booking in the diary, or from &ldquo;Book&rdquo; on their record. An entry closes by itself when their appointment is moved, or when they are booked.
         </p>
         {openings.unread.length > 0 ? <p className="type-small text-status-danger">Free times could not be read for {openings.unread.join(", ")}. Check the diary.</p> : null}
+        {openings.googleUnread.length > 0 ? (
+          <p className="type-small text-status-danger">Google Calendar could not be read for {openings.googleUnread.join(", ")}. Check their calendar before offering a time.</p>
+        ) : null}
 
         {openings.freed.length > 0 ? (
           <div className="flex flex-col gap-3">
@@ -280,7 +283,7 @@ export default async function AdminListsPage() {
                               {e.bloodsIn === false ? " · bloods not in" : ""}
                             </span>
                           </span>
-                          {canKeep ? <OfferButton id={e.id} staffId={f.staffId} startsAt={f.startsAt} label="Record as offered" ariaLabel={`Record ${when(f.startsAt)} as offered to ${e.name}`} /> : null}
+                          {canKeep ? <OfferButton id={e.id} staffId={f.staffId} startsAt={f.startsAt} label="Record as offered" ariaLabel={`Record as offered: ${when(f.startsAt)}, to ${e.name}`} /> : null}
                         </li>
                       ))}
                     </ul>
@@ -302,12 +305,14 @@ export default async function AdminListsPage() {
                 <TableHead>Wants</TableHead>
                 <TableHead>First free times</TableHead>
                 <TableHead>Contact and offer</TableHead>
-                {canKeep ? <TableHead>Change</TableHead> : null}
+                {canKeep ? <TableHead>Update</TableHead> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
               {waiting.map((e) => {
                 const free = openings.free.get(e.id) ?? [];
+                // No free time and a calendar that could not be read is not the same as no free time.
+                const unsure = e.clinicianId ? openings.unread.includes(names.get(e.clinicianId) ?? "") : openings.unread.length > 0;
                 return (
                   <TableRow key={e.id}>
                     <TableCell>
@@ -334,7 +339,9 @@ export default async function AdminListsPage() {
                       {e.comment ? <Line>{e.comment}</Line> : null}
                     </TableCell>
                     <TableCell className="tabular-nums">
-                      {free.length === 0 ? (
+                      {free.length === 0 && unsure ? (
+                        <span className="text-status-danger">Could not be read. Check the diary.</span>
+                      ) : free.length === 0 ? (
                         <span className="text-content-muted">None in the next {LOOK_AHEAD_DAYS / 7} weeks</span>
                       ) : (
                         <ul className="flex flex-col gap-1">

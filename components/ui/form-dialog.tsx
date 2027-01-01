@@ -5,6 +5,7 @@ import * as React from "react";
 import { FormMessage } from "@/components/profile/form-message";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { showSaved } from "@/components/ui/saved-notice";
 
 type FormState = { error?: string; saved?: string };
 
@@ -14,29 +15,54 @@ type FormDialogProps = Pick<React.ComponentProps<typeof Button>, "variant" | "si
   /** Says which row the button is for, where several look the same. */
   ariaLabel?: string;
   title: string;
-  description?: string;
+  /** What saving does, and whether the patient is told. Always said. */
+  description: string;
   submitLabel: string;
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   children: React.ReactNode;
 };
 
-/** A button that opens a short form. It closes once saved; an error keeps it open with what was typed. */
+/**
+ * A button that opens a short form. It closes once saved and the result shows at the top of the page,
+ * because the row or button is often gone by then. An error keeps it open with what was typed.
+ */
 function FormDialog({ label, ariaLabel, title, description, submitLabel, action, children, variant = "outline", size = "sm" }: FormDialogProps) {
   const [open, setOpen] = React.useState(false);
+  // An error belongs to the form it came from, not to one opened afresh.
+  const [tried, setTried] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
   const [state, submit, pending] = React.useActionState(async (previous: FormState, formData: FormData) => {
     const next = await action(previous, formData);
-    if (!next.error) setOpen(false);
+    if (next.error) setTried(true);
+    else {
+      setOpen(false);
+      if (next.saved) showSaved(next.saved);
+    }
     return next;
   }, {} as FormState);
 
   return (
     <div className="flex flex-col items-start gap-2">
-      <Button type="button" variant={variant} size={size} aria-label={ariaLabel} onClick={() => setOpen(true)}>
+      <Button
+        ref={trigger}
+        type="button"
+        variant={variant}
+        size={size}
+        aria-label={ariaLabel}
+        onClick={() => {
+          setTried(false);
+          setOpen(true);
+        }}
+      >
         {label}
       </Button>
-      {open || !state.saved ? null : <FormMessage state={{ saved: state.saved }} />}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            trigger.current?.focus();
+          }}
+        >
           <form
             className="flex flex-col gap-5"
             onSubmit={(event) => {
@@ -48,10 +74,10 @@ function FormDialog({ label, ariaLabel, title, description, submitLabel, action,
           >
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
-              <DialogDescription>{description ?? "Nothing is sent to the patient."}</DialogDescription>
+              <DialogDescription>{description}</DialogDescription>
             </DialogHeader>
             {children}
-            {state.error ? <FormMessage state={{ error: state.error }} /> : null}
+            {tried && state.error ? <FormMessage state={{ error: state.error }} /> : null}
             <DialogFooter>
               <Button type="submit" variant={variant === "destructive" ? "destructive" : "primary"} loading={pending}>
                 {submitLabel}

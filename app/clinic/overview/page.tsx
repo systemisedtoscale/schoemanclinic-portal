@@ -195,7 +195,7 @@ export default async function AdminOverviewPage() {
                     <Link href={`/clinic/patients/${c.patientId}`}>{c.patientName}</Link>
                     <span className="type-small text-content-muted">
                       {" "}
-                      · {c.description} · {formatMoney(c.amountPence)} · sent {formatDate(c.askedAt)}
+                      · {c.description} · {formatMoney(c.amountPence)} · sent {formatDate(c.askedAt)}{c.expired ? " · link expired, send a new one" : ""}
                     </span>
                   </li>
                 ))}

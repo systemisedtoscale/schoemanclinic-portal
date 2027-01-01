@@ -19,8 +19,11 @@ function hhmm(total: number): string {
 }
 
 export type ClinicianHours = { weekday: number; start_time: string; end_time: string; location_id: string | null };
-/** One clinician's weekly hours, and the times they are busy in Clinic Hub or Google. */
-export type ClinicianTime = { hours: ClinicianHours[]; blocked: [number, number][] };
+/**
+ * One clinician's weekly hours, and the times they are busy in Clinic Hub or Google. googleFailed means
+ * their Google Calendar is connected but could not be read, so a time that looks free may not be.
+ */
+export type ClinicianTime = { hours: ClinicianHours[]; blocked: [number, number][]; googleFailed?: boolean };
 
 /**
  * A clinician's hours and busy times over some days: their live bookings (read without patient
@@ -40,6 +43,7 @@ export async function clinicianTime(params: { staffId: string; clinicianUserId: 
 
   // Their own Google Calendar, if connected. A failure here hides nothing: the slot list is then
   // based on Clinic Hub bookings alone, and the clinician's calendar shows any clash.
+  let googleFailed = false;
   try {
     const session = await googleSessionFor(params.clinicianUserId);
     if (session) {
@@ -48,9 +52,10 @@ export async function clinicianTime(params: { staffId: string; clinicianUserId: 
       }
     }
   } catch (error) {
+    googleFailed = true;
     if (!(error instanceof GoogleDisconnectedError)) console.error("Google busy times not read for booking.");
   }
-  return { hours: hours.data, blocked };
+  return { hours: hours.data, blocked, googleFailed };
 }
 
 /**
