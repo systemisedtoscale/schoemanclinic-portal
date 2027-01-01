@@ -1,0 +1,118 @@
+# The nightly off-site backup (clinic decision, 31 December 2026; docs/BACKUPS.md). At 2am UTC it takes a copy
+# of the whole database and every stored file, encrypts both here, and keeps 30 days of them in the
+# clinic's own Backblaze account. Nothing is written to this machine's disk unencrypted.
+# It is read-only for Clinic Hub. Until the secrets are added it fails, and GitHub emails whoever set it up.
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+# Two at once could delete each other's work.
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  backup:
+    name: Back up
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      KEEP_DAYS: "30"
+      # rclone reads these as its settings, so no settings file is written.
+      RCLONE_CONFIG_B2_TYPE: b2
+      RCLONE_CONFIG_B2_ACCOUNT: ${{ secrets.B2_KEY_ID }}
+      RCLONE_CONFIG_B2_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      # Without this, B2 only hides a deleted copy and it would never leave.
+      RCLONE_CONFIG_B2_HARD_DELETE: "true"
+      RCLONE_CONFIG_FILES_TYPE: s3
+      RCLONE_CONFIG_FILES_PROVIDER: Other
+      RCLONE_CONFIG_FILES_ENDPOINT: ${{ secrets.SUPABASE_S3_ENDPOINT }}
+      RCLONE_CONFIG_FILES_REGION: ${{ secrets.SUPABASE_S3_REGION }}
+      RCLONE_CONFIG_FILES_ACCESS_KEY_ID: ${{ secrets.SUPABASE_S3_ACCESS_KEY_ID }}
+      RCLONE_CONFIG_FILES_SECRET_ACCESS_KEY: ${{ secrets.SUPABASE_S3_SECRET_ACCESS_KEY }}
+      RCLONE_CONFIG_FILES_FORCE_PATH_STYLE: "true"
+      # Everything goes through this one, which encrypts names and contents.
+      RCLONE_CONFIG_SAFE_TYPE: crypt
+      RCLONE_CONFIG_SAFE_REMOTE: b2:${{ secrets.B2_BUCKET }}/clinic-hub
+    steps:
+      - name: Check the settings are there
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          BUCKET: ${{ secrets.B2_BUCKET }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in DATABASE_URL PASSPHRASE BUCKET RCLONE_CONFIG_B2_ACCOUNT RCLONE_CONFIG_B2_KEY RCLONE_CONFIG_FILES_ENDPOINT RCLONE_CONFIG_FILES_REGION RCLONE_CONFIG_FILES_ACCESS_KEY_ID RCLONE_CONFIG_FILES_SECRET_ACCESS_KEY; do
+            if [ -z "${!name:-}" ]; then echo "::error::Missing setting: $name"; missing=1; fi
+          done
+          if [ "${#PASSPHRASE}" -lt 32 ]; then echo "::error::BACKUP_PASSPHRASE must be at least 32 characters"; missing=1; fi
+          exit "$missing"
+
+      - name: Install the tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rclone
+          docker pull -q postgres:17
+
+      - name: Database
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          RCLONE_CONFIG_SAFE_PASSWORD="$(printf '%s' "$PASSPHRASE" | rclone obscure -)"; export RCLONE_CONFIG_SAFE_PASSWORD
+          day="$(date -u +%F)"
+          # The data and rules Clinic Hub needs: its own schemas, the accounts and the list of stored files.
+          docker run --rm -e DATABASE_URL postgres:17 sh -c \
+            'exec pg_dump "$DATABASE_URL" --format=custom --no-owner --schema=public --schema=private --schema=auth --schema=storage' \
+            | rclone rcat "safe:database/$day/clinic-hub.dump"
+          # Read the whole copy back from Backblaze: a file that cannot be read is not a backup.
+          rclone cat "safe:database/$day/clinic-hub.dump" \
+            | docker run --rm -i postgres:17 bash -o pipefail -c 'pg_restore --file=- | grep -c "^COPY "' > /tmp/tables
+          echo "Tables read back: $(cat /tmp/tables)"
+          [ "$(cat /tmp/tables)" -ge 50 ]
+
+      - name: Stored files
+        env:
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          RCLONE_CONFIG_SAFE_PASSWORD="$(printf '%s' "$PASSPHRASE" | rclone obscure -)"; export RCLONE_CONFIG_SAFE_PASSWORD
+          day="$(date -u +%F)"
+          buckets="$(rclone lsf --dirs-only files:)"
+          [ -n "$buckets" ]
+          while IFS= read -r bucket; do
+            bucket="${bucket%/}"
+            # A file changed or removed in Clinic Hub is kept aside under the day it went.
+            # Names are not printed: they can identify a patient's file.
+            rclone sync "files:$bucket" "safe:files/$bucket" --backup-dir "safe:files-removed/$day/$bucket" \
+              --transfers 8 --log-level ERROR > /tmp/sync.log 2>&1 \
+              || { echo "::error::One of the file stores could not be copied in full."; exit 1; }
+          done <<< "$buckets"
+          echo "File stores copied: $(wc -l <<< "$buckets")"
+
+      - name: Remove copies older than 30 days
+        env:
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          RCLONE_CONFIG_SAFE_PASSWORD="$(printf '%s' "$PASSPHRASE" | rclone obscure -)"; export RCLONE_CONFIG_SAFE_PASSWORD
+          cutoff="$(date -u -d "$KEEP_DAYS days ago" +%F)"
+          # Runs only after today's copies succeeded, so a run of failures never empties the store.
+          for kind in database files-removed; do
+            folders="$(rclone lsf --dirs-only "safe:$kind" 2>/dev/null || true)"
+            while IFS= read -r folder; do
+              folder="${folder%/}"
+              if [[ "$folder" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && "$folder" < "$cutoff" ]]; then
+                rclone purge "safe:$kind/$folder"
+              fi
+            done <<< "$folders"
+          done
