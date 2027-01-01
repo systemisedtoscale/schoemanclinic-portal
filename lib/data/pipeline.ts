@@ -2,6 +2,7 @@ import "server-only";
 
 import { addDays, isoWeekday, todayInLondon } from "@/lib/calendar/time";
 import { CONTACT_TAGS } from "@/lib/contacts/constants";
+import { missingVideoLinks } from "@/lib/data/appointments";
 import { getContactInbox, getPatientInbox } from "@/lib/data/patient-messages";
 import { contactsAddedSince } from "@/lib/ghl/client";
 import { BRIDGE_PAID_TAG } from "@/lib/offers/bridge";
@@ -74,6 +75,8 @@ export type VisitCheck = {
 export async function getVisitChecks(): Promise<VisitCheck[] | null> {
   const { data, error } = await (await pendingClient()).rpc("before_visit_checks");
   if (error) return null;
+  const withoutLink = await missingVideoLinks(data.map((r) => r.appointment_id));
+  if (!withoutLink) return null;
   return data.map((r) => ({
     appointmentId: r.appointment_id,
     patientId: r.patient_id,
@@ -81,6 +84,7 @@ export async function getVisitChecks(): Promise<VisitCheck[] | null> {
     startsAt: r.starts_at,
     type: r.appointment_type,
     missing: [
+      withoutLink.has(r.appointment_id) ? "No video link" : "",
       r.consent_missing ? "Consent form not signed" : "",
       r.identity_unchecked ? "Photo ID not checked" : "",
       r.bloods_missing ? "Bloods not in" : "",
@@ -149,7 +153,8 @@ export async function getUpcomingBirthdays(today = todayInLondon()): Promise<{ p
 }
 
 /** Someone new in GoHighLevel who is not a patient in Clinic Hub yet. */
-export type NewEnquiry = { key: string; contactId: string; name: string; href: string; addedAt: string; source: string | null };
+/** `href` is their conversation, or null when there is no message this person can read. */
+export type NewEnquiry = { key: string; contactId: string; name: string; href: string | null; addedAt: string; source: string | null };
 
 // Contacts that are not enquiries: the clinic's professional contacts, the women's health email list and
 // twelve-week bridge buyers (Cécile books those).
@@ -174,14 +179,14 @@ export async function getNewEnquiries(): Promise<NewEnquiry[]> {
     );
   if (error) return [];
   const patients = new Set(data.map((p) => p.ghl_contact_id));
-  return contacts
-    .filter((c) => !patients.has(c.id) && !c.tags.some((t) => NOT_ENQUIRY_TAGS.has(t)))
-    .map((c) => ({
-      key: `n-${c.id}`,
-      contactId: c.id,
-      name: c.name,
-      href: `/clinic/patient-messages/contact/${encodeURIComponent(c.id)}`,
-      addedAt: c.addedAt,
-      source: c.source,
-    }));
+  const enquiries = contacts.filter((c) => !patients.has(c.id) && !c.tags.some((t) => NOT_ENQUIRY_TAGS.has(t)));
+  const conversations = new Set((await getContactInbox().catch(() => [])).map((c) => c.contactId));
+  return enquiries.map((c) => ({
+    key: `n-${c.id}`,
+    contactId: c.id,
+    name: c.name,
+    href: conversations.has(c.id) ? `/clinic/patient-messages/contact/${encodeURIComponent(c.id)}` : null,
+    addedAt: c.addedAt,
+    source: c.source,
+  }));
 }

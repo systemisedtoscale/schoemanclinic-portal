@@ -14,8 +14,10 @@ import { todayInLondon } from "@/lib/calendar/time";
 import { isLetterDraftingOn } from "@/lib/env";
 import { DRAFT_MODEL, draftLetter, type DraftedSections } from "@/lib/letters/ai-draft";
 import { libraryForAi } from "@/lib/ai/library";
-import { CONTENT_KEYS, DEFAULT_OPENING, readContent, SECTION_MAX, type LetterContent } from "@/lib/letters/sections";
+import { unprintableCharacter } from "@/lib/pdf/writer";
+import { CONTENT_KEYS, DEFAULT_OPENING, LETTER_KINDS, readContent, REFERRAL_GREETING, SECTION_MAX, type LetterContent } from "@/lib/letters/sections";
 import { createClient } from "@/lib/supabase/server";
+import { sameSupplementLinks } from "@/lib/supplements/links";
 
 export type LetterFormState = { error?: string; saved?: string };
 
@@ -45,7 +47,7 @@ const dateField = z.iso.date("Choose the date of the letter.");
 
 const ids = z.object({ patientId: z.uuid(), letterId: z.uuid() });
 
-function readFields(formData: FormData): { error: string } | { title: string; letter_date: string; content: LetterContent } {
+function readFields(formData: FormData): { error: string } | { title: string; letter_date: string; content: LetterContent; supplement_ids: string[]; contact_id?: string | null } {
   const title = titleField.safeParse(read(formData, "title"));
   if (!title.success) return { error: title.error.issues[0]?.message ?? GENERIC_FAILURE };
   const date = dateField.safeParse(read(formData, "letterDate"));
@@ -53,7 +55,41 @@ function readFields(formData: FormData): { error: string } | { title: string; le
   const content = readContent(Object.fromEntries(CONTENT_KEYS.map((key) => [key, read(formData, key).trim()])));
   if (CONTENT_KEYS.some((key) => content[key].length > SECTION_MAX)) return { error: "One part of the letter is too long." };
   if (JSON.stringify(content).length > 90000) return { error: "The letter is too long." };
-  return { title: title.data, letter_date: date.data, content };
+  // Only which products were chosen: the database copies their names, links and codes from the clinic's list.
+  const supplements = z.array(z.uuid()).max(30, "Choose 30 supplements or fewer.").safeParse(formData.getAll("supplementIds"));
+  if (!supplements.success) return { error: supplements.error.issues[0]?.message ?? GENERIC_FAILURE };
+  const fields = { title: title.data, letter_date: date.data, content, supplement_ids: supplements.data };
+  // Only a referral's form has a consultant. The database checks that it is one, and that the letter is a referral.
+  if (!formData.has("contactId")) return fields;
+  const contact = read(formData, "contactId");
+  if (contact && !z.uuid().safeParse(contact).success) return { error: "Choose the consultant from the list." };
+  return { ...fields, contact_id: contact || null };
+}
+
+/**
+ * A referral cannot be corrected once signed, so a character its PDF cannot print is found before signing:
+ * in the text, and in what signing adds about the consultant, the patient and the signer.
+ */
+async function unprintableInReferral({ patientId, letterId }: z.infer<typeof ids>, signer: { staffId: string; fullName: string | null }): Promise<string | null> {
+  const letter = await getLetter(patientId, letterId);
+  if (!letter || letter.kind !== "referral") return null;
+  const supabase = await createClient();
+  const [patient, staff] = await Promise.all([
+    supabase.from("patient_profiles").select("first_name, last_name, address_line1, address_line2, city, postcode, country").eq("id", patientId).single(),
+    supabase.from("staff_profiles").select("job_title, gmc_number").eq("id", signer.staffId).single(),
+  ]);
+  if (patient.error || staff.error) return "The letter could not be checked before signing. Please try again.";
+  const places: [string, (string | null)[]][] = [
+    ["in the letter. Please replace it", [letter.title, ...Object.values(letter.content)]],
+    ["in the consultant's details. Please replace it under Contacts", [letter.recipientName, letter.recipientAddress]],
+    ["in the patient's name or address. Please ask a PA to change it on their record", Object.values(patient.data)],
+    ["in your name, job title or GMC number. Please ask an admin to change it under Team and settings", [signer.fullName, staff.data.job_title, staff.data.gmc_number]],
+  ];
+  for (const [place, texts] of places) {
+    const character = unprintableCharacter(texts.filter(Boolean).join("\n"));
+    if (character) return `The PDF cannot print the character "${character}" ${place}, then sign.`;
+  }
+  return null;
 }
 
 /** Starts a draft, optionally from a note and a lab report, and opens it. */
@@ -61,6 +97,9 @@ export async function createLetter(_state: LetterFormState, formData: FormData):
   const { staffId } = await requireDoctor();
   const patientId = z.uuid().safeParse(read(formData, "patientId"));
   if (!patientId.success) return { error: GENERIC_FAILURE };
+  const kind = z.enum(LETTER_KINDS).safeParse(read(formData, "kind") || "consultation");
+  if (!kind.success) return { error: "Choose the kind of letter." };
+  const referral = kind.data === "referral";
   const title = titleField.safeParse(read(formData, "title"));
   if (!title.success) return { error: title.error.issues[0]?.message ?? GENERIC_FAILURE };
   const noteId = z.uuid().safeParse(read(formData, "noteId"));
@@ -76,11 +115,11 @@ export async function createLetter(_state: LetterFormState, formData: FormData):
     bloods = lines.slice(0, SECTION_MAX);
   }
   const content = readContent({
-    greeting: `Dear ${defaults.firstName},`,
-    summary: DEFAULT_OPENING,
+    greeting: referral ? REFERRAL_GREETING : `Dear ${defaults.firstName},`,
+    summary: referral ? "" : DEFAULT_OPENING,
     blood_results: bloods,
     // The supplements the patient is taking now, from their record, for the doctor to check.
-    supplements: await getSupplementLines(patientId.data),
+    supplements: referral ? "" : await getSupplementLines(patientId.data),
     qualifications: defaults.qualifications,
   });
 
@@ -90,6 +129,7 @@ export async function createLetter(_state: LetterFormState, formData: FormData):
     .insert({
       patient_id: patientId.data,
       author_id: staffId,
+      kind: kind.data,
       note_id: noteId.success ? noteId.data : null,
       appointment_id: appointmentId.success ? appointmentId.data : null,
       title: title.data,
@@ -103,16 +143,16 @@ export async function createLetter(_state: LetterFormState, formData: FormData):
   redirect(`/clinic/patients/${patientId.data}/letters/${data.id}`);
 }
 
-async function save(formData: FormData): Promise<LetterFormState & { ids?: z.infer<typeof ids> }> {
+async function save(formData: FormData): Promise<LetterFormState & { ids?: z.infer<typeof ids>; supplementLinks?: unknown }> {
   const parsed = ids.safeParse({ patientId: read(formData, "patientId"), letterId: read(formData, "letterId") });
   if (!parsed.success) return { error: GENERIC_FAILURE };
   const fields = readFields(formData);
   if ("error" in fields) return fields;
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("letters").update(fields).eq("id", parsed.data.letterId).eq("patient_id", parsed.data.patientId).select("id");
+  const supabase = await pendingClient();
+  const { data, error } = await supabase.from("letters").update(fields).eq("id", parsed.data.letterId).eq("patient_id", parsed.data.patientId).select("id, supplement_links");
   if (error) return { error: friendly(error) };
   if (!data?.length) return { error: "Only the author can change a draft, and a signed letter cannot be changed." };
-  return { ids: parsed.data };
+  return { ids: parsed.data, supplementLinks: data[0]?.supplement_links };
 }
 
 function refresh({ patientId, letterId }: z.infer<typeof ids>) {
@@ -130,9 +170,23 @@ export async function updateLetter(_state: LetterFormState, formData: FormData):
 
 /** Saves the text on screen, then signs it, so what is signed is exactly what the author sees. */
 export async function signLetter(_state: LetterFormState, formData: FormData): Promise<LetterFormState> {
-  await requireDoctor();
+  const signer = await requireDoctor();
   const result = await save(formData);
   if (!result.ids) return { error: result.error };
+  // Saving copies the supplements from the list again: if one changed since the page was opened, the doctor looks first.
+  let seen: unknown = [];
+  try {
+    seen = JSON.parse(read(formData, "supplementsSeen") || "[]");
+  } catch {
+    // Unreadable counts as nothing seen.
+  }
+  const problem = sameSupplementLinks(seen, result.supplementLinks)
+    ? await unprintableInReferral(result.ids, signer)
+    : "A supplement's name, supplier, link or discount code has changed since you opened this letter. Check the supplements again, then sign.";
+  if (problem) {
+    refresh(result.ids);
+    return { error: `Saved, not signed. ${problem}` };
+  }
   const supabase = await createClient();
   const { error } = await supabase.rpc("sign_letter", { _letter: result.ids.letterId });
   // The text was saved either way, so the page is refreshed before a refusal is reported.
@@ -178,11 +232,13 @@ export async function draftLetterFromNote(patientId: string, letterId: string): 
   const logged = await supabase.rpc("log_letter_draft", { _letter: parsed.data.letterId, _model: DRAFT_MODEL });
   if (logged.error) return { error: logged.error.code === "42501" ? "Only the author can draft into their own letter." : "Drafting is not ready yet. Please try again later." };
   return draftLetter({
+    kind: letter.kind,
     firstName: input.patient.firstName,
     doctorName: fullName,
     noteTitle: redactNote(input.note.title, { ...input.patient, firstName: input.patient.firstName }),
     noteBody: redactNote(input.note.body, { ...input.patient, firstName: input.patient.firstName }),
     bloodResults: redactNote(letter.content.blood_results, { ...input.patient, firstName: input.patient.firstName }),
-    library: await libraryForAi(["example_letter", "protocol", "guide"], 150_000),
+    // A referral is drafted from the note alone: the library's letters are to patients, and name shops and codes.
+    library: letter.kind === "referral" ? [] : await libraryForAi(["example_letter", "protocol", "guide"], 150_000),
   });
 }

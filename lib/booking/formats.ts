@@ -30,6 +30,11 @@ export function isSubtype(value: unknown): value is AppointmentSubtype {
   return typeof value === "string" && (SUBTYPES as readonly string[]).includes(value);
 }
 
+/** A booking made with a format follows it; an older one follows the place it was held at, or its type. */
+export function isVideoAppointment(a: { format: AppointmentFormat | null; placeKind: string | null | undefined; typeKind: string | null | undefined }): boolean {
+  return a.format ? a.format === "video" : a.placeKind === "video" || a.typeKind === "video";
+}
+
 /** Where it is held: in person is at a clinic; video and telephone are remote, at the virtual place. */
 export function placeKindFor(format: AppointmentFormat): "clinic" | "video" {
   return format === "in_person" ? "clinic" : "video";

@@ -10,3 +10,8 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
   live_chat: "Website chat",
   call: "Phone call",
 };
+
+/** Facebook and Instagram: read only by someone who is both a doctor and an admin. The database applies the rule. */
+export function isSocial(channel: string): boolean {
+  return channel === "facebook" || channel === "instagram";
+}

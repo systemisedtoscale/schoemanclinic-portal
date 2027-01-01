@@ -1,7 +1,7 @@
 import "server-only";
 
 import { redactNote } from "@/lib/letters/redact";
-import { readContent, SECTIONS } from "@/lib/letters/sections";
+import { readContent, readLetterKind, sectionsFor } from "@/lib/letters/sections";
 import { WEARABLE_METRICS, type WearableMetric } from "@/lib/wearables/metrics";
 import { AI_WEARABLES_CONSENT_VERSION } from "@/lib/consents/constants";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -64,7 +64,7 @@ export async function recordForAi(patientId: string, options: { anonymous?: bool
       .limit(400),
     // Signed notes only: an unchecked transcript is not sent.
     supabase.from("clinical_notes").select("id, title, body, status, created_at").eq("patient_id", patientId).eq("status", "signed").is("archived_at", null).order("created_at", { ascending: false }).limit(12),
-    supabase.from("letters").select("id, title, letter_date, content").eq("patient_id", patientId).eq("status", "signed").order("signed_at", { ascending: false }).limit(5),
+    supabase.from("letters").select("id, kind, title, letter_date, content").eq("patient_id", patientId).eq("status", "signed").order("signed_at", { ascending: false }).limit(5),
     supabase.from("wearable_readings").select("metric, value, measured_on, source").eq("patient_id", patientId).is("archived_at", null).gte("measured_on", since),
     supabase.rpc("patient_environment", { _patient: patientId, _days: 14 }),
     // The latest wearables consent: figures read from a linked device go to the assistant only while the
@@ -117,7 +117,7 @@ export async function recordForAi(patientId: string, options: { anonymous?: bool
   (letters.data ?? []).forEach((l, i) => {
     const id = `L${i + 1}`;
     const content = readContent(l.content);
-    const text = SECTIONS.map((s) => (content[s.key] ? `${s.heading ?? "Opening"}: ${content[s.key]}` : "")).filter(Boolean).join("\n");
+    const text = sectionsFor(readLetterKind(l.kind)).map((s) => (content[s.key] ? `${s.heading ?? "Opening"}: ${content[s.key]}` : "")).filter(Boolean).join("\n");
     sources.set(id, { id, label: `Letter: ${l.title} (${l.letter_date})`, href: `${base}/letters/${l.id}` });
     parts.push(`[${id}] Signed letter "${clean(l.title)}", ${l.letter_date}:\n${clean(text).slice(0, 6000)}`);
   });

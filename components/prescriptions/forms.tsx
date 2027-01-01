@@ -242,7 +242,7 @@ export function ChangeMedicationForm({
           <FormMessage state={state} />
         </div>
       ) : null}
-      <p className="type-small text-content-muted sm:col-span-4">To renew a supply, set the day the new supply starts and how long it lasts.</p>
+      <p className="type-small text-content-muted sm:col-span-4">To renew a supply, or bridge it until the next visit, set the day the new supply starts and how long it lasts. A bridging supply is up to two months, and the length is yours to choose.</p>
     </form>
   );
 }

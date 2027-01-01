@@ -9,6 +9,7 @@ import { getMyStaffId } from "@/lib/data/patient-record";
 import { sendConsultTasks } from "@/lib/ghl/consult-tasks";
 import { todayInLondon } from "@/lib/calendar/time";
 import { BLOODS_REQUIRED, composeNote, FOLLOW_UP_IN, MARKERS, readSections, TASK_WHO, type AdminTask, type NoteSections } from "@/lib/notes/structure";
+import { isSocial } from "@/lib/patient-messages/channels";
 import { pendingClient } from "@/lib/supabase/pending";
 
 export type NoteFormState = { error?: string; saved?: string };
@@ -275,9 +276,10 @@ const CHANNEL_WORDS: Record<string, string> = {
 
 /**
  * A patient's message, filed as a draft note on their record (a clinical enquiry). The author checks
- * and signs it like any other note. Calls and the clinic's own messages are not filed.
+ * and signs it like any other note. Calls and the clinic's own messages are not filed. Few people may read
+ * Facebook and Instagram messages and the whole care team reads notes, so those need `confirmed`.
  */
-export async function addMessageToNotes(patientId: string, messageId: string): Promise<{ error?: string; saved?: string }> {
+export async function addMessageToNotes(patientId: string, messageId: string, confirmed = false): Promise<{ error?: string; saved?: string }> {
   const { staffId } = await requireWriter();
   const ids = z.object({ patientId: z.uuid(), messageId: z.uuid() }).safeParse({ patientId, messageId });
   if (!ids.success) return { error: GENERIC_FAILURE };
@@ -291,6 +293,9 @@ export async function addMessageToNotes(patientId: string, messageId: string): P
     .maybeSingle();
   if (!message || message.direction !== "inbound" || message.channel === "call" || !message.body.trim()) {
     return { error: "Only a written message from the patient can be added to their notes." };
+  }
+  if (isSocial(message.channel) && confirmed !== true) {
+    return { error: "Everyone who can open this patient's record will be able to read this message in the notes. Confirm that first." };
   }
   const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/London" }).format(new Date(message.sent_at));
   const kind = CHANNEL_WORDS[message.channel] ?? "message";

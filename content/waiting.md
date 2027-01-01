@@ -24,7 +24,6 @@ This is the one list of what we still need from you. Everything else in the know
 | # | What we need | Why | How |
 | --- | --- | --- | --- |
 | 6 | **Prescriptions by email.** Each pharmacy's email address, each doctor's signature image and GMC number, and **written confirmation from the pharmacies that they accept a prescription signed with a signature image**. UK rules ask for an advanced electronic signature on electronic prescriptions, so please ask them. Please also have each pharmacy confirm its address, and that it is content to receive prescriptions by email | It is built and stays switched off until then | Add the addresses under Prescriptions; each doctor adds their signature on their profile; forward the pharmacies' replies |
-| 16 | **Supplements for your letters.** The supplements spreadsheet, your discount codes and the Healf storefront link | So each letter can end with a summary of supplements and where to buy them | Send the three items |
 | 24 | **Natural Dispensary and Amrita.** How supplement orders are placed with each (an online account, email or an ordering system) and whether they send updates on dispatch | Decides how supplement orders and their status show in the patient portal | Reply |
 | 25 | **Office manager, general admin and PA access.** What each should see and do: for example money and invoices, the admin overview, patient records, results, prescriptions | Clinic Hub has admin and PA logins today; an office manager login is added once its access is agreed. The admin overview is open to admins and PAs | Reply, or on a call |
 | 31 | **Patients brought across from Semble with no news choice.** The six-month invitation skips anyone who chose "care only"; patients imported without a registration form have no choice recorded. Should they be invited, or only once they have completed the new form? | Decides who the "not seen for six months" invitation reaches | Reply, ideally with your data protection lead |
@@ -43,6 +42,7 @@ This is the one list of what we still need from you. Everything else in the know
 | 2 | TDL | SCHOEMAN account and QR request form agreed; waiting for TDL's Azure access, which George follows up |
 | 5 | Clinic addresses | Harley Street, Wimbledon and Virtual are set under Booking settings |
 | 8 | AssemblyAI | Connected and tested (8 December) |
+| 16 | Supplements for your letters | The spreadsheet and discount codes are in (1 January 2027). You choose products from the list as you write a letter |
 | 9 | CloudRx | The four prescribers were sent on 14 December; George follows up with CloudRx |
 | 10 | Anthropic account | In the clinic's name; the assistant and letter drafts are on |
 | 12 | Stripe | Webhook and key set up (11 December) |

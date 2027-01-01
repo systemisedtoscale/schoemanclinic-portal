@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CalendarDays, Clock, MapPin, UserRound, Video } from "lucide-react";
 import { z } from "zod";
 
+import { AddToWaitingList } from "@/components/admin-lists/forms";
 import { CancelAppointmentButton, NoShowButton, UndoNoShowButton } from "@/components/booking/book-slot";
 import { AppointmentBloodsButton } from "@/components/booking/settings-forms";
 import { MoveAppointmentForm } from "@/components/diary/forms";
@@ -11,7 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { SUBTYPE_LABEL, type AppointmentSubtype } from "@/lib/booking/formats";
+import { isVideoAppointment, SUBTYPE_LABEL, type AppointmentSubtype } from "@/lib/booking/formats";
 import { videoLinksFor } from "@/lib/data/appointments";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getMyStaffId } from "@/lib/data/patient-record";
@@ -41,7 +42,7 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
   const isVideo = (await (await pendingClient()).from("appointments").select("format, subtype, location:locations(kind), kind:appointment_types(location_kind)").eq("id", id).maybeSingle()).data;
   // A booking made with a format follows it; an older one follows the place it was held at.
   const isPhone = isVideo?.format === "phone";
-  const videoWithoutLink = !videoLink && (isVideo?.format ? isVideo.format === "video" : isVideo?.location?.kind === "video" || isVideo?.kind?.location_kind === "video");
+  const videoWithoutLink = !videoLink && isVideoAppointment({ format: isVideo?.format ?? null, placeKind: isVideo?.location?.kind, typeKind: isVideo?.kind?.location_kind });
   if (!day) notFound();
   if (own.data?.status === "cancelled") {
     return (
@@ -51,6 +52,11 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
           Diary
         </Link>
         <PageHeader eyebrow="Booking" title="This booking is " accent="cancelled" description="It no longer shows in the diary. The clinician's calendar is updated where it is connected." />
+        {user.roles.some((r) => r === "pa" || r === "admin" || r === "doctor") ? (
+          <Link href="/clinic/admin-lists#waiting" className="type-button-label text-content no-underline">
+            See who is waiting for a time
+          </Link>
+        ) : null}
       </>
     );
   }
@@ -106,7 +112,7 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
         <div className="mb-6">
           <Alert variant="warning">
             <AlertDescription>
-              This is a video appointment with no Google Meet link. The clinician&apos;s Google Calendar may not be connected: connect it under Calendar, then move the booking to make a link, or send the patient a link yourself.
+              This video appointment has no joining link yet. The clinician&apos;s Google Calendar may not be connected: they connect it under Calendar. {entry.source === "clinic_hub" ? "Clinic Hub then makes the link and sends it to the patient, and it tries again every morning. If the appointment is soon, send the patient a link yourself." : "This booking was not made in Clinic Hub, so no link is made for it here: please send the patient a link yourself."}
             </AlertDescription>
           </Alert>
         </div>
@@ -214,6 +220,23 @@ export default async function DiaryEntryPage({ params, searchParams }: { params:
                 {bloodsNeeded ? "Needed. The patient is reminded until they are in, and the team is told a week before." : "Not needed. No blood test reminders go for this appointment."}
               </p>
               <AppointmentBloodsButton id={entry.id} needed={bloodsNeeded} />
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {entry.canOpen && isPaOrAdmin && open && !hasPassed(entry.startsAt) ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Would another time suit better?</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <p className="type-body">Put them on the waiting list for an earlier or later time. They keep this booking until it is moved.</p>
+              <AddToWaitingList
+                patientId={entry.patientId}
+                appointments={[{ id: entry.id, label: `${entry.type}, ${dayHeading(day)} at ${time}` }]}
+                clinicians={clinicians.map((c) => ({ staffId: c.staffId, name: c.name }))}
+                clinicianId={entry.clinicianId}
+              />
             </CardContent>
           </Card>
         ) : null}

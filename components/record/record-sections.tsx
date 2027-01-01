@@ -191,7 +191,7 @@ export function ClinicalSummarySection({
             </div>
           </details>
         ) : (
-          <p className="type-small text-content-muted">Doctors add and renew medicines here. Patients are sent a reminder three weeks before a supply runs out.</p>
+          <p className="type-small text-content-muted">Doctors add and renew medicines here. Patients are sent a reminder two weeks before a supply runs out.</p>
         )}
       </section>
 

@@ -72,6 +72,7 @@ export default async function LettersPage({ searchParams }: { searchParams: Prom
                 </span>
                 <span className="flex items-center gap-2">
                   <span className="type-small text-content-muted">{letter.authorName}</span>
+                  {letter.kind === "referral" ? <Badge variant="neutral">Referral</Badge> : null}
                   {letter.status === "signed" ? (
                     <Badge variant="neutral">
                       <Lock className="size-3" aria-hidden /> Signed, final

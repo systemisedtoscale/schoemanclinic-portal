@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { GhlMirror } from "@/components/patient-messages/ghl-mirror";
 import { AppShell } from "@/components/shell/app-shell";
+import { SavedNotice } from "@/components/ui/saved-notice";
 import { getCurrentUser, homePathFor } from "@/lib/auth/session";
 import { getClinicNavCounts } from "@/lib/data/clinic";
 import { getAvatarUrl } from "@/lib/data/profile";
@@ -37,6 +38,7 @@ export default async function ClinicLayout({ children }: { children: React.React
       switchTo={user.hasPatientView ? { href: "/portal", label: "Patient view" } : undefined}
     >
       <GhlMirror />
+      <SavedNotice />
       {children}
     </AppShell>
   );

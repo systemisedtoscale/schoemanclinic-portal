@@ -212,9 +212,12 @@ function StepRow({ appointment, step, onChange }: { appointment: FollowUpAppoint
     });
   };
 
-  const letterHref = appointment.letter
-    ? `/clinic/patients/${appointment.patientId}/letters/${appointment.letter.id}`
-    : `/clinic/patients/${appointment.patientId}/letters?appointment=${appointment.id}`;
+  const isReferral = step.kind === "referral";
+  const letter = isReferral ? appointment.referral : appointment.letter;
+  const letterName = isReferral ? "referral letter" : "letter";
+  const letterHref = letter
+    ? `/clinic/patients/${appointment.patientId}/letters/${letter.id}`
+    : `/clinic/patients/${appointment.patientId}/letters?appointment=${appointment.id}${isReferral ? "&kind=referral" : ""}`;
 
   return (
     <div className="grid gap-2 border border-surface-border px-3 py-3 sm:grid-cols-[12rem_10rem_minmax(0,1fr)] sm:items-center">
@@ -255,10 +258,10 @@ function StepRow({ appointment, step, onChange }: { appointment: FollowUpAppoint
             if (e.key === "Enter") e.currentTarget.blur();
           }}
         />
-        {step.kind === "letter" ? (
+        {step.kind === "letter" || isReferral ? (
           <Link href={letterHref} className="type-small inline-flex items-center gap-1">
             <FileText aria-hidden className="size-3.5" />
-            {appointment.letter ? (appointment.letter.status === "signed" ? "Open the signed letter" : "Open the draft letter") : "Write the letter"}
+            {letter ? (letter.status === "signed" ? `Open the signed ${letterName}` : `Open the draft ${letterName}`) : `Write the ${letterName}`}
           </Link>
         ) : null}
         {error ? (

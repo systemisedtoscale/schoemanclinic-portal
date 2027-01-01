@@ -1,8 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth/session";
+import { makeMissingVideoLinks } from "@/lib/booking/video-links";
 import { GOOGLE_STATE_COOKIE } from "@/lib/calendar/constants";
 import { encryptToken } from "@/lib/calendar/crypto";
 import { exchangeCode, revokeToken, WRONG_ACCOUNT } from "@/lib/calendar/google";
@@ -13,6 +14,9 @@ function sameValue(a: string, b: string): boolean {
   const right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
 }
+
+// Making links for the bookings already waiting runs after the answer and can take a while.
+export const maxDuration = 60;
 
 /**
  * Google sends the staff member back here. The state must match the cookie set when they
@@ -56,6 +60,14 @@ export async function GET(request: NextRequest) {
     }
     // A reconnect overwrites the stored token without revoking the old one at Google: Google
     // revokes the whole grant for any of its tokens, which would also kill the new one.
+    // Their coming video appointments booked without a link get one now, and the patients are sent it.
+    after(async () => {
+      try {
+        await makeMissingVideoLinks({ clinicianUserId: user.id, budgetMs: 20_000 });
+      } catch {
+        console.error("Video links not made after a calendar was connected.");
+      }
+    });
     return back("connected=1");
   } catch (error) {
     // The message names the step, never a token or code.

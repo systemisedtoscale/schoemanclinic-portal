@@ -12,6 +12,7 @@ import { getSiteUrl, isGhlConfigured } from "@/lib/env";
 import { getContact, sendEmail, sendWhatsApp } from "@/lib/ghl/client";
 import { contactForPatient, SharedContactError, storeMessages, syncContact, whatsappAllowed } from "@/lib/patient-messages/sync";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type PatientMessageState = { error?: string; sentAt?: number };
@@ -234,26 +235,47 @@ export async function unlinkPatientContact(formData: FormData): Promise<void> {
   const { data: before } = await supabase.from("patient_profiles").select("ghl_contact_id").eq("id", patient.data).maybeSingle();
   const { error } = await supabase.rpc("unlink_patient_contact", { _patient: patient.data });
   revalidatePath("/clinic/patient-messages", "layout");
-  redirect(!error && before?.ghl_contact_id ? `/clinic/patient-messages/contact/${before.ghl_contact_id}` : "/clinic/patient-messages");
+  // Their conversation opens only if this person can read something in it.
+  const contact = error ? null : before?.ghl_contact_id;
+  const { data: readable } = contact ? await supabase.from("patient_messages").select("id").eq("ghl_contact_id", contact).limit(1) : { data: null };
+  redirect(readable?.length ? `/clinic/patient-messages/contact/${contact}` : "/clinic/patient-messages");
 }
 
-export async function dismissUnmatchedSender(formData: FormData): Promise<void> {
-  await requireStaff();
-  const contact = String(formData.get("contact") ?? "");
-  if (!/^[A-Za-z0-9_-]{1,100}$/.test(contact)) return;
-  const supabase = await createClient();
-  await supabase.rpc("dismiss_unmatched_contact", { _contact: contact });
-  revalidatePath("/clinic/patient-messages", "layout");
-  // Dismissed from the contact's own page: back to the inbox, where they no longer appear.
-  if (formData.get("back") === "inbox") redirect("/clinic/patient-messages");
+/** The database writes its own refusals for people to read; anything else is not shown. */
+function friendly(error: { code?: string; message: string }): string {
+  return ["42501", "22023"].includes(error.code ?? "") ? error.message : GENERIC;
 }
 
-/** A PA or admin brings back a contact dismissed by mistake, with all their messages. */
-export async function restoreDismissedSender(formData: FormData): Promise<void> {
+export type TriageState = { error?: string; saved?: string };
+
+/**
+ * A PA or admin moves a whole conversation to Junk, out of the inbox and its unread count, or back.
+ * A patient who writes again comes back to the inbox; anyone else stays in Junk. Nothing is deleted, here or in
+ * GoHighLevel.
+ */
+export async function setConversationJunk(_state: TriageState, formData: FormData): Promise<TriageState> {
   await requireStaff();
   const contact = String(formData.get("contact") ?? "");
-  if (!/^[A-Za-z0-9_-]{1,100}$/.test(contact)) return;
-  const supabase = await createClient();
-  await supabase.rpc("restore_dismissed_contact", { _contact: contact });
+  const junk = formData.get("junk") === "true";
+  if (!CONTACT_ID.test(contact)) return { error: GENERIC };
+  const supabase = await pendingClient();
+  const { error } = await supabase.rpc("set_conversation_junk", { _contact: contact, _junk: junk });
+  if (error) return { error: friendly(error) };
+  revalidatePath("/clinic", "layout");
+  // Moved to Junk from its own page: back to the inbox, where it no longer appears.
+  if (junk) redirect("/clinic/patient-messages");
+  return { saved: "Moved back to the inbox." };
+}
+
+/** A PA or admin says which team member is handling a conversation, or nobody. */
+export async function setConversationHandler(_state: TriageState, formData: FormData): Promise<TriageState> {
+  await requireStaff();
+  const contact = String(formData.get("contact") ?? "");
+  const staff = z.union([z.literal(""), z.uuid()]).safeParse(formData.get("staff"));
+  if (!CONTACT_ID.test(contact) || !staff.success) return { error: GENERIC };
+  const supabase = await pendingClient();
+  const { error } = await supabase.rpc("set_conversation_handler", { _contact: contact, _staff: staff.data || null });
+  if (error) return { error: friendly(error) };
   revalidatePath("/clinic/patient-messages", "layout");
+  return { saved: staff.data ? "Saved." : "Nobody is down as handling this." };
 }

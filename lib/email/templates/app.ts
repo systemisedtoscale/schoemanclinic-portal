@@ -147,6 +147,46 @@ export function teamInviteAlertEmail({
   };
 }
 
+type VideoCall = {
+  /** The Google Meet link of a video appointment. */
+  videoLink?: string | null;
+  /** A video appointment whose link could not be made yet: the patient is told it will come. */
+  linkToFollow?: boolean;
+};
+
+const NO_CALL = { html: "", text: "" };
+
+/** How to join a video appointment, for the body of an email and its plain text. Empty for any other kind. */
+function videoCall({ videoLink, linkToFollow }: VideoCall): { html: string; text: string } {
+  if (videoLink) {
+    const join = "It is a video call. Join it with Google Meet at the time of your appointment";
+    return { html: paragraph(`${join}.`) + button("Join the video call", videoLink) + linkFallback(videoLink), text: `${join}: ${videoLink}\n\n` };
+  }
+  if (!linkToFollow) return NO_CALL;
+  const follow = "It is a video call. We will send you the link to join before your appointment.";
+  return { html: paragraph(follow), text: `${follow}\n\n` };
+}
+
+/** The joining link of a video appointment, when it could only be made after the booking. */
+export function videoLinkEmail({ siteUrl, firstName, when, clinicianName, videoLink, bookedOnline = false }: Base & { firstName?: string; when: string; clinicianName: string; videoLink: string; /** Booked on the website and not checked by the team yet. */ bookedOnline?: boolean }): EmailContent {
+  const hello = firstName ? `Dear ${firstName},` : "Hello,";
+  const line = `Here is the link for your video appointment with ${clinicianName} on ${when}. Please use it in place of any link sent before.`;
+  const reason = "You are receiving this email because you have an appointment at The Schoeman Clinic.";
+  const video = videoCall({ videoLink });
+  return {
+    subject: "The link for your video appointment",
+    html: renderEmail({
+      siteUrl,
+      preheader: `Your appointment is on ${when}.`,
+      eyebrow: "Appointments",
+      title: { before: "Your video call ", accent: "link" },
+      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + video.html + (bookedOnline ? paragraph(escapeHtml(NOT_YOU)) : "") + paragraph(SIGN_OFF_HTML),
+      reason,
+    }),
+    text: `${hello}\n\n${line}\n\n${video.text}${bookedOnline ? `${NOT_YOU}\n\n` : ""}${textFooter(reason)}`,
+  };
+}
+
 /** A patient's appointment is booked, or cancelled by the team. Time and clinician only: never the type, which may hint at a condition. */
 export function appointmentEmail({
   siteUrl,
@@ -158,8 +198,9 @@ export function appointmentEmail({
   portalUrl,
   bookedOnline = false,
   videoLink = null,
-}: Base & { firstName?: string; when: string; clinicianName: string; cancelled: boolean; moved?: boolean; portalUrl: string | null; bookedOnline?: boolean; videoLink?: string | null }): EmailContent {
-  const video = !cancelled && videoLink ? `It is a video call. Join it with Google Meet at the time of your appointment: ${videoLink}` : null;
+  linkToFollow = false,
+}: Base & { firstName?: string; when: string; clinicianName: string; cancelled: boolean; moved?: boolean; portalUrl: string | null; bookedOnline?: boolean } & VideoCall): EmailContent {
+  const video = cancelled ? NO_CALL : videoCall({ videoLink, linkToFollow });
   const hello = firstName ? `Dear ${firstName},` : "Hello,";
   const line = cancelled
     ? `Your appointment with ${clinicianName} on ${when} has been cancelled.`
@@ -185,14 +226,14 @@ export function appointmentEmail({
       body:
         paragraph(escapeHtml(hello)) +
         paragraph(escapeHtml(line)) +
-        (video && videoLink ? paragraph("It is a video call. Join it with Google Meet at the time of your appointment.") + button("Join the video call", videoLink) + linkFallback(videoLink) : "") +
+        video.html +
         paragraph(escapeHtml(policy)) +
         (check ? paragraph(escapeHtml(check)) : "") +
         (portalUrl ? button("View your appointments", portalUrl) : "") +
         paragraph(SIGN_OFF_HTML),
       reason,
     }),
-    text: `${hello}\n\n${line}\n\n${video ? `${video}\n\n` : ""}${policy}\n\n${check ? `${check}\n\n` : ""}${portalUrl ? `View your appointments: ${portalUrl}\n\n` : ""}${textFooter(reason)}`,
+    text: `${hello}\n\n${line}\n\n${video.text}${policy}\n\n${check ? `${check}\n\n` : ""}${portalUrl ? `View your appointments: ${portalUrl}\n\n` : ""}${textFooter(reason)}`,
   };
 }
 
@@ -398,27 +439,33 @@ export function orderUpdateEmail({ siteUrl, firstName, portalUrl, delivered }: B
   };
 }
 
-/** A patient is reminded, three weeks ahead, that a prescription will run out. Never which one. */
+/**
+ * A patient is reminded, two weeks ahead, that a prescription will run out. Never which one. When a doctor
+ * sees them first, it says so instead of asking for a repeat.
+ */
 export function runOutReminderEmail({
   siteUrl,
   firstName,
   portalUrl,
-}: Base & { firstName?: string; portalUrl: string }): EmailContent {
+  seenFirst = false,
+}: Base & { firstName?: string; portalUrl: string; seenFirst?: boolean }): EmailContent {
   const hello = firstName ? `Dear ${firstName},` : "Hello,";
-  const line =
-    "One of your prescriptions runs out within the next three weeks. Please request a repeat in your portal now, so there is time to prepare it and send it to you.";
+  const line = seenFirst
+    ? "One of your prescriptions runs out within the next two weeks. You have an appointment with a doctor before then and can talk about your next supply at that visit. If your plans change, please contact the clinic."
+    : "One of your prescriptions runs out within the next two weeks. Please request a repeat in your portal now, so there is time to prepare it and send it to you.";
+  const action = seenFirst ? "View your prescriptions" : "Request a repeat";
   const reason = "You are receiving this email because you have a prescription with The Schoeman Clinic.";
   return {
-    subject: "Time to request your repeat prescription",
+    subject: seenFirst ? "Your prescription and your next appointment" : "Time to request your repeat prescription",
     html: renderEmail({
       siteUrl,
       preheader: line,
       eyebrow: "Prescriptions",
-      title: { before: "Time to ", accent: "reorder" },
-      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + button("Request a repeat", portalUrl) + paragraph(SIGN_OFF_HTML),
+      title: seenFirst ? { before: "Your next ", accent: "supply" } : { before: "Time to ", accent: "reorder" },
+      body: paragraph(escapeHtml(hello)) + paragraph(escapeHtml(line)) + button(action, portalUrl) + paragraph(SIGN_OFF_HTML),
       reason,
     }),
-    text: `${hello}\n\n${line}\n\nRequest a repeat: ${portalUrl}\n\n${textFooter(reason)}`,
+    text: `${hello}\n\n${line}\n\n${action}: ${portalUrl}\n\n${textFooter(reason)}`,
   };
 }
 
@@ -478,10 +525,11 @@ export function onlineBookingEmail({
   when,
   clinicianName,
   videoLink = null,
-}: Base & { firstName?: string; when: string; clinicianName: string; videoLink?: string | null }): EmailContent {
+  linkToFollow = false,
+}: Base & { firstName?: string; when: string; clinicianName: string } & VideoCall): EmailContent {
   const hello = firstName ? `Dear ${firstName},` : "Hello,";
   const line = `Your appointment with ${clinicianName} is booked for ${when}.`;
-  const video = videoLink ? `It is a video call. Join it at the time from this link: ${videoLink}` : null;
+  const video = videoCall({ videoLink, linkToFollow });
   const next =
     "Before your appointment the clinic will be in touch to confirm your details and invite you to your patient portal, where you will find forms to complete and, later, your results.";
   const policy = "If you need to change or cancel it, please contact the clinic at least 48 hours before.";
@@ -496,14 +544,14 @@ export function onlineBookingEmail({
       body:
         paragraph(escapeHtml(hello)) +
         paragraph(escapeHtml(line)) +
-        (videoLink ? paragraph("It is a video call. Join it with Google Meet at the time of your appointment.") + button("Join the video call", videoLink) + linkFallback(videoLink) : "") +
+        video.html +
         paragraph(escapeHtml(next)) +
         paragraph(escapeHtml(policy)) +
         paragraph(escapeHtml(NOT_YOU)) +
         paragraph(SIGN_OFF_HTML),
       reason,
     }),
-    text: `${hello}\n\n${line}\n\n${video ? `${video}\n\n` : ""}${next}\n\n${policy}\n\n${NOT_YOU}\n\n${textFooter(reason)}`,
+    text: `${hello}\n\n${line}\n\n${video.text}${next}\n\n${policy}\n\n${NOT_YOU}\n\n${textFooter(reason)}`,
   };
 }
 
@@ -665,7 +713,9 @@ export function threeDayReminderEmail({
   time,
   where,
   fee,
-}: Base & { firstName?: string; clinicianName: string; day: string; time: string; where: string; /** Set once cards are saved at booking. */ fee?: string | null }): EmailContent {
+  videoLink = null,
+}: Base & { firstName?: string; clinicianName: string; day: string; time: string; where: string; /** Set once cards are saved at booking. */ fee?: string | null; videoLink?: string | null }): EmailContent {
+  const video = videoCall({ videoLink });
   const hello = firstName ? `Dear ${firstName},` : "Hello,";
   const lines = [
     `We are looking forward to welcoming you for your appointment with ${clinicianName} on ${day} at ${time} UK time. Your appointment will be ${where}.`,
@@ -689,10 +739,10 @@ export function threeDayReminderEmail({
       preheader: `Your appointment is on ${day} at ${time} UK time.`,
       eyebrow: "Appointments",
       title: { before: "We look forward to ", accent: "seeing you" },
-      body: paragraph(escapeHtml(hello)) + lines.map((line) => paragraph(escapeHtml(line))).join("") + paragraph(SIGN_OFF_HTML),
+      body: paragraph(escapeHtml(hello)) + lines.map((line, i) => paragraph(escapeHtml(line)) + (i === 0 ? video.html : "")).join("") + paragraph(SIGN_OFF_HTML),
       reason,
     }),
-    text: `${hello}\n\n${lines.join("\n\n")}\n\n${textFooter(reason)}`,
+    text: `${hello}\n\n${lines[0]}\n\n${video.text}${lines.slice(1).join("\n\n")}\n\n${textFooter(reason)}`,
   };
 }
 

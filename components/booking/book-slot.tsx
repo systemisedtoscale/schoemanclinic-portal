@@ -4,6 +4,10 @@ import { useActionState } from "react";
 
 import { FormMessage } from "@/components/profile/form-message";
 import { ConfirmButton } from "@/components/ui/confirm-button";
+import { Field } from "@/components/ui/field";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { Input } from "@/components/ui/input";
+import { REASON_MAX } from "@/lib/admin-lists/constants";
 import type { AppointmentFormat } from "@/lib/booking/formats";
 import { bookAppointment, cancelAppointment, markNoShow, undoNoShow, type BookingFormState } from "@/lib/booking/actions";
 
@@ -50,24 +54,25 @@ export function BookSlotButton(props: {
   );
 }
 
+/** Asks first, with room for a reason the office sees and the patient does not. */
 export function CancelAppointmentButton({ appointmentId, patientId, label }: { appointmentId: string; patientId: string; label: string }) {
-  const [state, action, pending] = useActionState(cancelAppointment, initial);
+  const reasonId = `cancel-reason-${appointmentId}`;
   return (
-    <form action={action} className="flex flex-col items-end gap-2">
+    <FormDialog
+      variant="destructive"
+      label="Cancel appointment"
+      ariaLabel={`Cancel appointment: ${label}`}
+      title={`Cancel ${label}?`}
+      description="A message goes to the patient where their choices allow. It does not give the reason."
+      submitLabel="Cancel appointment"
+      action={cancelAppointment}
+    >
       <input type="hidden" name="appointmentId" value={appointmentId} />
       <input type="hidden" name="patientId" value={patientId} />
-      <ConfirmButton
-        variant="destructive"
-        size="sm"
-        loading={pending}
-        aria-label={`Cancel appointment: ${label}`}
-        confirmTitle={`Cancel ${label}?`}
-        confirmText="A message goes to the patient where their choices allow."
-      >
-        Cancel appointment
-      </ConfirmButton>
-      <FormMessage state={state} />
-    </form>
+      <Field id={reasonId} label="Reason (optional)" hint="For the office, such as away that week. Keep clinical detail in the notes.">
+        <Input id={reasonId} name="reason" maxLength={REASON_MAX} autoComplete="off" />
+      </Field>
+    </FormDialog>
   );
 }
 

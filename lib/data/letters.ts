@@ -1,12 +1,14 @@
 import "server-only";
 
 import { formatDate, formatRange } from "@/lib/format";
-import { readContent, type LetterContent } from "@/lib/letters/sections";
+import { consultantLines, readContent, readLetterKind, type LetterContent, type LetterKind } from "@/lib/letters/sections";
 import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
+import { readSupplementLinks, type SupplementLink } from "@/lib/supplements/links";
 
 export type LetterRow = {
   id: string;
+  kind: LetterKind;
   title: string;
   letterDate: string;
   status: "draft" | "signed";
@@ -17,6 +19,12 @@ export type LetterRow = {
 export type Letter = LetterRow & {
   authorId: string;
   content: LetterContent;
+  /** The consultant a referral is for, from the address book. */
+  contactId: string | null;
+  /** Who a signed referral is about, as they were at signing. */
+  patientDetails: string | null;
+  /** The supplements the doctor chose, as copied from the clinic's list. */
+  supplements: SupplementLink[];
   signedAt: string | null;
   recipientName: string | null;
   recipientAddress: string | null;
@@ -34,12 +42,12 @@ async function staffNames(): Promise<Map<string, string>> {
 }
 
 /** One patient's letters, newest first. Row-level security decides who may see them. */
-export async function listLetters(patientId: string): Promise<LetterRow[]> {
-  const supabase = await createClient();
+export async function listLetters(patientId: string): Promise<(LetterRow & { recipientName: string | null })[]> {
+  const supabase = await pendingClient();
   const [letters, names] = await Promise.all([
     supabase
       .from("letters")
-      .select("id, title, letter_date, status, author_id, updated_at")
+      .select("id, kind, title, letter_date, status, author_id, updated_at, recipient_name")
       .eq("patient_id", patientId)
       .is("archived_at", null)
       .order("created_at", { ascending: false }),
@@ -48,6 +56,8 @@ export async function listLetters(patientId: string): Promise<LetterRow[]> {
   if (letters.error) throw new Error("Could not load the letters.");
   return letters.data.map((row) => ({
     id: row.id,
+    kind: readLetterKind(row.kind),
+    recipientName: row.recipient_name,
     title: row.title,
     letterDate: row.letter_date,
     status: row.status,
@@ -57,12 +67,12 @@ export async function listLetters(patientId: string): Promise<LetterRow[]> {
 }
 
 export async function getLetter(patientId: string, letterId: string): Promise<Letter | null> {
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const [{ data, error }, names] = await Promise.all([
     supabase
       .from("letters")
       .select(
-        "id, title, letter_date, status, author_id, updated_at, content, signed_at, recipient_name, recipient_address, signer_name, signer_job_title, signer_gmc_number, note:clinical_notes(title, body)",
+        "id, kind, contact_id, patient_details, title, letter_date, status, author_id, updated_at, content, supplement_links, signed_at, recipient_name, recipient_address, signer_name, signer_job_title, signer_gmc_number, note:clinical_notes(title, body)",
       )
       .eq("id", letterId)
       .eq("patient_id", patientId)
@@ -72,8 +82,16 @@ export async function getLetter(patientId: string, letterId: string): Promise<Le
   ]);
   if (error) throw new Error("Could not load the letter.");
   if (!data) return null;
+  const kind = readLetterKind(data.kind);
+  const signed = data.status === "signed";
+  // A draft referral shows its consultant as the address book has them now; signing keeps a copy.
+  const consultant =
+    !signed && data.contact_id ? (await supabase.from("contacts").select("name, speciality, organisation, address").eq("id", data.contact_id).is("archived_at", null).maybeSingle()).data : null;
   return {
     id: data.id,
+    kind,
+    contactId: data.contact_id,
+    patientDetails: data.patient_details,
     title: data.title,
     letterDate: data.letter_date,
     status: data.status,
@@ -81,9 +99,10 @@ export async function getLetter(patientId: string, letterId: string): Promise<Le
     authorName: names.get(data.author_id) ?? "A former team member",
     updatedAt: data.updated_at,
     content: readContent(data.content),
+    supplements: readSupplementLinks(data.supplement_links),
     signedAt: data.signed_at,
-    recipientName: data.recipient_name,
-    recipientAddress: data.recipient_address,
+    recipientName: consultant ? consultant.name : data.recipient_name,
+    recipientAddress: consultant ? consultantLines(consultant) : data.recipient_address,
     signerName: data.signer_name,
     signerJobTitle: data.signer_job_title,
     signerGmcNumber: data.signer_gmc_number,
@@ -164,10 +183,10 @@ export async function listClinicLetters(
   filter: { status: "draft" | "signed" | null; onlyMine: boolean },
   limit = 300,
 ): Promise<ClinicLetterRow[]> {
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   let query = supabase
     .from("letters")
-    .select("id, title, letter_date, status, author_id, updated_at, patient_id, patient:patient_profiles(first_name, last_name, clinic_ref)")
+    .select("id, kind, title, letter_date, status, author_id, updated_at, patient_id, patient:patient_profiles(first_name, last_name, clinic_ref)")
     .is("archived_at", null);
   // Filtered in the database, so an older draft is never pushed out of the list by newer letters.
   if (filter.status) query = query.eq("status", filter.status);
@@ -176,6 +195,7 @@ export async function listClinicLetters(
   if (letters.error) throw new Error("Could not load the letters.");
   return letters.data.map((row) => ({
     id: row.id,
+    kind: readLetterKind(row.kind),
     title: row.title,
     letterDate: row.letter_date,
     status: row.status,

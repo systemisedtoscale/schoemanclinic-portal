@@ -44,10 +44,14 @@ export async function moveAppointment(_state: DiaryFormState, formData: FormData
   }
   const before = await supabase
     .from("appointments")
-    .select("id, external_id, clinician:staff_profiles(user_id)")
+    .select("id, external_id, starts_at, clinician_id, clinician:staff_profiles(user_id)")
     .eq("id", parsed.data.appointmentId)
     .maybeSingle();
   if (before.error || !before.data) return { error: "You cannot move this appointment." };
+  // Nothing would change in the database, but the calendar event and its link would be replaced and lost.
+  if (before.data.clinician_id === parsed.data.staffId && Date.parse(before.data.starts_at) === new Date(startsAt).getTime()) {
+    return { error: "The appointment is already at that time with that clinician." };
+  }
 
   const { error } = await supabase.rpc("move_appointment", {
     _appointment: parsed.data.appointmentId,

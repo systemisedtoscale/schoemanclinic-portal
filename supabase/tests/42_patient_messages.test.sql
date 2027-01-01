@@ -21,19 +21,20 @@ grant select on other to authenticated, service_role;
 
 -- The server stores a patient's messages once each, and an unknown sender's as unmatched.
 select pg_temp.become_server();
-select is(public.store_ghl_messages('ghl_contact_demo_eh', '[
-  {"id":"m1","conversation":"c1","channel":"whatsapp","direction":"inbound","body":"Can I move my appointment?","sent_at":"2026-12-04T09:00:00Z"},
-  {"id":"m2","conversation":"c1","channel":"email","direction":"outbound","subject":"Your results","body":"They are ready.","sent_at":"2026-12-04T09:05:00Z","sent_by":"a0000000-0000-4000-8000-000000000003"},
-  {"id":"m3","channel":"sms-call","direction":"inbound","body":"x","sent_at":"2026-12-04T09:06:00Z"}
-]'::jsonb), 2, 'two messages stored, anything else skipped');
-select is(public.store_ghl_messages('ghl_contact_demo_eh', '[{"id":"m1","channel":"whatsapp","direction":"inbound","body":"Can I move my appointment?","sent_at":"2026-12-04T09:00:00Z"}]'::jsonb), 0, 'a message is stored once');
-select is(public.store_ghl_messages('ghl_lead_1', '[{"id":"m9","channel":"email","direction":"inbound","body":"Do you offer HRT?","from":"Sam Lead <sam@example.test>","sent_at":"2026-12-04T10:00:00Z"}]'::jsonb), 1, 'a stranger''s reply is stored');
+select is(public.store_ghl_messages('ghl_contact_demo_eh', replace('[
+  {"id":"m1","conversation":"c1","channel":"whatsapp","direction":"inbound","body":"Can I move my appointment?","sent_at":"DAYT09:00:00Z"},
+  {"id":"m2","conversation":"c1","channel":"email","direction":"outbound","subject":"Your results","body":"They are ready.","sent_at":"DAYT09:05:00Z","sent_by":"a0000000-0000-4000-8000-000000000003"},
+  {"id":"m3","channel":"sms-call","direction":"inbound","body":"x","sent_at":"DAYT09:06:00Z"}
+]', 'DAY', to_char(now() - interval '1 day', 'YYYY-MM-DD'))::jsonb), 2, 'two messages stored, anything else skipped');
+select is(public.store_ghl_messages('ghl_contact_demo_eh', replace('[{"id":"m1","channel":"whatsapp","direction":"inbound","body":"Can I move my appointment?","sent_at":"DAYT09:00:00Z"}]', 'DAY', to_char(now() - interval '1 day', 'YYYY-MM-DD'))::jsonb), 0, 'a message is stored once');
+select is(public.store_ghl_messages('ghl_lead_1', replace('[{"id":"m9","channel":"email","direction":"inbound","body":"Do you offer HRT?","from":"Sam Lead <sam@example.test>","sent_at":"DAYT10:00:00Z"}]', 'DAY', to_char(now() - interval '1 day', 'YYYY-MM-DD'))::jsonb), 1, 'a stranger''s reply is stored');
 select ok(public.ghl_synced_at('ghl_contact_demo_eh') is not null, 'the fetch time is kept');
 reset role;
 select is((select patient_id from public.patient_messages where ghl_message_id = 'm1'), 'd0000000-0000-4000-8000-000000000001'::uuid, 'matched to the patient by contact');
 select ok((select patient_id is null and sender_label is not null from public.patient_messages where ghl_message_id = 'm9'), 'the stranger''s is unmatched, with who sent it');
 select is((select metadata ->> 'system' from public.audit_log where entity = 'patient_messages' order by created_at desc limit 1), 'ghl-sync', 'in the audit log as the sync job');
 
+-- Messages are dated yesterday (DAY above): only the last 30 days count as unread.
 -- Signed-in people cannot write messages or call the server's functions.
 select pg_temp.become('a0000000-0000-4000-8000-000000000001');
 select throws_ok($$ select public.store_ghl_messages('ghl_contact_demo_eh', '[]'::jsonb) $$, '42501', null, 'staff cannot store messages');
@@ -62,17 +63,17 @@ reset role;
 select is((select ghl_contact_id from public.patient_profiles where id = (select id from other)), 'ghl_lead_1', 'the patient takes the contact');
 select is((select patient_id from public.patient_messages where ghl_message_id = 'm9'), (select id from other), 'and the message');
 select pg_temp.become_server();
-select lives_ok($$ select public.store_ghl_messages('ghl_lead_1', '[{"id":"m10","channel":"whatsapp","direction":"inbound","body":"Thanks","sent_at":"2026-12-04T11:00:00Z"}]'::jsonb) $$, 'a later message');
+select lives_ok($$ select public.store_ghl_messages('ghl_lead_1', replace('[{"id":"m10","channel":"whatsapp","direction":"inbound","body":"Thanks","sent_at":"DAYT11:00:00Z"}]', 'DAY', to_char(now() - interval '1 day', 'YYYY-MM-DD'))::jsonb) $$, 'a later message');
 reset role;
 select is((select patient_id from public.patient_messages where ghl_message_id = 'm10'), (select id from other), 'goes straight to the patient');
 
 -- Dismissing keeps the messages, out of the list.
 select pg_temp.become_server();
-select lives_ok($$ select public.store_ghl_messages('ghl_lead_2', '[{"id":"m20","channel":"email","direction":"inbound","body":"Unsubscribe","sent_at":"2026-12-04T12:00:00Z"}]'::jsonb) $$, 'another stranger');
+select lives_ok($$ select public.store_ghl_messages('ghl_lead_2', replace('[{"id":"m20","channel":"email","direction":"inbound","body":"Unsubscribe","sent_at":"DAYT12:00:00Z"}]', 'DAY', to_char(now() - interval '1 day', 'YYYY-MM-DD'))::jsonb) $$, 'another stranger');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000006');
 select lives_ok($$ select public.dismiss_unmatched_contact('ghl_lead_2') $$, 'an admin dismisses it');
-select is((select count(*)::int from public.patient_messages where patient_id is null and archived_at is null), 0, 'it leaves the list');
+select is((select count(*)::int from public.contact_conversations(false) where ghl_contact_id = 'ghl_lead_2'), 0, 'it leaves the inbox');
 reset role;
 select is((select count(*)::int from public.patient_messages where ghl_message_id = 'm20'), 1, 'but is kept');
 

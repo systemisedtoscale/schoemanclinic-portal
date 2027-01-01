@@ -164,9 +164,9 @@ select throws_ok($$ select public.mark_run_out_reminded('e0000000-0000-4000-8000
 select throws_ok($$ update public.medications set run_out_reminded_for = current_date where id = 'e0000000-0000-4000-8000-000000000001' $$, '42501', null, 'nor write the column');
 reset role;
 set local role service_role;
-select lives_ok($$ select public.mark_run_out_reminded('e0000000-0000-4000-8000-000000000001', current_date + 21) $$, 'the daily job records a reminder');
+select lives_ok($$ select public.mark_run_out_reminded('e0000000-0000-4000-8000-000000000001', current_date + 14) $$, 'the daily job records a reminder');
 reset role;
-select is((select run_out_reminded_for from public.medications where id = 'e0000000-0000-4000-8000-000000000001'), current_date + 21, 'for that run-out date');
+select is((select run_out_reminded_for from public.medications where id = 'e0000000-0000-4000-8000-000000000001'), current_date + 14, 'for that run-out date');
 
 select * from finish();
 rollback;
