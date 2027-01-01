@@ -9,6 +9,7 @@ import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { afterChange, deliveryLine } from "@/lib/booking/follow-up";
 import { stillFreeInGoogle } from "@/lib/booking/online";
 import { isDay, londonInstant } from "@/lib/calendar/time";
+import { searchTerms } from "@/lib/patients/search-terms";
 import { createClient } from "@/lib/supabase/server";
 
 export type DiaryFormState = { error?: string; saved?: string; sentAt?: number };
@@ -72,24 +73,23 @@ export type PatientMatch = { id: string; name: string; clinicRef: string; dateOf
 export type PatientSearchState = { query?: string; results?: PatientMatch[]; error?: string };
 
 /**
- * Finds patients the person can open, for a new booking from the diary. Sent in the form body, not
- * the address, so names stay out of logs and history. The words are reduced to letters, numbers,
- * spaces, apostrophes and hyphens, so they cannot change the filter.
+ * Finds patients the person can open, by name, clinic reference or date of birth, for a new booking
+ * and for Find a patient in the top bar. Sent in the form body, so what is typed stays out of the
+ * browser's history and our host's logs. Supabase's own API logs can still hold it, because this reads
+ * with a filter in the address (S-626). Every word must match, so a full name works; `searchTerms` strips anything that
+ * could change the filter.
  */
 export async function searchPatients(_state: PatientSearchState, formData: FormData): Promise<PatientSearchState> {
   const user = await getCurrentUser();
   if (!user || user.isSuspended || !user.isStaff) redirect("/clinic");
   const raw = String(formData.get("q") ?? "").slice(0, 80);
-  const term = raw.replace(/[^\p{L}\p{N}\s'-]/gu, " ").replace(/\s+/g, " ").trim();
-  if (term.replace(/[^\p{L}\p{N}]/gu, "").length < 2) return { query: raw, error: "Type at least two letters or numbers." };
+  const terms = searchTerms(raw);
+  if (!terms) return { query: raw, error: "Type at least two letters or numbers." };
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("patient_profiles")
-    .select("id, first_name, last_name, clinic_ref, date_of_birth")
-    .is("archived_at", null)
-    .or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%,clinic_ref.ilike.%${term}%`)
-    .order("last_name")
-    .limit(25);
+  let query = supabase.from("patient_profiles").select("id, first_name, last_name, clinic_ref, date_of_birth").is("archived_at", null);
+  if (terms.dateOfBirth) query = query.eq("date_of_birth", terms.dateOfBirth);
+  for (const word of terms.words) query = query.or(`first_name.ilike.%${word}%,last_name.ilike.%${word}%,clinic_ref.ilike.%${word}%`);
+  const { data, error } = await query.order("last_name").order("first_name").limit(25);
   if (error) return { query: raw, error: "We could not search. Please try again." };
   return { query: raw, results: data.map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, clinicRef: p.clinic_ref, dateOfBirth: p.date_of_birth })) };
 }

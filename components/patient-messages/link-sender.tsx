@@ -17,7 +17,7 @@ function LinkSender({ contactId }: { contactId: string }) {
   return (
     <div className="flex flex-col gap-3">
       <form action={searchAction} className="flex flex-wrap items-end gap-2">
-        <Input name="q" aria-label="Find the patient by name or clinic reference" placeholder="Name or clinic reference" defaultValue={search.query} className="max-w-72" />
+        <Input name="q" aria-label="Find the patient by name, clinic reference or date of birth" placeholder="Name, clinic reference or date of birth" defaultValue={search.query} className="max-w-72" />
         <Button type="submit" size="sm" variant="outline" disabled={searching}>
           {searching ? "Finding" : "Find patient"}
         </Button>

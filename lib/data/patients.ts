@@ -25,6 +25,20 @@ export type PatientRow = {
 
 export type StaffOption = { id: string; name: string; role: StaffRole };
 
+/** The database returns at most this many rows at once. */
+const PAGE = 1000;
+
+/** Reads every page, so a long list is never cut short without saying so. Each read needs a fixed order. */
+async function everyRow<Row>(read: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: unknown }>): Promise<Row[]> {
+  const rows: Row[] = [];
+  for (;;) {
+    const { data, error } = await read(rows.length, rows.length + PAGE - 1);
+    if (error || !data) throw new Error("Could not load the patient list.");
+    rows.push(...data);
+    if (data.length < PAGE) return rows;
+  }
+}
+
 /**
  * The patients this person may see, with each one's current care team. Row-level security decides
  * the list: every patient for PAs and admins, only care-team patients for doctors, nurses and
@@ -34,31 +48,39 @@ export async function getPatientList(): Promise<{ patients: PatientRow[]; staff:
   const supabase = await createClient();
   const today = todayInLondon();
   const [patients, team, directory] = await Promise.all([
-    supabase
-      .from("patient_profiles")
-      .select("id, first_name, last_name, clinic_ref, date_of_birth")
-      .is("archived_at", null)
-      .order("last_name")
-      .order("first_name"),
-    supabase
-      .from("care_team")
-      .select("id, patient_id, staff_id, relationship, since, until")
-      .lte("since", today)
-      .or(`until.is.null,until.gt.${today}`),
+    everyRow((from, to) =>
+      supabase
+        .from("patient_profiles")
+        .select("id, first_name, last_name, clinic_ref, date_of_birth")
+        .is("archived_at", null)
+        .order("last_name")
+        .order("first_name")
+        .order("id")
+        .range(from, to),
+    ),
+    everyRow((from, to) =>
+      supabase
+        .from("care_team")
+        .select("id, patient_id, staff_id, relationship, since, until")
+        .lte("since", today)
+        .or(`until.is.null,until.gt.${today}`)
+        .order("id")
+        .range(from, to),
+    ),
     supabase.rpc("get_staff_directory"),
   ]);
-  if (patients.error || team.error || directory.error) throw new Error("Could not load the patient list.");
+  if (directory.error) throw new Error("Could not load the patient list.");
 
   const names = new Map(directory.data.map((person) => [person.staff_id, person.full_name]));
   const byPatient = new Map<string, CareTeamMember[]>();
-  for (const row of team.data) {
+  for (const row of team) {
     const list = byPatient.get(row.patient_id) ?? [];
     list.push({ id: row.id, staffId: row.staff_id, name: names.get(row.staff_id) ?? "A former team member", relationship: row.relationship, since: row.since });
     byPatient.set(row.patient_id, list);
   }
 
   return {
-    patients: patients.data.map((p) => ({
+    patients: patients.map((p) => ({
       id: p.id,
       name: `${p.first_name} ${p.last_name}`,
       clinicRef: p.clinic_ref,
