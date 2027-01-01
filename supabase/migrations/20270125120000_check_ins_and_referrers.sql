@@ -71,11 +71,15 @@ volatile
 security definer
 set search_path = ''
 as $$
+  -- Names the job, as the audit log refuses a server change by nobody.
+  select set_config('app.system_actor', 'check-ins', true);
   update public.patient_check_ins c set claimed_at = now()
   where c.id in (
     select d.id from public.patient_check_ins d
     join public.patient_profiles p on p.id = d.patient_id
-    where d.cancelled_at is null and d.claimed_at is null and d.send_on <= private.london_today() and p.archived_at is null
+    where d.cancelled_at is null and d.claimed_at is null and p.archived_at is null
+      -- Two weeks late is too late: "how are you getting on?" would no longer fit. The record then says it was not sent.
+      and d.send_on between private.london_today() - 14 and private.london_today()
     order by d.send_on, d.created_at
     limit greatest(0, least(_limit, 100))
     for update of d skip locked
@@ -91,6 +95,7 @@ volatile
 security definer
 set search_path = ''
 as $$
+  select set_config('app.system_actor', 'check-ins', true);
   update public.patient_check_ins set finished_at = now(), sent = _sent
   where id = _check_in and claimed_at is not null and finished_at is null and _sent is not null;
 $$;
@@ -154,3 +159,11 @@ create policy "Doctors, PAs and admins in scope change a referrer" on public.pat
     ((select private.has_role('doctor')) or (select private.has_role('pa')) or (select private.has_role('admin')))
     and private.in_scope(patient_id) and (referred_by_patient_id is null or private.in_scope(referred_by_patient_id))
   );
+
+-- 3. The Patient inbox ------------------------------------------------------------------------------------------
+-- It still failed to load now and then when the database was busy: finding each person's latest message meant
+-- reading every message. These hold all that step needs, so the messages themselves are not read.
+create index patient_messages_latest_patient_idx on public.patient_messages (patient_id, sent_at desc)
+  include (id, ghl_contact_id, channel, direction) where patient_id is not null;
+create index patient_messages_latest_contact_idx on public.patient_messages (ghl_contact_id, sent_at desc)
+  include (id, channel, direction) where patient_id is null;

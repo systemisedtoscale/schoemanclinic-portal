@@ -29,8 +29,9 @@ export async function saveReferrer(_state: ReferrerState, formData: FormData): P
 
   const supabase = await pendingClient();
   let referrer: string | null = null;
+  let who = source;
   if (patient) {
-    const byRef = await supabase.from("patient_profiles").select("id").ilike("clinic_ref", exactly(patient)).limit(2);
+    const byRef = await supabase.from("patient_profiles").select("id, first_name, last_name, clinic_ref").is("archived_at", null).ilike("clinic_ref", exactly(patient)).limit(2);
     if (byRef.error) return { error: GENERIC };
     let found = byRef.data;
     if (found.length === 0) {
@@ -40,7 +41,8 @@ export async function saveReferrer(_state: ReferrerState, formData: FormData): P
         words.slice(1).map((_, i) =>
           supabase
             .from("patient_profiles")
-            .select("id")
+            .select("id, first_name, last_name, clinic_ref")
+            .is("archived_at", null)
             .ilike("first_name", exactly(words.slice(0, i + 1).join(" ")))
             .ilike("last_name", exactly(words.slice(i + 1).join(" ")))
             .limit(2),
@@ -51,7 +53,9 @@ export async function saveReferrer(_state: ReferrerState, formData: FormData): P
     }
     if (found.length === 0) return { error: "No patient has that reference or full name. Check the spelling, or use their clinic reference." };
     if (found.length > 1) return { error: "More than one patient has that name. Use their clinic reference." };
-    referrer = found[0]!.id;
+    const match = found[0]!;
+    referrer = match.id;
+    who = `${match.first_name} ${match.last_name} (${match.clinic_ref})`;
     if (referrer === patientId) return { error: "That is this patient. Choose the person who referred them." };
   }
 
@@ -64,5 +68,5 @@ export async function saveReferrer(_state: ReferrerState, formData: FormData): P
   }
   revalidatePath(`/clinic/patients/${patientId}`);
   if (referrer) revalidatePath(`/clinic/patients/${referrer}`);
-  return { saved: referrer || source ? "Saved who referred them." : "Cleared who referred them." };
+  return { saved: referrer || source ? `Saved: referred by ${who}.` : "Cleared who referred them." };
 }

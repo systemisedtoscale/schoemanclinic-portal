@@ -887,11 +887,12 @@ export function gpLetterEmail({ siteUrl, patientName, dateOfBirth }: Base & { pa
 }
 
 /**
- * A message a team member writes to a patient from Clinic Hub, sent through GoHighLevel. The text is
- * theirs, set out in the clinic's email page; nothing is added to it but the sign-off.
+ * A message a team member writes to a patient from Clinic Hub. The text is theirs, set out in the clinic's
+ * email page; nothing is added to it but the sign-off. `toPatient` false for someone in GoHighLevel who is
+ * not a patient, such as a lead. `preview` is what an inbox shows before the email is opened: the start of
+ * the message, unless given.
  */
-/** A message written by the clinic team. `toPatient` false for someone in GoHighLevel who is not a patient, such as a lead. */
-export function patientMessageEmail({ siteUrl, subject, body, toPatient = true }: Base & { subject: string; body: string; toPatient?: boolean }): EmailContent {
+export function patientMessageEmail({ siteUrl, subject, body, toPatient = true, preview }: Base & { subject: string; body: string; toPatient?: boolean; preview?: string }): EmailContent {
   const paragraphs = body
     .trim()
     .split(/\n{2,}/)
@@ -904,7 +905,7 @@ export function patientMessageEmail({ siteUrl, subject, body, toPatient = true }
     subject,
     html: renderEmail({
       siteUrl,
-      preheader: body.trim().slice(0, 120),
+      preheader: preview ?? body.trim().slice(0, 120),
       eyebrow: "From the clinic",
       title: { before: subject },
       body: paragraphs + paragraph(SIGN_OFF_HTML),

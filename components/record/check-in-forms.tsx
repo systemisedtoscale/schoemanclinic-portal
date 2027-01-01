@@ -7,6 +7,7 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Field } from "@/components/ui/field";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
+import { showSaved } from "@/components/ui/saved-notice";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cancelCheckIn, scheduleCheckIn, type CheckInState } from "@/lib/check-ins/actions";
@@ -19,7 +20,7 @@ export function ScheduleCheckIn({ patientId }: { patientId: string }) {
     <FormDialog
       label="Schedule a check-in"
       title="Schedule a check-in"
-      description="Your message is emailed to the patient on the day, with your name at the end. Their reply comes to the Patient inbox. If they use WhatsApp, a short note there says you are checking in, without your message."
+      description="Your message is emailed to the patient on the day, with your name at the end, or to their guardian if they have no email of their own. If they use WhatsApp, a short note there says you are checking in, without your message."
       submitLabel="Schedule"
       action={scheduleCheckIn}
     >
@@ -33,7 +34,7 @@ export function ScheduleCheckIn({ patientId }: { patientId: string }) {
           ))}
         </Select>
       </Field>
-      <Field required id={`${id}-body`} label="Message" hint="For example, how they are getting on with a new treatment. It cannot be edited once scheduled, but you can cancel it and write another.">
+      <Field required id={`${id}-body`} label="Message" hint="For example, ask how they are feeling since you last spoke. Leave out medicine names, results and diagnoses. It cannot be edited once scheduled, but you can cancel it and write another.">
         <Textarea id={`${id}-body`} name="body" required maxLength={CHECK_IN_MAX} rows={7} />
       </Field>
     </FormDialog>
@@ -41,7 +42,13 @@ export function ScheduleCheckIn({ patientId }: { patientId: string }) {
 }
 
 export function CancelCheckIn({ checkInId, day }: { checkInId: string; day: string }) {
-  const [state, action, pending] = useActionState<CheckInState, FormData>(cancelCheckIn, {});
+  const [state, action, pending] = useActionState<CheckInState, FormData>(async (previous, formData) => {
+    const path = window.location.pathname;
+    const next = await cancelCheckIn(previous, formData);
+    // The row loses its button, so the result shows at the top of the page.
+    if (next.saved) showSaved(next.saved, path);
+    return next;
+  }, {});
   return (
     <form action={action} className="flex flex-col items-end gap-2">
       <input type="hidden" name="id" value={checkInId} />
@@ -56,7 +63,7 @@ export function CancelCheckIn({ checkInId, day }: { checkInId: string; day: stri
 export function EditReferrer({ patientId, patient, source }: { patientId: string; patient: string; source: string }) {
   const id = useId();
   return (
-    <FormDialog label={patient || source ? "Change" : "Add who referred them"} ariaLabel="Change who referred this patient" title="Who referred this patient?" description="Seen by the clinic team only. The patient is not told." submitLabel="Save" action={saveReferrer}>
+    <FormDialog label={patient || source ? "Change" : "Add who referred them"} ariaLabel={patient || source ? "Change who referred them" : undefined} title="Who referred this patient?" description="Seen by the clinic team only. The patient is not told." submitLabel="Save" action={saveReferrer}>
       <input type="hidden" name="patientId" value={patientId} />
       <Field id={`${id}-patient`} label="Another patient" hint="Their clinic reference, or their full name.">
         <Input id={`${id}-patient`} name="patient" defaultValue={patient} maxLength={200} autoComplete="off" />

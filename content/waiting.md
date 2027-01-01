@@ -19,6 +19,8 @@ This is the one list of what we still need from you. Everything else in the know
 | 3 | The fee for the **60-minute follow-up** | So the follow-up can be booked and charged correctly | Reply |
 | 7 | **SignatureRx.** The connection with PCCA and SignatureRx, and each doctor's integration code (CloudRx is item 9) | A doctor cannot send a prescription from Clinic Hub until the codes are in | Base email B on the [Roadmap](/knowledge-base/roadmap#base-emails) |
 
+| 33 | **Your TDL profiles GS1 to GS13.** For each code: the name you use for it, the tests in it and the price to the patient | Clinic Hub can then offer each one, and the order reaches TDL under the right code | Reply with the list, or your "Complete TDL Blood Tests" document |
+
 ## After launch
 
 | # | What we need | Why | How |
@@ -39,7 +41,7 @@ This is the one list of what we still need from you. Everything else in the know
 | # | What | Where it stands |
 | --- | --- | --- |
 | 1 | Message wording | Settled; the reminders are switched on once patients have moved from Semble, so nobody is reminded twice |
-| 2 | TDL | SCHOEMAN account and QR request form agreed; waiting for TDL's Azure access, which George follows up |
+| 2 | TDL | SCHOEMAN account agreed. TDL takes electronic orders, with a printed or emailed request form it reviews first (31 December). George follows up the test account |
 | 5 | Clinic addresses | Harley Street, Wimbledon and Virtual are set under Booking settings |
 | 8 | AssemblyAI | Connected and tested (8 December) |
 | 16 | Supplements for your letters | The spreadsheet and discount codes are in (1 January 2027). You choose products from the list as you write a letter |

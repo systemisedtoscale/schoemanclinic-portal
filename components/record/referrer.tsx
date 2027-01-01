@@ -12,7 +12,7 @@ export function ReferrerSection({ patientId, referrals, onForm, canEdit }: { pat
       {referrals === null ? (
         <p className="type-small text-content-muted">The referrals could not be loaded. Refresh the page to try again.</p>
       ) : (
-        <div className="grid gap-6 rounded-card border border-surface-border bg-surface-raised p-5 sm:grid-cols-2">
+        <div className="grid gap-6 rounded-card border border-surface-border bg-surface-raised p-6 sm:grid-cols-2">
           <div className="flex flex-col items-start gap-3">
             <h3 className="type-eyebrow text-content-muted">Referred by</h3>
             <p className="type-body">

@@ -679,7 +679,7 @@ export default async function PatientRecordPage({
           {/* Reserved for continuous glucose monitors (Dr Schoeman, 29 December 2026): no device is connected yet. */}
           <div className="rounded-card border border-surface-border bg-surface-raised p-5">
             <p className="type-eyebrow text-content-muted">Continuous glucose monitor</p>
-            <p className="type-body mt-2">Not connected yet. When the clinic chooses a device, the patient&rsquo;s glucose readings will appear here beside their other results.</p>
+            <p className="type-body mt-2">Not connected yet. The clinic has chosen Lingo first, then FreeStyle Libre. Once their maker, Abbott, gives access, glucose readings will appear here beside the patient&rsquo;s other results.</p>
           </div>
         </section>
       {environment.length > 0 ? (

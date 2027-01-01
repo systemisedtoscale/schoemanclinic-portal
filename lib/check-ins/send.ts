@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { CHECK_IN_SUBJECT } from "@/lib/check-ins/constants";
+import { CHECK_IN_PREVIEW, CHECK_IN_SUBJECT } from "@/lib/check-ins/constants";
 import { patientMessageEmail } from "@/lib/email/templates/app";
 import { getSiteUrl } from "@/lib/env";
 import { notifyPatient } from "@/lib/notify/patient";
@@ -33,7 +33,7 @@ export async function sendCheckIns(budgetMs: number): Promise<{ sent: number; no
     const from = author.data?.full_name;
     const delivery = await notifyPatient(due.patient_id, {
       topic: "messages",
-      email: patientMessageEmail({ siteUrl, subject: CHECK_IN_SUBJECT, body: from ? `${due.body}\n\n${from}` : due.body }),
+      email: patientMessageEmail({ siteUrl, subject: CHECK_IN_SUBJECT, preview: CHECK_IN_PREVIEW, body: from ? `${due.body}\n\n${from}` : due.body }),
       whatsapp: `Hello ${firstName}, your clinician at The Schoeman Clinic is checking in to see how you are getting on. Please reply here or to our email, and the team will pass it on. For anything urgent, please call the clinic, or 999 in an emergency.`,
     });
     const sent = delivery.email === "sent";

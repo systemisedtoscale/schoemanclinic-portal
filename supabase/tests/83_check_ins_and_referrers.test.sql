@@ -10,6 +10,16 @@ begin
   set local role authenticated;
 end;
 $$;
+-- As the daily job calls it: the server's role with nobody signed in.
+create function pg_temp.become_server() returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('app.system_actor', '', true);
+  set local role service_role;
+end;
+$$;
+create temporary table check_in_ids (id uuid);
+grant select on check_in_ids to service_role;
 insert into public.patient_profiles (id, clinic_ref, first_name, last_name, date_of_birth) values
   ('d8300000-0000-4000-8000-000000000001', 'TEST-83A', 'Test', 'Checked', '1980-01-01'),
   ('d8300000-0000-4000-8000-000000000002', 'TEST-83B', 'Test', 'Referrer', '1980-01-01');
@@ -45,19 +55,26 @@ select results_eq($$ with c as (update public.patient_check_ins set cancelled_at
 select results_eq($$ with c as (update public.patient_check_ins set cancelled_at = null where body = 'Second' returning 1) select count(*)::int from c $$, $$ values (0) $$, 'for good');
 reset role;
 
-set local role service_role;
+select pg_temp.become_server();
 select is((select count(*)::int from public.claim_check_ins(20)), 0, 'nothing is due yet');
 reset role;
+update public.patient_check_ins set send_on = private.london_today() - 15 where patient_id = 'd8300000-0000-4000-8000-000000000001';
+select pg_temp.become_server();
+select is((select count(*)::int from public.claim_check_ins(20)), 0, 'more than two weeks late, it is not sent');
+reset role;
 update public.patient_check_ins set send_on = private.london_today() where patient_id = 'd8300000-0000-4000-8000-000000000001';
-set local role service_role;
+insert into check_in_ids select id from public.patient_check_ins where body = 'How are you?';
+select pg_temp.become_server();
 select results_eq($$ select body from public.claim_check_ins(20) $$, $$ values ('How are you?') $$, 'on the day it is taken, and the cancelled one is not');
 select is((select count(*)::int from public.claim_check_ins(20)), 0, 'once only');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000001');
 select results_eq($$ with c as (update public.patient_check_ins set cancelled_at = now() where body = 'How are you?' returning 1) select count(*)::int from c $$, $$ values (0) $$, 'too late to cancel');
 reset role;
-select public.finish_check_in(id, false) from public.patient_check_ins where body = 'How are you?';
-select public.finish_check_in(id, true) from public.patient_check_ins where body = 'How are you?';
+select pg_temp.become_server();
+select lives_ok($$ select public.finish_check_in(id, false) from check_in_ids $$, 'the server records the outcome');
+select public.finish_check_in(id, true) from check_in_ids;
+reset role;
 select is((select sent from public.patient_check_ins where body = 'How are you?'), false, 'the first outcome stands');
 
 -- Referrers -------------------------------------------------------------------------------------------------------
