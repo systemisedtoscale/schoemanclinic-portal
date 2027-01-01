@@ -13,7 +13,8 @@ import { createClient } from "@/lib/supabase/server";
  * 20261210120000_document_signatures.sql, 20261212120000_cloudrx.sql and
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
- * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108120000_staff_two_factor.sql, 20270108130000_before_visits_and_staff_activity.sql, 20270109120000_inbox_junk_handler_social.sql, 20270110120000_supplement_list.sql, 20270112120000_contact_speciality.sql, 20270113120000_referral_letters.sql), typed here until
+ * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108120000_staff_two_factor.sql, 20270108130000_before_visits_and_staff_activity.sql, 20270109120000_inbox_junk_handler_social.sql, 20270110120000_supplement_list.sql, 20270112120000_contact_speciality.sql, 20270113120000_referral_letters.sql,
+ * 20270120120000_appointment_changes.sql, 20270121120000_waiting_list.sql, 20270122120000_follow_up_reminders.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -147,9 +148,117 @@ type ChatFunctions = {
   record_chat_mention_email: { Args: { _user: string; _through: string }; Returns: undefined };
 };
 
+/** The admin lists (20270120120000_appointment_changes.sql, 20270121120000_waiting_list.sql, 20270122120000_follow_up_reminders.sql). */
+type WaitingDetails = {
+  clinician_id: string | null;
+  format: AppointmentFormat | null;
+  wants: string;
+  priority: string;
+  duration_min: number | null;
+  comment: string | null;
+};
+type WaitingProgress = {
+  contacted_on: string | null;
+  offered_starts_at: string | null;
+  offered_clinician_id: string | null;
+  response: string | null;
+  closed_at: string | null;
+  closed_reason: string | null;
+};
+type ChangeOfficeColumns = { reason: string | null; contacted_on: string | null; comment: string | null; archived_at: string | null };
+type AdminListTables = {
+  waiting_list: {
+    Row: WaitingDetails & WaitingProgress & { id: string; patient_id: string; appointment_id: string | null; added_by: string; created_at: string; updated_at: string };
+    Insert: WaitingDetails & { patient_id: string; appointment_id: string | null };
+    Update: Partial<WaitingDetails & WaitingProgress>;
+    Relationships: [];
+  };
+  appointment_changes: {
+    Row: ChangeOfficeColumns & {
+      id: string;
+      appointment_id: string;
+      patient_id: string;
+      kind: string;
+      from_starts_at: string;
+      from_clinician_id: string | null;
+      to_starts_at: string | null;
+      to_clinician_id: string | null;
+      changed_by: string | null;
+      changed_at: string;
+      updated_at: string;
+    };
+    Insert: never;
+    Update: Partial<ChangeOfficeColumns>;
+    Relationships: [];
+  };
+};
+type AdminListFunctions = {
+  cancel_appointment: { Args: { _appointment: string; _reason?: string | null }; Returns: undefined };
+  appointment_change_list: {
+    Args: Record<PropertyKey, never>;
+    Returns: (ChangeOfficeColumns & {
+      id: string;
+      appointment_id: string;
+      patient_id: string;
+      patient_name: string;
+      kind: string;
+      appointment_type: string;
+      duration_min: number;
+      format: AppointmentFormat | null;
+      from_starts_at: string;
+      from_clinician_id: string | null;
+      to_starts_at: string | null;
+      to_clinician_id: string | null;
+      changed_at: string;
+      changed_by_name: string | null;
+      next_starts_at: string | null;
+      next_type: string | null;
+    })[];
+  };
+  open_waiting_list: {
+    Args: Record<PropertyKey, never>;
+    Returns: (WaitingDetails & Omit<WaitingProgress, "closed_at" | "closed_reason"> & {
+      id: string;
+      patient_id: string;
+      patient_name: string;
+      appointment_id: string | null;
+      current_status: Pub["Enums"]["appt_status"] | null;
+      current_starts_at: string | null;
+      current_type: string | null;
+      current_clinician_id: string | null;
+      current_format: AppointmentFormat | null;
+      bloods_in: boolean | null;
+      created_at: string;
+    })[];
+  };
+  follow_up_reminder_list: {
+    Args: Record<PropertyKey, never>;
+    Returns: {
+      appointment_id: string;
+      patient_id: string;
+      patient_name: string;
+      last_seen_at: string;
+      last_type: string;
+      clinician_id: string | null;
+      due_on: string | null;
+      owner_id: string | null;
+      first_reminder_on: string | null;
+      second_reminder_on: string | null;
+      outcome: string | null;
+      comment: string | null;
+      next_starts_at: string | null;
+    }[];
+  };
+  set_follow_up_reminder: {
+    Args: { _appointment: string; _owner: string | null; _first: string | null; _second: string | null; _outcome: string | null; _comment: string | null };
+    Returns: undefined;
+  };
+  log_admin_lists_view: { Args: Record<PropertyKey, never>; Returns: undefined };
+};
+
 export type PendingDatabase = Omit<Database, "public"> & {
   public: Omit<Pub, "Tables" | "Functions"> & {
-    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments" | "appointment_types" | "clinical_notes" | "patient_registrations"> & ChatTables & {
+    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments" | "appointment_types" | "clinical_notes" | "patient_registrations"> & ChatTables & AdminListTables & {
       patient_registrations: {
         Row: Omit<Tables["patient_registrations"]["Row"], "already_tried"> & {
           already_tried: string | null;
@@ -423,7 +532,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: [];
       };
     };
-    Functions: Omit<Pub["Functions"], "book_appointment" | "book_online" | "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & {
+    Functions: Omit<Pub["Functions"], "cancel_appointment" | "book_appointment" | "book_online" | "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & AdminListFunctions & {
       book_appointment: { Args: { _patient: string; _staff: string; _type: string; _starts_at: string; _location?: string | null; _format?: AppointmentFormat | null; _subtype?: string | null }; Returns: string };
       book_online: {
         Args: { _type: string; _staff: string; _starts_at: string; _location: string | null; _first_name: string; _last_name: string; _date_of_birth: string; _email: string; _phone: string; _format?: AppointmentFormat | null; _subtype?: string | null };
