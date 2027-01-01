@@ -63,6 +63,8 @@ as $$
   where o.id = _order
     and o.barcode is not null
     and o.refunded_at is null
+    -- Home kits wait until TDL has said how it takes them: the message and the form do not say one is needed.
+    and o.route is distinct from 'tdl_kit'
     and o.status in ('paid', 'sample_taken')
     and b.name ~* 'tdl|doctors laboratory';
 $$;
@@ -157,7 +159,7 @@ as $$
   join public.lab_panels l on l.id = o.panel_id and l.send_to_tdl
   join public.lab_partners b on b.id = o.lab_partner_id and b.name ~* 'tdl|doctors laboratory'
   left join public.tdl_order_messages m on m.lab_order_id = o.id
-  where o.status in ('paid', 'sample_taken') and o.refunded_at is null
+  where o.status in ('paid', 'sample_taken') and o.refunded_at is null and o.route is distinct from 'tdl_kit'
     and (
       (m.lab_order_id is null and o.paid_at > now() - interval '3 days')
       or (m.attempts < 5 and (m.status = 'failed' or (m.status = 'sending' and m.claimed_at < now() - interval '10 minutes')))

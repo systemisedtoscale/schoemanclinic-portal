@@ -29,7 +29,7 @@ function Prompt({ patientId, prompt }: { patientId: string; prompt: ReferralProm
       <div className="flex flex-col items-end gap-2">
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm">
-            <Link href={`/clinic/patients/${patientId}/letters?kind=referral&prompt=${prompt.id}`} aria-label={`Start a referral letter to ${label}`}>
+            <Link href={`/clinic/patients/${patientId}/letters?kind=referral&prompt=${prompt.id}`} aria-label={`Start the letter to ${label}`}>
               Start the letter
             </Link>
           </Button>

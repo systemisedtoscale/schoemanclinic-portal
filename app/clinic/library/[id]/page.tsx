@@ -66,7 +66,7 @@ export default async function LibraryDocumentPage({ params }: { params: Promise<
           <ul className="type-small flex flex-col gap-1">
             {(history?.data ?? []).map((v) => (
               <li key={v.id}>
-                <Link href={`/clinic/library/versions/${v.id}`}>Version {v.version_no}</Link>
+                <Link href={`/clinic/library/versions/${v.id}`} className="underline underline-offset-4">Version {v.version_no}</Link>
                 <span className="text-content-muted">
                   {" "}
                   by {names.get(v.added_by) ?? "a colleague"}

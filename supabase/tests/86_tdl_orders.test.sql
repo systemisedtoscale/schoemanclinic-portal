@@ -27,14 +27,15 @@ insert into public.lab_panels (id, lab_partner_id, code, name, price_pence, tube
   ('f8600000-0000-4000-8000-000000000001', 'e8600000-0000-4000-8000-000000000001', 'T86-1', 'For TDL', 100, '1 gold', true),
   ('f8600000-0000-4000-8000-000000000002', 'e8600000-0000-4000-8000-000000000001', 'T86-2', 'Not marked', 100, null, false),
   ('f8600000-0000-4000-8000-000000000003', 'e8600000-0000-4000-8000-000000000002', 'T86-3', 'Another lab', 100, null, true);
-insert into public.lab_orders (id, order_ref, patient_id, panel_id, lab_partner_id, ordered_by, price_pence, status, barcode, paid_at)
-select v.id::uuid, v.ref, v.patient::uuid, v.panel::uuid, v.partner::uuid, (select id from public.staff_profiles where user_id = 'a0000000-0000-4000-8000-000000000001'), 100, v.status::public.order_status, v.barcode, v.paid
+insert into public.lab_orders (id, order_ref, patient_id, panel_id, lab_partner_id, ordered_by, price_pence, status, barcode, paid_at, route)
+select v.id::uuid, v.ref, v.patient::uuid, v.panel::uuid, v.partner::uuid, (select id from public.staff_profiles where user_id = 'a0000000-0000-4000-8000-000000000001'), 100, v.status::public.order_status, v.barcode, v.paid, case when v.ref = 'T86-K' then 'tdl_kit' else 'tdl_site' end::public.order_route
 from (values
   ('b8600000-0000-4000-8000-000000000001', 'T86-A', 'd0000000-0000-4000-8000-000000000001', 'f8600000-0000-4000-8000-000000000001', 'e8600000-0000-4000-8000-000000000001', 'paid', 'SCH-8600001', now()),
   ('b8600000-0000-4000-8000-000000000002', 'T86-B', 'd0000000-0000-4000-8000-000000000001', 'f8600000-0000-4000-8000-000000000001', 'e8600000-0000-4000-8000-000000000001', 'sent_to_patient', null, null),
   ('b8600000-0000-4000-8000-000000000003', 'T86-C', 'd0000000-0000-4000-8000-000000000001', 'f8600000-0000-4000-8000-000000000002', 'e8600000-0000-4000-8000-000000000001', 'paid', 'SCH-8600003', now()),
   ('b8600000-0000-4000-8000-000000000004', 'T86-D', 'd0000000-0000-4000-8000-000000000001', 'f8600000-0000-4000-8000-000000000003', 'e8600000-0000-4000-8000-000000000002', 'paid', 'SCH-8600004', now()),
-  ('b8600000-0000-4000-8000-000000000005', 'T86-E', 'd8600000-0000-4000-8000-000000000002', 'f8600000-0000-4000-8000-000000000001', 'e8600000-0000-4000-8000-000000000001', 'paid', 'SCH-8600005', now() - interval '9 days')
+  ('b8600000-0000-4000-8000-000000000005', 'T86-E', 'd8600000-0000-4000-8000-000000000002', 'f8600000-0000-4000-8000-000000000001', 'e8600000-0000-4000-8000-000000000001', 'paid', 'SCH-8600005', now() - interval '9 days'),
+  ('b8600000-0000-4000-8000-000000000006', 'T86-K', 'd0000000-0000-4000-8000-000000000001', 'f8600000-0000-4000-8000-000000000001', 'e8600000-0000-4000-8000-000000000001', 'paid', 'SCH-8600006', now())
 ) v(id, ref, patient, panel, partner, status, barcode, paid);
 update public.lab_orders set clinical_notes = 'For the team only' where id in ('b8600000-0000-4000-8000-000000000001', 'b8600000-0000-4000-8000-000000000005');
 
@@ -56,6 +57,7 @@ select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-
 select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-8000-000000000002')), 0, 'never before payment');
 select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-8000-000000000003')), 0, 'never for a panel not marked');
 select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-8000-000000000004')), 0, 'never for another lab');
+select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-8000-000000000006')) + (select count(*)::int from public.tdl_orders_to_send() where lab_order_id = 'b8600000-0000-4000-8000-000000000006'), 0, 'nor a home kit yet');
 select lives_ok($$ select public.finish_tdl_order('b8600000-0000-4000-8000-000000000001', 'upload') $$, 'a failure is recorded');
 select is((select count(*)::int from public.tdl_orders_to_send() where lab_order_id = 'b8600000-0000-4000-8000-000000000001'), 1, 'and tried again');
 select is((select count(*)::int from public.claim_tdl_order('b8600000-0000-4000-8000-000000000001')), 1, 'taken again after a failure');

@@ -151,8 +151,9 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
               <li key={p.id} className="px-4 py-3">
                 <span className="type-value block">
                   {p.link ? (
-                    <a href={p.link} target="_blank" rel="noopener noreferrer">
+                    <a href={p.link} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
                       {p.title}
+                      <span className="sr-only"> (opens in a new tab)</span>
                     </a>
                   ) : (
                     p.title

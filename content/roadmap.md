@@ -134,7 +134,8 @@ We made these choices to keep moving. Each is built as described. If one is wron
 
 | What | Waiting for |
 | --- | --- |
-| Send the electronic order, or the home-kit request, to TDL | Built (1 January 2027). TDL sets up its test account |
+| Send the electronic order to TDL | Built (1 January 2027). TDL sets up its test account |
+| Send the home-kit request to TDL | TDL's answer on how it takes one |
 | The request form as a printable PDF with the barcode | Built (1 January 2027). TDL approves it |
 | Match a lab's results to the order by its barcode, and check nothing is missing | TDL returning results with our barcode |
 | Bring over patients already in Semble | The clinic deciding when to switch |

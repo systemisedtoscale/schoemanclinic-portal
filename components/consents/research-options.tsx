@@ -52,7 +52,7 @@ export function RecordResearchChoice({ patientId, offered }: { patientId: string
   return (
     <FormDialog
       label="Record their choice"
-      ariaLabel="Record the patient's research choice"
+      ariaLabel="Record their choice about research"
       title="Research choice"
       description="Record what the patient told you in person, after reading them the options. Your name and the date are kept with it. The patient is not sent a message, and can change it on their privacy page."
       submitLabel="Record choice"

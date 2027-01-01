@@ -74,7 +74,7 @@ export type OrderSummary = {
   refundedAt: string | null;
   createdAt: string;
   panelName: string;
-  /** Its panel is one TDL knows, so it has an electronic order and a request form. */
+  /** Its panel is one TDL knows and it is not a home kit, so it has an electronic order and a request form. */
   toTdl: boolean;
   patientId: string;
   patientName: string;
@@ -115,7 +115,7 @@ function toSummary(r: SummaryRow): OrderSummary {
     refundedAt: r.refunded_at,
     createdAt: r.created_at,
     panelName: r.panel.name,
-    toTdl: r.panel.send_to_tdl,
+    toTdl: r.panel.send_to_tdl && r.route !== "tdl_kit",
     patientId: r.patient_id,
     patientName: r.patient ? `${r.patient.first_name} ${r.patient.last_name}` : "",
     clinicRef: r.patient?.clinic_ref ?? "",

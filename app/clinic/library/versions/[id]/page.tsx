@@ -104,7 +104,7 @@ export default async function LibraryVersionPage({ params }: { params: Promise<{
               <p className="type-body">
                 {current ? (
                   <>
-                    The team reads <Link href={`/clinic/library/${current.id}`}>version {current.version_no}</Link> until you approve this one. Every version is kept.
+                    The team reads <Link href={`/clinic/library/${current.id}`} className="underline underline-offset-4">version {current.version_no}</Link> until you approve this one. Every version is kept.
                   </>
                 ) : (
                   "Nobody else on the team can read this until you approve it."
@@ -120,7 +120,7 @@ export default async function LibraryVersionPage({ params }: { params: Promise<{
               ) : null}
               <p className="type-body">
                 {HIDDEN.test(version.body) ? "Some lines, such as link or footnote notes, do not show in the laid-out text. " : ""}
-                <a href="#exact-text">The exact text</a>, as it is kept and as the assistant reads it, is at the foot of this page.
+                <a href="#exact-text" className="underline underline-offset-4">The exact text</a>, as it is kept and as the assistant reads it, is at the foot of this page.
               </p>
               <p className="type-small text-content-muted">
                 Once approved, the team can read it but is offered no download, export or print. This deters copying. It cannot stop a screenshot, or someone selecting the text and copying it.
