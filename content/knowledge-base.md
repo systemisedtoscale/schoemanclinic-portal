@@ -935,3 +935,10 @@ The clinic answered the rest on 11 November. Those answers are under Decisions a
   - **Before each visit**, on the Admin pipeline: visits in the next 14 days with a consent form, photo ID check, bloods, results or payment still missing.
   - **The team's activity**, for admins, on the Activity page: each person's last sign-in, last action on a record, and how many today and in the last seven days. It covers work in Clinic Hub only, not calls or emails.
   - **Recording a call** has its own button on the patient's record, and the microphone is no longer blocked after moving between pages.
+
+- **From Dr Schoeman's requests of 1 January 2027:**
+  - **Junk in the patient inbox.** A PA or admin moves a conversation to Junk: it leaves the inbox and the unread count for the whole team, and stays in Junk if the person writes again. It can be moved back at any time. Nothing is deleted, in Clinic Hub or in GoHighLevel. This replaces "Dismissed contacts" and now works for patients' conversations too. Someone in Junk who becomes a patient comes back to the inbox.
+  - **Handled by.** A PA or admin names the team member handling a conversation, and the inbox shows it to everyone who can read the conversation. Each change is kept in the activity log with who made it.
+  - **Facebook and Instagram messages** are shown only to someone who is both a doctor and an admin. Until now, everyone on the team could read a patient's, and PAs and admins could read everyone else's. The database applies the rule, so it holds on every screen. It does not change who can read them in GoHighLevel itself.
+  - **The supplement list**, under Clinical: name, brand, what it is for, supplier, link and discount code. The whole team reads it; doctors and admins keep it. A product is taken off the list, never deleted.
+  - **Supplement links in letters.** The doctor chooses products from the list while writing a letter. Each name links to its supplier, with the clinic's discount code under it, in the letter and its PDF. Nothing is added automatically, only secure (https) links are allowed, and a signed letter keeps the details it was signed with.
