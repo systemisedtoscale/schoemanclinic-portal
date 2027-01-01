@@ -102,7 +102,8 @@ async function storeThread(contactId: string, m: GhlMessage, known: Set<string>,
       direction: direction ?? "inbound",
       known: direction !== null,
       subject: email?.subject || null,
-      body: htmlToText(email?.body || m.body),
+      // The message's own text stands in only for a single email: in a thread it may be someone else's words.
+      body: htmlToText(email?.body || (m.emailIds.length === 1 ? m.body : "")),
       from,
       sent_at: email?.dateAdded ?? m.dateAdded,
     });
@@ -182,6 +183,8 @@ export async function syncContact(contactId: string, options: { force?: boolean;
 
     let added = 0;
     const conversations = await contactConversations(contactId);
+    // Unfinished until the very end: if anything fails or is cut short, the regular check comes back to them.
+    await admin.rpc("save_ghl_backfill", { _contact: contactId, _backfill: backfill, _complete: false });
     let problem: unknown = null;
     for (const conversationId of conversations) {
       // The newest page every time, for what arrived since the last run.
@@ -316,15 +319,20 @@ export async function checkEmails(budgetMs: number): Promise<boolean> {
       const listed = new Map(page.messages.flatMap((m) => [m.id, ...m.emailIds].map((id) => [id, m] as const)));
       for (const id of next.message_ids) {
         if (Date.now() >= deadline) break;
-        const message = listed.get(id) ?? (await messageById(id, next.conversation));
-        if (message && message.emailIds.length > 1) {
-          const { data: here } = await admin.rpc("known_ghl_messages", { _ids: [message.id, ...message.emailIds] });
-          found += await storeThread(next.contact, message, new Set(here ?? []), null);
-          // Done with, even if GoHighLevel could not say which way it went: it stays as it is.
-          answers.push({ id, direction: null });
-        } else {
-          const email = message?.emailIds[0] ?? (message ? null : id);
-          answers.push({ id, direction: message?.direction ?? (email ? ((await emailMessage(email))?.direction ?? null) : null) });
+        try {
+          const message = listed.get(id) ?? (await messageById(id, next.conversation));
+          if (message && message.emailIds.length > 1) {
+            const { data: here } = await admin.rpc("known_ghl_messages", { _ids: [message.id, ...message.emailIds] });
+            found += await storeThread(next.contact, message, new Set(here ?? []), null);
+            // Done with, even if GoHighLevel could not say which way it went: it stays as it is.
+            answers.push({ id, direction: null });
+          } else {
+            const email = message?.emailIds[0] ?? (message ? null : id);
+            answers.push({ id, direction: message?.direction ?? (email ? ((await emailMessage(email))?.direction ?? null) : null) });
+          }
+        } catch (error) {
+          // One that fails is asked about again next time; the others still are now.
+          if (isRefused(error)) throw error;
         }
       }
     } catch (error) {

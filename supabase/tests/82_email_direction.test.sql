@@ -43,6 +43,18 @@ select throws_ok($$ select public.confirm_email_directions('[]') $$, '42501', nu
 reset role;
 select ok(not has_function_privilege('anon', 'public.confirm_email_directions(jsonb)', 'execute'), 'nor can anyone signed out');
 
+-- A reply copied after the conversation was last read still shows as unread.
+select pg_temp.become('a0000000-0000-4000-8000-000000000006');
+select lives_ok($$ select public.mark_contact_messages_read('ghl_lead_82') $$, 'the conversation is read');
+select is((select unread from public.contact_conversations(false) where ghl_contact_id = 'ghl_lead_82'), 0, 'and nothing is unread');
+reset role;
+select pg_temp.become_server();
+select is(public.store_ghl_email_thread('ghl_lead_82', 'x', format('[{"id":"late","known":true,"conversation":"c82","channel":"email","direction":"inbound","body":"Late","sent_at":"%s"}]', now() - interval '2 hours')::jsonb), 1, 'a reply from before then arrives late');
+reset role;
+select pg_temp.become('a0000000-0000-4000-8000-000000000006');
+select is((select unread from public.contact_conversations(false) where ghl_contact_id = 'ghl_lead_82'), 1, 'and is unread');
+reset role;
+
 -- A thread: the clinic wrote first and the patient replied. Only the first was copied, as received.
 select pg_temp.become_server();
 select is(public.store_ghl_messages('ghl_thread_82', format('[{"id":"t1","conversation":"c83","channel":"email","direction":"inbound","subject":"Your plan","body":"From the clinic","sent_at":"%1$s"},

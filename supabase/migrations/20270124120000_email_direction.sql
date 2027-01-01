@@ -91,6 +91,8 @@ declare
   old public.patient_messages;
   same jsonb;
   added integer;
+  fresh text[];
+  since timestamptz;
 begin
   if jsonb_typeof(coalesce(_emails, '[]'::jsonb)) <> 'array' then
     raise exception 'That is not a list of emails.' using errcode = '22023';
@@ -115,7 +117,19 @@ begin
       update public.patient_messages m set direction_checked_at = now() where m.id = old.id;
     end if;
   end if;
+  select array_agg(e ->> 'id') into fresh from jsonb_array_elements(_emails) e
+  where not exists (select 1 from public.patient_messages x where x.ghl_message_id = e ->> 'id');
   added := private.store_ghl_messages(_contact, _emails);
+  -- An email copied late may be older than the last time someone read the conversation. It counts as
+  -- unread for them all the same, if it was received in the last 30 days.
+  select min(m.sent_at) into since from public.patient_messages m
+  where m.ghl_message_id = any (fresh) and m.direction = 'inbound' and m.sent_at > now() - interval '30 days';
+  if since is not null then
+    update public.patient_message_reads r set read_at = since - interval '1 millisecond'
+    where r.read_at >= since and r.patient_id = (select p.id from public.patient_profiles p where p.ghl_contact_id = _contact);
+    update public.contact_message_reads r set read_at = since - interval '1 millisecond'
+    where r.read_at >= since and r.ghl_contact_id = _contact;
+  end if;
   perform private.confirm_email_directions(
     (select jsonb_agg(jsonb_build_object('id', e ->> 'id', 'direction', e ->> 'direction')) from jsonb_array_elements(_emails) e where (e ->> 'known')::boolean));
   return added;
