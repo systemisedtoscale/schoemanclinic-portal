@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 
 import type { Database } from "@/lib/database.types";
+import { twoFactorState, type TwoFactorState } from "@/lib/auth/two-factor";
 import { createClient } from "@/lib/supabase/server";
 
 type AppRole = Database["public"]["Enums"]["app_role"];
@@ -21,6 +22,11 @@ export type CurrentUser = {
   /** Holds the patient role, or is a verified guardian of a patient. */
   hasPatientView: boolean;
   isSuspended: boolean;
+  /**
+   * Anything but "ok" is a team member who still has to enter, or set up, their app's code. Until then
+   * they hold no roles here, so every screen and server action refuses them.
+   */
+  twoFactor: TwoFactorState;
 };
 
 /**
@@ -40,7 +46,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     supabase.rpc("get_my_patient_record"),
   ]);
 
-  const roleList = (roles.data ?? []).map((row) => row.role);
+  const held = (roles.data ?? []).map((row) => row.role);
+  const twoFactor = held.some((role) => STAFF_ROLES.includes(role)) ? await twoFactorState(supabase, user) : "ok";
+  const roleList = twoFactor === "ok" ? held : [];
 
   return {
     id: user.id,
@@ -50,14 +58,16 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     roles: roleList,
     isStaff: roleList.some((role) => STAFF_ROLES.includes(role)),
     isAdmin: roleList.includes("admin"),
-    hasPatientView: (records.data ?? []).length > 0,
+    hasPatientView: twoFactor === "ok" && (records.data ?? []).length > 0,
     isSuspended: profile.data?.status === "suspended",
+    twoFactor,
   };
 });
 
 /** Where a person lands after signing in. Null means they have no area to go to. */
-export function homePathFor(user: CurrentUser): "/clinic" | "/portal" | null {
+export function homePathFor(user: CurrentUser): "/clinic" | "/portal" | "/two-factor" | null {
   if (user.isSuspended) return null;
+  if (user.twoFactor !== "ok") return "/two-factor";
   if (user.isStaff) return "/clinic";
   if (user.hasPatientView) return "/portal";
   return null;

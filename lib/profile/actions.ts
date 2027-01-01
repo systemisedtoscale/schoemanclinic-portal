@@ -12,6 +12,9 @@ import { hasDeclinedWhatsApp } from "@/lib/data/profile";
 import { BASE_CHANNELS, defaultFor, GHL_CHANNELS, NOTIFICATION_TOPICS } from "@/lib/profile/notification-options";
 import { bytesMatchType, IMAGE_TYPES } from "@/lib/profile/image-check";
 import { readPicture } from "@/lib/pdf/writer";
+import { createClient as createPlainClient } from "@supabase/supabase-js";
+
+import { getPublicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
 /** What a profile form hands back. `saved` is the confirmation to show. */
@@ -24,6 +27,21 @@ async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user || user.isSuspended) redirect("/login");
   return user;
+}
+
+/**
+ * Checks the current password without touching the open session: signing in again on it would drop the
+ * two-factor step already passed. The extra session made by the check is ended at once.
+ */
+async function checkPassword(email: string, password: string): Promise<"right" | "wrong" | "later"> {
+  const env = getPublicEnv();
+  const plain = createPlainClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { error } = await plain.auth.signInWithPassword({ email, password });
+  if (error) return error.status === 429 ? "later" : "wrong";
+  await plain.auth.signOut({ scope: "local" });
+  return "right";
 }
 
 function refreshScreens() {
@@ -162,8 +180,8 @@ export async function changePassword(_state: ProfileFormState, formData: FormDat
 
   const supabase = await createClient();
   // The current password is checked again, so an unattended screen cannot change it.
-  const check = await supabase.auth.signInWithPassword({ email: user.email, password: parsed.data.current });
-  if (check.error) return { error: check.error.status === 429 ? TRY_LATER : "Your current password is not right." };
+  const check = await checkPassword(user.email, parsed.data.current);
+  if (check !== "right") return { error: check === "later" ? TRY_LATER : "Your current password is not right." };
 
   const { error } = await supabase.auth.updateUser({ password: parsed.data.next });
   if (error) {
@@ -198,8 +216,8 @@ export async function requestEmailChange(_state: ProfileFormState, formData: For
   if (!(await allowAuthAttempt("email-change", user.email))) return { error: TRY_LATER };
 
   const supabase = await createClient();
-  const check = await supabase.auth.signInWithPassword({ email: user.email, password: parsed.data.password });
-  if (check.error) return { error: check.error.status === 429 ? TRY_LATER : "Your current password is not right." };
+  const check = await checkPassword(user.email, parsed.data.password);
+  if (check !== "right") return { error: check === "later" ? TRY_LATER : "Your current password is not right." };
 
   const { error } = await supabase.auth.updateUser({ email: parsed.data.email });
   // The reply is the same whether or not the address is already in use, so this form cannot

@@ -29,7 +29,7 @@ const TRY_LATER = "Too many attempts. Please wait a few minutes and try again.";
 
 /** Sets which session limits apply. Staff limits win for someone who is also a patient. */
 async function recordSessionKind(user: CurrentUser): Promise<void> {
-  await startSessionCookies(user.id, user.isStaff ? "staff" : "patient");
+  await startSessionCookies(user.id, user.isStaff || user.twoFactor !== "ok" ? "staff" : "patient");
 }
 
 export async function signIn(_state: AuthFormState, formData: FormData): Promise<AuthFormState> {
