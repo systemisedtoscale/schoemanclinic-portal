@@ -17,10 +17,8 @@ select ok(not has_table_privilege('authenticated', 'public.environment_readings'
 select ok(not has_function_privilege('authenticated', 'public.save_environment_reading(uuid, date, jsonb)', 'execute'), 'nor through the function');
 select ok(not has_function_privilege('anon', 'public.panel_latest_marker(text, numeric, numeric)', 'execute'), 'nobody signed out looks across patients');
 
--- The library: doctors and admins keep it, the team reads it, patients see nothing.
-select pg_temp.become('a0000000-0000-4000-8000-000000000001');
-select lives_ok($$ insert into public.library_documents (title, kind, body, added_by) values ('Fictional protocol', 'protocol', 'Start low, go slow.', 'b0000000-0000-4000-8000-000000000001') $$, 'a doctor adds to the library');
-reset role;
+-- The library: the team reads what is approved, patients see nothing. Adding and approving are in test 84.
+insert into public.library_documents (title, kind, body, added_by) values ('Fictional protocol', 'protocol', 'Start low, go slow.', 'b0000000-0000-4000-8000-000000000001');
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
 select is((select count(*)::int from public.library_documents where title = 'Fictional protocol'), 1, 'a PA reads it');
 select throws_ok($$ insert into public.library_documents (title, kind, body, added_by) values ('x', 'protocol', 'y', 'b0000000-0000-4000-8000-000000000003') $$, '42501', null, 'a PA cannot add to it');

@@ -5,6 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { sendAppointmentReminders } from "@/lib/booking/reminders";
 import { makeMissingVideoLinks } from "@/lib/booking/video-links";
 import { remindUncheckedOnlineBookings } from "@/lib/booking/unchecked";
+import { sendCheckIns } from "@/lib/check-ins/send";
 import { sendFeedbackSurveys } from "@/lib/feedback/send";
 import { purgeLabFiles } from "@/lib/labs/retention";
 import { chaseUnpaidOrders } from "@/lib/orders/chase";
@@ -16,6 +17,7 @@ import { syncEnvironment, type TodayForecast } from "@/lib/environment/sync";
 import { refreshRecentAdminNotes } from "@/lib/ghl/admin-note";
 import { emailUnreadMentions } from "@/lib/messages/mention-emails";
 import { collectTdlResults } from "@/lib/labs/tdl-feed";
+import { sendWaitingTdlOrders } from "@/lib/labs/tdl-orders";
 
 // A daily run can read many wearables; Vercel allows up to a minute on this plan.
 export const maxDuration = 60;
@@ -34,7 +36,8 @@ function sameValue(a: string, b: string): boolean {
  * for and closes those left for 30 days (lib/orders/chase.ts), and reminds the team of online bookings nobody has checked
  * (lib/booking/unchecked.ts). It also sends the reminders before appointments and tells the team when bloods are
  * still missing (lib/booking/reminders.ts), and makes the joining link of any coming video appointment that has
- * none (lib/booking/video-links.ts).
+ * none (lib/booking/video-links.ts), and sends the check-in messages clinicians wrote for today (lib/check-ins/send.ts),
+ * and sends TDL any paid blood test order that has not reached them (lib/labs/tdl-orders.ts).
  * One job does all of it, to stay within the plan's number of cron jobs; a failure in one does not stop
  * the others. Without CRON_SECRET it does nothing.
  */
@@ -43,7 +46,7 @@ export async function GET(request: NextRequest) {
   if (!secret || secret.length < 32) return new NextResponse(null, { status: 404 });
   if (!sameValue(request.headers.get("authorization") ?? "", `Bearer ${secret}`)) return new NextResponse(null, { status: 401 });
 
-  const [reminders, feedback, labs, wearables, orders, online, appointments, videoLinks, ghl] = await Promise.allSettled([
+  const [reminders, feedback, labs, wearables, orders, online, appointments, videoLinks, checkIns, tdlOrders, ghl] = await Promise.allSettled([
     sendRunOutReminders(),
     sendFeedbackSurveys(),
     purgeLabFiles(),
@@ -52,6 +55,8 @@ export async function GET(request: NextRequest) {
     remindUncheckedOnlineBookings(),
     sendAppointmentReminders(),
     makeMissingVideoLinks({ budgetMs: 15_000 }),
+    sendCheckIns(20_000),
+    sendWaitingTdlOrders(22_000),
     // The day's catch-up; the full history import goes a step further once everything else is done.
     mirrorRecent({ scan: 100, budgetMs: 20_000 }),
   ]);
@@ -78,6 +83,8 @@ export async function GET(request: NextRequest) {
   if (online.status === "rejected") console.error("Online booking reminder run failed.");
   if (appointments.status === "rejected") console.error("Appointment reminder run failed.");
   if (videoLinks.status === "rejected") console.error("Video link run failed.");
+  if (tdlOrders.status === "rejected") console.error("TDL order run failed.");
+  if (checkIns.status === "rejected") console.error("Check-in run failed.");
   // A daily catch-up of GoHighLevel conversations, for a day nobody had Clinic Hub open.
   if (ghl.status === "rejected") console.error("GoHighLevel mirror run failed.");
   const body = {
@@ -90,6 +97,8 @@ export async function GET(request: NextRequest) {
     online: online.status === "fulfilled" ? online.value : null,
     appointments: appointments.status === "fulfilled" ? appointments.value : null,
     videoLinks: videoLinks.status === "fulfilled" ? videoLinks.value : null,
+    checkIns: checkIns.status === "fulfilled" ? checkIns.value : null,
+    tdlOrders: tdlOrders.status === "fulfilled" ? tdlOrders.value : null,
     ghlMessages: ghl.status === "fulfilled" ? ghl.value : null,
     ghlImported: imported,
     environmentAreas: environment,
@@ -97,6 +106,6 @@ export async function GET(request: NextRequest) {
     environmentAlerts,
     tdlResults,
   };
-  const failed = reminders.status === "rejected" || (reminders.status === "fulfilled" && reminders.value.teamNoticeFailed) || feedback.status === "rejected" || labs.status === "rejected" || (labs.status === "fulfilled" && labs.value.failed > 0) || wearables.status === "rejected" || orders.status === "rejected" || online.status === "rejected" || appointments.status === "rejected" || (appointments.status === "fulfilled" && appointments.value.failed > 0) || videoLinks.status === "rejected" || ghl.status === "rejected";
+  const failed = reminders.status === "rejected" || (reminders.status === "fulfilled" && reminders.value.teamNoticeFailed) || feedback.status === "rejected" || labs.status === "rejected" || (labs.status === "fulfilled" && labs.value.failed > 0) || wearables.status === "rejected" || orders.status === "rejected" || online.status === "rejected" || appointments.status === "rejected" || (appointments.status === "fulfilled" && appointments.value.failed > 0) || videoLinks.status === "rejected" || checkIns.status === "rejected" || tdlOrders.status === "rejected" || ghl.status === "rejected";
   return NextResponse.json(body, { status: failed ? 500 : 200 });
 }

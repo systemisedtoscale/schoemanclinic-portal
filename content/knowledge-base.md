@@ -38,7 +38,7 @@ Since 11 November, Clinic Hub has grown into the clinic's whole working system. 
 What remains is switching a few things on, and each waits on something outside Clinic Hub:
 
 - **On our side:** moving patients across from Semble, then switching on appointment and bloods reminders (so patients are not reminded twice while Semble still sends them).
-- **Waiting on suppliers:** TDL's Azure access for results, SignatureRx's live codes, CloudRx adding the four prescribers, and NHS England reviewing the medicines information application.
+- **Waiting on suppliers:** TDL's test Azure account for orders and results, Abbott's access to Lingo and FreeStyle Libre readings, SignatureRx's live codes, CloudRx adding the four prescribers, and NHS England reviewing the medicines information application.
 - **From Dr Schoeman:** registering on the NHS support portal, signing the incident process and accepting the NHS connection agreement; and choosing how specialist tests should be ordered.
 
 The Waiting list tab says exactly what is needed from you for each.
@@ -191,7 +191,7 @@ Sections start closed, apart from the one holding the page on screen, and the li
 | Patient list | Find a patient and open their record | The whole clinic team | None | Built |
 | Registration form | Shown in place of the whole portal to a new patient until they complete it: personal details, next of kin and GP, about you, main concerns and health goals, photo ID and consent | Patient (new patients only), or a guardian who can act for a child | None | Built |
 | Registration (on a patient's record) | The answers, who completed them and when. The team can open the photo ID; a PA or admin marks it as checked | Everyone who can open the record; PAs and admins to mark the ID checked | None | Built |
-| Lab orders | Create and follow orders | Doctor, PA, admin | Stripe, lab partner | Built; sending the order to TDL waits for TDL |
+| Lab orders | Create and follow orders | Doctor, PA, admin | Stripe, lab partner | Built; orders go to TDL once it approves the request form |
 | Safeguarding alerts | Add and review alerts | Doctor adds and closes; doctors, nurses, longevity coaches, PAs and admins read | None | Built |
 | Team and settings | Invitations, and each doctor's GMC number. The clinic's panels and fees, and booking settings and locations, have their own pages | Admins; PAs and doctors for the invitations they may send | None | Built. Suspending a team member from a screen is not built yet (flow 13) |
 
@@ -278,7 +278,7 @@ Each flow names who acts, the steps, whether it needs data from another system (
 | --- | --- | --- | --- | --- |
 | 1 | Create an account | Built | None | Yes |
 | 2 | Sign in and reset a password | Built | None | Yes |
-| 3 | Order bloods and pay | Built; Stripe needs the clinic's keys; sending the order to TDL waits for TDL | Stripe, lab partner | Built |
+| 3 | Order bloods and pay | Built; orders go to TDL once it approves the request form | Stripe, lab partner | Built |
 | 4 | Results by lab feed | Planned | Lab partner | Proposed |
 | 5 | Results by PDF import | Built without AI: values entered by hand | None | Yes (inbound) |
 | 6 | Doctor reviews and releases | Built | GoHighLevel | Built |
@@ -337,9 +337,9 @@ For a new patient the clinic reference (SC- and six digits) is made automaticall
 
 ### 3. Order bloods and pay
 
-**Who:** a doctor or PA creates the order; the patient (or a guardian who can act) pays. **Status:** built, except sending the request to TDL. Online payment starts when the clinic's Stripe keys are added.
+**Who:** a doctor or PA creates the order; the patient (or a guardian who can act) pays. **Status:** built. Sending orders to TDL is switched on once TDL has approved the request form.
 
-1. From a patient's record, the doctor or PA picks a panel and how the sample is taken: at a TDL collection point, or with a TDL home kit. Only panels allowed for the patient's sex at birth are offered. The due date is the appointment date minus 14 days. Notes for the lab can be added; they are for the team only, and the patient cannot read them.
+1. From a patient's record, the doctor or PA picks a panel and how the sample is taken: at a TDL collection point, or with a TDL home kit. Only panels allowed for the patient's sex at birth are offered. The due date is the appointment date minus 14 days. Notes for the lab can be added; they are for the team and the lab. The patient cannot read them, and they are left off the patient's own copy of the request form.
 2. The price is the panel price plus the fee for the way chosen, set by an admin under Lab orders, then Panels and fees (starting values £45 at a TDL site and £15 for a home kit, to be confirmed). The same screen holds the list of panels, and an admin can load the whole list from a spreadsheet: it is checked and shown first, and nothing is deleted. It is fixed on the order when it is made. The patient is told by email, and by WhatsApp if they have it on. The message does not name the panel.
 3. The patient sees a "bloods due" banner and opens the order. It shows the due date, how the sample is taken, whether to fast and how to prepare.
 4. The patient pays through Stripe. Until then there is no barcode. An order not paid after 3 days gets a reminder, and another after 7 days. An order still unpaid after 30 days closes by itself: it is cancelled, stays on the record, and the patient is told (decided 18 November 2026).
@@ -347,7 +347,9 @@ For a new patient the clinic reference (SC- and six digits) is made automaticall
 6. When the sample has been taken, a PA or doctor records it and the order becomes "sample taken". An order nobody has paid for can be cancelled. An admin can refund a paid order in full from the orders screen: the whole payment goes back to the patient's card, the patient is told, and the order stays on the record as cancelled and refunded. A refund made in Stripe's own dashboard is recorded in Clinic Hub too. A part refund, or a refund once results are in, is decided in Stripe, and admins are told when one is made there.
 7. When results arrive (flows 4 and 5), the order becomes "results in", then "reviewed" after a doctor's review.
 
-**Not built yet.** Sending the electronic request, or the home-kit request, to TDL; the request form as a printable PDF; matching results by the order's barcode; a check that the results cover everything ordered. These wait for TDL's answer on how it takes electronic orders from another system.
+**Sending the order to TDL.** Built (1 January 2027), and switched off until TDL has set up its test account and approved the request form. Once it is on, an order for a panel marked as TDL's goes to TDL electronically as soon as the patient has paid, and the patient can open and print the request form from their portal. Lab orders shows whether each order reached TDL. One that did not is tried again each day, up to five times, a PA is told, and a doctor or PA can send it again. If an order is refunded after it was sent, PAs and admins are reminded to tell TDL. Until then, an admin can send TDL a made-up test order from Panels and fees.
+
+**Not built yet.** Sending home-kit orders: we have asked TDL how it takes them, so the team arranges these by hand for now. Also a check that the results cover everything ordered.
 
 **Cycle guidance.** For a patient whose sex at birth is female: with regular periods, the sample is taken on day 21 of the cycle; with irregular periods or none, any day. If sex at birth is missing, the order stops and a PA is told. It is never guessed.
 
@@ -563,7 +565,7 @@ Clinic Hub connects to the systems below. Each row says whether that connection 
 | Supabase | The database, sign-in and private file storage | Both | Everything Clinic Hub stores | Built. Region and data processing agreement to be confirmed |
 | Vercel | Hosting, page-speed measures, visit counts | Out | Page address (without query), device and performance data. No cookies | Set-up in progress |
 | Stripe | Payments for bloods, repeat-request fees, payment links from a patient's Billing tab, the twelve-week bridge, saved cards and late cancellation fees | Both | Payment amounts and a reference. The clinic never holds card details | Built and live on the clinic's Stripe account. Products and prices are managed in Clinic Hub |
-| TDL | Blood results by electronic feed (HL7 through Microsoft Azure), and request forms with a QR code | In (and out, once TDL confirms) | Results per marker, matched to our order | Built for the SCHOEMAN account. Waiting for TDL to set up the Azure access |
+| TDL | Blood results by electronic feed (HL7 through Microsoft Azure), and blood test orders with a printed request form | In, and out once TDL approves | Results per marker, matched to our order | Built for the SCHOEMAN account, results and orders. Waiting for TDL's test Azure account, and its approval of the request form |
 | Lab report webhook | A lab posts a PDF with the patient's name, email and date of birth | In | The PDF and those three details. A PA enters the values | Built; needs a secret per lab and a data agreement |
 | GoHighLevel | Patient email and WhatsApp, every conversation, tasks, invoices, contacts, the enquiry follow-ups, the six-month invitation and marketing | Both | Contact details, tags and message text; never a result value or clinical detail | Built and live |
 | Semble | Being retired: notes, bookings, letters and follow-up now live in Clinic Hub | In | Patients and records to move across | Migration next; patients sign the new consent on first sign-in |
@@ -784,7 +786,7 @@ The clinic answered the rest on 11 November. Those answers are under Decisions a
 - The email confirmation is enough for a staff member to change their sign-in email, and the old address is told. Built. (Question 26)
 - When a doctor, an admin or a guardian who can act is invited, other admins or PAs get a notice in the portal bell, and for doctors and admins an email to Dr Gina Schoeman. The date of birth is the check at the invitation, and a new patient also completes the registration form. Built. (Question 28)
 - Lab files and imports not yet matched to a patient are for PAs and admins only (decided 12 November). Built.
-- Clinic Hub follows the clinic's four choices for bloods: the clinic's own lab, TDL, a TDL home kit, or the patient's own results. Only TDL and the home kit are paid through Stripe and get a barcode. Ordering, payment and the barcode are built for TDL and the home kit; sending the order to TDL is not. (Question 33)
+- Clinic Hub follows the clinic's four choices for bloods: the clinic's own lab, TDL, a TDL home kit, or the patient's own results. Only TDL and the home kit are paid through Stripe and get a barcode. Ordering, payment and the barcode are built for TDL and the home kit; orders go to TDL once it approves the request form, and home kits once it confirms how to order them. (Question 33)
 - Repeat prescriptions move from the Typeform into the portal: up to ten medicines at a time, each for one or two months' supply, with the Typeform's appointment and weight-loss questions and the £30 fee through Stripe. Built. (10 and 12 November 2026)
 - For CQC, each lab report is signed off by a doctor when released: action (described) or no action, with who ordered and who signed off. A different doctor may sign off and it is shown. Built. (12 November 2026)
 - For CQC, a clinical note records that all available treatment options, customised options and NICE guideline options, and side effects, were discussed, with the options offered. Fixed once the note is signed. Built. (12 November 2026)
@@ -952,5 +954,12 @@ The clinic answered the rest on 11 November. Those answers are under Decisions a
     - **New patients** of the last 60 days: who referred them, registration form, first appointment, bloods and first letter.
   - **Unpaid payment links** sent from Clinic Hub now show on the Admin overview, next to GoHighLevel invoices, unpaid blood tests and repeat fees.
 - **Asked for by the clinic, January 2027:**
+  - **Scheduled check-ins.** In Notes on a patient's record, a doctor, nurse or longevity coach writes a personal message and chooses when it goes, 1 to 12 weeks ahead. It is emailed that morning with their name at the end. If the patient uses WhatsApp, a short note there says only that their clinician is checking in. The subject and the inbox preview never show what the message says. A check-in can be cancelled until it goes, and its author is told if the email could not be sent.
+  - **Who referred whom.** The Overview on a patient's record shows who referred them, another patient or another source, and how many patients they have referred, by name. Doctors, PAs and admins keep it. Patients never see it. What a patient wrote on their form is shown beside it.
+  - **The clinical library.** Under Library, in sections: treatment protocols, prescriptions, evidence, and training. Long handbooks open by chapter, with a contents list, and search looks inside the text. **Nothing reaches the team or the assistant until Dr Schoeman approves it** (or anyone else given both the doctor and admin roles)**:** other doctors can write a document or a new version, which waits for a decision, and the team keeps reading the approved version until then. Every version is kept. There is no download or print button, though nothing can stop a screenshot. Research papers has its own searchable list of references, filled from a spreadsheet. Ask the library answers from approved documents and links to the chapter it used, or says when they do not cover the question.
+  - **Referrals heard in a recording.** When a recorded call mentions referring the patient to a specialist, the doctor sees a prompt beside the notes, such as "A referral to cardiology was mentioned", and can start the letter with the consultants for that speciality listed first, or dismiss it. Nothing is written, signed or sent by itself. It can miss one or notice one wrongly.
+  - **Research choice on the record.** A doctor, nurse or longevity coach can record the choice a patient gives in person: no research, or anonymised research. Their name and the date are kept, and the patient sees it on their privacy page. If the patient has said no themselves, only they can change it. A third choice, research that keeps their name, is built and stays off until the consent wording is approved.
+  - **Surgical history** has its own questions in the medical history questionnaire and its own box in the consultation note, filled in from the patient's answers for the doctor to check.
+  - **Glucose monitors:** Lingo first, then FreeStyle Libre. Neither is connected yet. We are waiting for their maker, Abbott.
   - **Prescription reminders two weeks before a supply runs out**, not three, and weighed against the next visit. A patient who sees a doctor on or before that day is told they can talk about their next supply then. For anyone else, the message asks them to request a repeat, and the patient's doctors, the PAs and admins get a notice and see it under Prescriptions, in "Running out before the next visit". A doctor may consider a bridging supply of up to two months, and chooses whether and how long. Nothing is prescribed or requested by itself. Built; the new wording is on the Messages page for the clinic to confirm.
   - **Video links without anyone doing anything.** A video appointment already got its Google Meet link when booked, moved or booked online, where the clinician's Google Calendar is connected. Now, when no link can be made, the patient is told it will follow, admins and PAs get a notice, and the record, the booking and "Before each visit" say so. Clinic Hub tries again every morning, and as soon as the clinician connects their calendar, and sends the patient the link, once. If the appointment is moved or cancelled meanwhile, the old link is dropped and not sent. The three-day reminder carries the link too, once those reminders are switched on. Built.

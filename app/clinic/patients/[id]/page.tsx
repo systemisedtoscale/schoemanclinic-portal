@@ -15,6 +15,10 @@ import { RELATIONSHIP_LABELS } from "@/lib/patients/care-team-labels";
 import { PatientContactForm } from "@/components/patients/contact-form";
 import { RemoveGuardianButton } from "@/components/patients/guardian-forms";
 import { FormList } from "@/components/forms/form-list";
+import { CheckInsSection } from "@/components/record/check-ins";
+import { ReferralPrompts } from "@/components/record/referral-prompts";
+import { ResearchChoiceCard } from "@/components/record/research-choice";
+import { ReferrerSection } from "@/components/record/referrer";
 import { RecordQuickActions } from "@/components/record/quick-actions";
 import { QuickBrief, type Brief } from "@/components/record/quick-brief";
 import { RecordTabs } from "@/components/record/record-tabs";
@@ -24,7 +28,7 @@ import { listCharges } from "@/lib/data/charges";
 import { listContactSends, sendableContacts } from "@/lib/data/contacts";
 import { LettersSection, isLetterFolder } from "@/components/record/letters-section";
 import { listLetters } from "@/lib/data/letters";
-import { isStripeConfigured } from "@/lib/env";
+import { isNamedResearchOn, isStripeConfigured } from "@/lib/env";
 import { listStripeProducts } from "@/lib/stripe/products";
 import { SpecialistTestsSection } from "@/components/specialist-tests/section";
 import { listSpecialistTests } from "@/lib/data/specialist-tests";
@@ -50,7 +54,10 @@ import { listPatientOrders } from "@/lib/data/orders";
 import { GUTMAP_ORDER_URL } from "@/lib/orders/constants";
 import { getPatientReports } from "@/lib/data/results";
 import { getPatientAssignments, getReadings, listCourses } from "@/lib/data/education";
-import { getConsents } from "@/lib/data/consents";
+import { listCheckIns } from "@/lib/data/check-ins";
+import { getReferrals } from "@/lib/data/referrers";
+import { getConsents, getResearchChoice } from "@/lib/data/consents";
+import { listReferralPrompts } from "@/lib/data/referral-prompts";
 import { listDocuments } from "@/lib/data/documents";
 import { getPatientContact } from "@/lib/data/patient-contact";
 import { getPatientTimeline } from "@/lib/data/timeline";
@@ -217,6 +224,9 @@ export default async function PatientRecordPage({
     isDoctor ? getLatestReview(record.id, myStaffId) : Promise.resolve(null),
     getPatientFlags(record.id),
   ]);
+  // Neither should take down the whole record if it cannot be read.
+  const [checkIns, referrals] = await Promise.all([listCheckIns(record.id).catch(() => null), getReferrals(record.id).catch(() => null)]);
+  const [referralPrompts, research] = await Promise.all([isDoctor ? listReferralPrompts(record.id).catch(() => []) : Promise.resolve([]), getResearchChoice(record.id).catch(() => undefined)]);
   const flagged = flaggedTrends(trends);
   const environment = environmentRows.data ?? [];
   // Paid blood tests with no results yet: shown at the top so nobody misses them.
@@ -463,6 +473,12 @@ export default async function PatientRecordPage({
         listNames={medicineList.map((m) => m.name)}
         today={today}
       />
+      <ReferrerSection
+        patientId={record.id}
+        referrals={referrals}
+        onForm={registration?.referredBy ?? registration?.heardAbout ?? null}
+        canEdit={user.roles.some((role) => role === "doctor" || role === "pa" || role === "admin")}
+      />
       {isAssistantOn() && canWrite ? (
         <section aria-labelledby="ask" className="mb-14 flex flex-col gap-5">
           <SectionHeader id="ask" title="Ask the " accent="record" />
@@ -527,6 +543,12 @@ export default async function PatientRecordPage({
             </CardContent>
           </Card>
         ) : null}
+
+        <ResearchChoiceCard patientId={record.id} research={research} canRecord={canWrite} namedOn={isNamedResearchOn()} />
+
+        <CheckInsSection patientId={record.id} checkIns={checkIns} canWrite={canWrite} />
+
+        <ReferralPrompts patientId={record.id} prompts={referralPrompts} />
 
         {drafts.map((note) => (
           <Card key={note.id}>
@@ -665,7 +687,7 @@ export default async function PatientRecordPage({
           {/* Reserved for continuous glucose monitors (Dr Schoeman, 29 December 2026): no device is connected yet. */}
           <div className="rounded-card border border-surface-border bg-surface-raised p-5">
             <p className="type-eyebrow text-content-muted">Continuous glucose monitor</p>
-            <p className="type-body mt-2">Not connected yet. When the clinic chooses a device, the patient&rsquo;s glucose readings will appear here beside their other results.</p>
+            <p className="type-body mt-2">Not connected yet. The clinic has chosen Lingo first, then FreeStyle Libre. Once their maker, Abbott, gives access, glucose readings will appear here beside the patient&rsquo;s other results.</p>
           </div>
         </section>
       {environment.length > 0 ? (

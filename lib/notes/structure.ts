@@ -40,7 +40,8 @@ export const NOTE_GROUPS: NoteGroup[] = [
     key: "background",
     title: "Background",
     fields: [
-      { key: "past_medical_history", label: "Past medical history", hint: "Conditions, surgery, hospital admissions" },
+      { key: "past_medical_history", label: "Past medical history", hint: "Conditions, hospital admissions" },
+      { key: "surgical_history", label: "Surgical history", hint: "Operations and procedures, with the year; complications, anaesthetic problems" },
       { key: "previous_medications", label: "Previous medications", hint: "What helped, what did not, why stopped" },
       { key: "allergies", label: "Allergies", hint: "Drug, food, environmental; reaction" },
       { key: "family_history", label: "Family history", hint: "Parents, siblings; cancer, cardiac, autoimmune, dementia" },

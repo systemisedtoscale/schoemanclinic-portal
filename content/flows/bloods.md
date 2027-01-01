@@ -32,11 +32,9 @@ Use a fictional patient, and the Stripe test keys.
 
 ## Not built yet
 
-These wait for TDL's answer on how it takes orders (see the Roadmap):
+Sending the order to TDL and the printed request form are built. They are switched on once TDL has approved the form.
 
-- Sending the electronic order, or the home-kit request, to TDL.
-- The request form as a printable PDF with the barcode.
-- Matching a lab's results to the order by its barcode, and checking that nothing is missing.
+- Checking that a lab's results cover everything ordered.
 - Ordering for the other labs (GutMap, Nordic, Regenerus). Their results arrive as PDFs today.
 
 ## To confirm

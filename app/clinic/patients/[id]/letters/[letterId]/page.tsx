@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getReferralSending, listConsultants } from "@/lib/data/contacts";
+import { getLetterSpeciality } from "@/lib/data/referral-prompts";
 import { getGpSending, getLetter, getLetterFiling, hasUnreleasedReport } from "@/lib/data/letters";
 import { getMyStaffId, getPatientRecord } from "@/lib/data/patient-record";
 import { listSupplements } from "@/lib/data/supplements";
@@ -48,6 +49,7 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
   const referral = letter.kind === "referral";
   const supplements = editing && !referral ? await listSupplements() : [];
   const consultants = editing && referral ? await listConsultants() : [];
+  const speciality = editing && referral ? await getLetterSpeciality(letter.id) : null;
   const mayGp = letter.status === "signed" && user.roles.some((r) => r === "doctor" || r === "pa");
   const gpSending = mayGp ? await getGpSending(record.id, letter.id) : null;
 
@@ -93,6 +95,7 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
               content={letter.content}
               consultants={consultants}
               contactId={letter.contactId}
+              speciality={speciality}
               supplements={supplements}
               chosenSupplements={letter.supplements}
               canDraft={Boolean(letter.note) && isLetterDraftingOn()}

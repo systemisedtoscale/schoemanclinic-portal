@@ -14,7 +14,8 @@ import { createClient } from "@/lib/supabase/server";
  * 20261213120000_ghl_import_automatic.sql, 20261214120000_clinic_intelligence.sql and
  * 20261215120000_record_review.sql, 20261216120000_daily_intelligence.sql and
  * 20261216130000_team_messages_finish.sql, 20261230120100_onboarding_forms_v2.sql, 20261231120000_admin_pipeline.sql, 20270102120000_specialist_tests.sql, 20270103120100_garmin_connections.sql, 20270105120000_appointment_formats.sql, 20270108120000_staff_two_factor.sql, 20270108130000_before_visits_and_staff_activity.sql, 20270109120000_inbox_junk_handler_social.sql, 20270110120000_supplement_list.sql, 20270112120000_contact_speciality.sql, 20270113120000_referral_letters.sql, 20270115120000_video_link_delivery.sql,
- * 20270120120000_appointment_changes.sql, 20270121120000_waiting_list.sql, 20270122120000_follow_up_reminders.sql, 20270124120000_email_direction.sql), typed here until
+ * 20270120120000_appointment_changes.sql, 20270121120000_waiting_list.sql, 20270122120000_follow_up_reminders.sql, 20270124120000_email_direction.sql, 20270125120000_check_ins_and_referrers.sql,
+ * 20270126120000_tdl_orders.sql, 20270127120000_library_sections_and_approval.sql, 20270128115900_named_research_consent.sql, 20270128120000_research_choice_and_referral_prompts.sql), typed here until
  * the types are next generated with `pnpm db:types`. Then delete this file and use createClient()
  * from lib/supabase/server.ts directly. It is the same session client: row-level security applies.
  */
@@ -86,12 +87,29 @@ type LibraryRow = {
   tags: string[];
   source: string | null;
   use_for_ai: boolean;
+  version_no: number;
   added_by: string;
   created_at: string;
   updated_at: string;
   archived_at: string | null;
 };
-type LibraryWrite = { title?: string; kind?: string; body?: string; tags?: string[]; source?: string | null; use_for_ai?: boolean; added_by?: string; archived_at?: string | null };
+type LibraryText = { title: string; kind: string; body: string; tags: string[]; source: string | null; use_for_ai: boolean };
+type LibraryVersionRow = LibraryText & {
+  id: string;
+  document_id: string | null;
+  version_no: number | null;
+  based_on: number | null;
+  status: string;
+  added_by: string;
+  submitted_at: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+type PaperText = { title: string; authors: string | null; year: number | null; journal: string | null; topic: string | null; link: string | null };
 type SupplementWrite = { name: string; brand: string | null; purpose: string | null; supplier: string; link: string; discount_code: string | null; staff_note: string | null };
 type SupplementRow = SupplementWrite & { id: string; created_by: string | null; created_at: string; updated_at: string; archived_at: string | null };
 type EnvironmentDay = {
@@ -200,6 +218,50 @@ type AdminListTables = {
     Relationships: [];
   };
 };
+/** Scheduled check-ins and who referred a patient (20270125120000_check_ins_and_referrers.sql, 20270127120000_library_sections_and_approval.sql). */
+type CheckInTables = {
+  patient_check_ins: {
+    Row: {
+      id: string; patient_id: string; written_by: string; body: string; send_on: string; created_at: string;
+      cancelled_at: string | null; claimed_at: string | null; finished_at: string | null; sent: boolean | null;
+    };
+    Insert: { patient_id: string; body: string; send_on: string };
+    Update: { cancelled_at: string };
+    Relationships: [];
+  };
+  patient_referrers: {
+    Row: { id: string; patient_id: string; referred_by_patient_id: string | null; source: string | null; created_at: string; updated_at: string };
+    Insert: { patient_id: string; referred_by_patient_id: string | null; source: string | null };
+    Update: { referred_by_patient_id: string | null; source: string | null };
+    Relationships: [];
+  };
+};
+type ResearchAndReferralTables = {
+  consents: Omit<Tables["consents"], "Row"> & {
+    Row: Omit<Tables["consents"]["Row"], "consent_type"> & {
+      consent_type: Pub["Enums"]["consent_type"] | "environment" | "research_named";
+      recorded_by: string | null;
+      in_person: boolean;
+    };
+  };
+  referral_prompts: {
+    Row: { id: string; patient_id: string; note_id: string; speciality: string; letter_id: string | null; created_at: string; dismissed_at: string | null };
+    Insert: never;
+    Update: { letter_id?: string; dismissed_at?: string };
+    Relationships: [
+      { foreignKeyName: "referral_prompts_note_id_fkey"; columns: ["note_id"]; isOneToOne: false; referencedRelation: "clinical_notes"; referencedColumns: ["id"] },
+      { foreignKeyName: "referral_prompts_letter_id_fkey"; columns: ["letter_id"]; isOneToOne: false; referencedRelation: "letters"; referencedColumns: ["id"] },
+    ];
+  };
+};
+type ResearchAndReferralFunctions = {
+  set_research_choice: { Args: { _patient: string; _choice: string; _version: string; _in_person: boolean }; Returns: undefined };
+  save_referral_prompts: { Args: { _recording: string; _specialities: string[] }; Returns: number };
+};
+type CheckInFunctions = {
+  claim_check_ins: { Args: { _limit: number }; Returns: { id: string; patient_id: string; written_by: string; body: string }[] };
+  finish_check_in: { Args: { _check_in: string; _sent: boolean }; Returns: undefined };
+};
 type AdminListFunctions = {
   cancel_appointment: { Args: { _appointment: string; _reason?: string | null }; Returns: undefined };
   appointment_change_list: {
@@ -264,9 +326,30 @@ type AdminListFunctions = {
   log_admin_lists_view: { Args: Record<PropertyKey, never>; Returns: undefined };
 };
 
+/** A paid blood test order as TDL needs it (20270126120000_tdl_orders.sql). */
+type TdlRequest = {
+  barcode: string; clinic_ref: string; surname: string; forename: string; date_of_birth: string; sex: string | null; panel_code: string;
+  panel_name: string; tubes: string | null; fasting: boolean; sample_date: string | null; clinical_notes: string | null; ordered_by: string; ordered_at: string;
+};
+
 export type PendingDatabase = Omit<Database, "public"> & {
   public: Omit<Pub, "Tables" | "Functions"> & {
-    Tables: Omit<Tables, "letters" | "patient_profiles" | "documents" | "appointments" | "appointment_types" | "clinical_notes" | "patient_registrations"> & ChatTables & AdminListTables & {
+    Tables: Omit<Tables, "consents" | "lab_panels" | "letters" | "patient_profiles" | "documents" | "appointments" | "appointment_types" | "clinical_notes" | "patient_registrations"> & ChatTables & AdminListTables & CheckInTables & ResearchAndReferralTables & {
+      lab_panels: {
+        Row: Tables["lab_panels"]["Row"] & { send_to_tdl: boolean };
+        Insert: Tables["lab_panels"]["Insert"] & { send_to_tdl?: boolean };
+        Update: Tables["lab_panels"]["Update"] & { send_to_tdl?: boolean };
+        Relationships: Tables["lab_panels"]["Relationships"];
+      };
+      tdl_order_messages: {
+        Row: {
+          lab_order_id: string; patient_id: string; status: "sending" | "sent" | "failed"; reason: "name" | "details" | "notes" | "upload" | null;
+          attempts: number; claimed_at: string; sent_at: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       patient_registrations: {
         Row: Omit<Tables["patient_registrations"]["Row"], "already_tried"> & {
           already_tried: string | null;
@@ -509,7 +592,19 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Update: never;
         Relationships: [];
       };
-      library_documents: { Row: LibraryRow; Insert: LibraryWrite & { title: string; body: string; added_by: string }; Update: LibraryWrite; Relationships: [] };
+      library_documents: { Row: LibraryRow; Insert: never; Update: { archived_at: string }; Relationships: [] };
+      library_versions: {
+        Row: LibraryVersionRow;
+        Insert: LibraryText & { document_id: string | null; based_on: number | null; status: string };
+        Update: Partial<LibraryText> & { status?: string; archived_at?: string };
+        Relationships: [];
+      };
+      library_papers: {
+        Row: PaperText & { id: string; added_by: string; created_at: string; updated_at: string; archived_at: string | null };
+        Insert: PaperText;
+        Update: Partial<PaperText> & { archived_at?: string };
+        Relationships: [];
+      };
       contact_message_reads: { Row: { user_id: string; ghl_contact_id: string; read_at: string }; Insert: never; Update: never; Relationships: [] };
       record_reviews: {
         Row: { id: string; patient_id: string; requested_by: string | null; source: string; model: string; items: Json; created_at: string; archived_at: string | null };
@@ -540,7 +635,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
         Relationships: [];
       };
     };
-    Functions: Omit<Pub["Functions"], "cancel_appointment" | "book_appointment" | "book_online" | "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & VideoLinkFunctions & AdminListFunctions & {
+    Functions: Omit<Pub["Functions"], "cancel_appointment" | "book_appointment" | "book_online" | "my_chat_conversations" | "upsert_wearable_readings" | "save_wearable_connection" | "disconnect_wearable"> & ChatFunctions & VideoLinkFunctions & AdminListFunctions & CheckInFunctions & ResearchAndReferralFunctions & {
       book_appointment: { Args: { _patient: string; _staff: string; _type: string; _starts_at: string; _location?: string | null; _format?: AppointmentFormat | null; _subtype?: string | null }; Returns: string };
       book_online: {
         Args: { _type: string; _staff: string; _starts_at: string; _location: string | null; _first_name: string; _last_name: string; _date_of_birth: string; _email: string; _phone: string; _format?: AppointmentFormat | null; _subtype?: string | null };
@@ -673,6 +768,16 @@ export type PendingDatabase = Omit<Database, "public"> & {
       cancel_cloudrx_order: { Args: { _id: string; _reason: string; _by: string }; Returns: undefined };
       list_team_members: { Args: Record<PropertyKey, never>; Returns: { profile_id: string; full_name: string; email: string; roles: string[]; suspended: boolean }[] };
       set_team_member_suspended: { Args: { _user: string; _suspended: boolean }; Returns: undefined };
+      approve_library_version: { Args: { _version: string; _submitted_at: string; _live: number | null }; Returns: string };
+      decline_library_version: { Args: { _version: string; _submitted_at: string; _reason: string }; Returns: undefined };
+      library_waiting_count: { Args: Record<PropertyKey, never>; Returns: number };
+      import_library_papers: { Args: { _papers: PaperText[] }; Returns: { added: number; updated: number }[] };
+      search_library: {
+        Args: { _term: string; _kinds: string[] | null };
+        Returns: { id: string; title: string; kind: string; tags: string[]; use_for_ai: boolean; updated_at: string; snippet: string | null; part: number }[];
+      };
+      search_library_papers: { Args: { _term: string; _topic: string | null; _offset: number }; Returns: (PaperText & { id: string; total: number })[] };
+      library_paper_topics: { Args: Record<PropertyKey, never>; Returns: { topic: string; papers: number }[] };
       log_ai_use: { Args: { _kind: string; _patient: string | null; _model: string }; Returns: undefined };
       panel_latest_marker: { Args: { _marker: string; _min: number | null; _max: number | null }; Returns: { patient_id: string; patient_name: string; clinic_ref: string; marker: string; value: number; unit: string | null; sampled_on: string }[] };
       panel_on_medicine: { Args: { _name: string }; Returns: { patient_id: string; patient_name: string; clinic_ref: string; medicine: string; dose: string | null; kind: string; started_on: string }[] };
@@ -705,6 +810,10 @@ export type PendingDatabase = Omit<Database, "public"> & {
       ghl_import_progress_for_admin: { Args: Record<PropertyKey, never>; Returns: { cursor_ms: number | null; finished_at: string | null }[] };
       ghl_import_state: { Args: Record<PropertyKey, never>; Returns: { cursor_ms: number | null; finished_at: string | null }[] };
       save_ghl_import: { Args: { _cursor_ms: number | null; _finished: boolean }; Returns: undefined };
+      tdl_request_form: { Args: { _order: string }; Returns: TdlRequest[] };
+      claim_tdl_order: { Args: { _order: string }; Returns: TdlRequest[] };
+      finish_tdl_order: { Args: { _order: string; _reason: string | null }; Returns: undefined };
+      tdl_orders_to_send: { Args: Record<PropertyKey, never>; Returns: { lab_order_id: string }[] };
       settle_cloudrx_send: { Args: { _id: string; _order: number | null; _by: string }; Returns: undefined };
     };
   };

@@ -3,6 +3,7 @@
 import { Bell, CalendarDays, Clock, Lock, Plus, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
+import { LibraryReader } from "@/components/library/library-reader";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertBar } from "@/components/ui/alert-bar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -71,6 +72,33 @@ const TYPES = [
   "type-hero-title", "type-page-title", "type-section-title", "type-card-display", "type-card-title", "type-body",
   "type-small", "type-table", "type-value", "type-big-number", "type-eyebrow", "type-button-label", "type-pill-label",
 ];
+
+/** Invented, to check the layout of a handbook chapter. It holds no clinical advice. */
+const EXAMPLE_CHAPTER = `EXAMPLE ONLY. This chapter is invented to show the layout. It is not clinical guidance.
+
+# Example chapter: how a chapter looks
+
+This is an opening paragraph. A handbook is read for minutes at a time, so the lines are short and the page is quiet.
+
+## A heading within the chapter
+
+- A first point in a list
+- A second point, with **bold** for emphasis
+
+## A table
+
+| Column one | Column two |
+|---|---|
+| Example A | Placeholder |
+| Example B | Placeholder |
+
+### A smaller heading
+
+A closing line.
+
+# Example chapter: the next one
+
+Each chapter heading appears in the contents list and has its own link.`;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -173,6 +201,10 @@ export function UiGallery() {
               <TableRow><TableCell>Ferritin</TableCell><TableCell className="type-value text-right">42 µg/L</TableCell><TableCell><ResultStatusPill status="in_range" /></TableCell></TableRow>
             </TableBody>
           </Table>
+        </Section>
+
+        <Section title="Library chapter (example)">
+          <LibraryReader body={EXAMPLE_CHAPTER} />
         </Section>
 
         <Section title="Navigation and overlays">

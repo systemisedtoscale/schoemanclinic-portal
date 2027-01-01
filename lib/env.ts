@@ -295,6 +295,15 @@ export function isLetterDraftingOn(): boolean {
   return process.env.LETTER_DRAFTS_ENABLED === "true" && letterDraftSchema.safeParse({ ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY }).success;
 }
 
+/**
+ * True when named research may be offered, to patients and to the staff who record their choice. Off until the
+ * clinic's legal reviewer approves the draft wording in lib/consents/research.ts.
+ */
+export function isNamedResearchOn(): boolean {
+  assertServer();
+  return process.env.RESEARCH_NAMED_ENABLED === "true";
+}
+
 function stripeInput() {
   // Trimmed: a key pasted into Vercel with a trailing space or line break is still the key.
   return {

@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { OrderRoute, OrderStatus } from "@/lib/orders/constants";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type Panel = {
@@ -15,14 +16,16 @@ export type Panel = {
   active: boolean;
   labPartnerId: string;
   labName: string;
+  /** Its code is TDL's own, so orders go to TDL electronically. */
+  sendToTdl: boolean;
 };
 
 /** The catalogue. Staff see every panel; the ordering screen filters to active ones. */
 export async function listPanels(): Promise<Panel[]> {
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { data, error } = await supabase
     .from("lab_panels")
-    .select("id, code, name, price_pence, fasting_required, preparation, tubes, sex_restriction, active, lab_partner_id, lab:lab_partners!inner(name)")
+    .select("id, code, name, price_pence, fasting_required, preparation, tubes, sex_restriction, active, lab_partner_id, send_to_tdl, lab:lab_partners!inner(name)")
     .is("archived_at", null)
     .order("code");
   if (error) throw new Error("Could not load the panels.");
@@ -38,6 +41,7 @@ export async function listPanels(): Promise<Panel[]> {
     active: p.active,
     labPartnerId: p.lab_partner_id,
     labName: p.lab.name,
+    sendToTdl: p.send_to_tdl,
   }));
 }
 
@@ -70,6 +74,8 @@ export type OrderSummary = {
   refundedAt: string | null;
   createdAt: string;
   panelName: string;
+  /** Its panel is one TDL knows and it is not a home kit, so it has an electronic order and a request form. */
+  toTdl: boolean;
   patientId: string;
   patientName: string;
   clinicRef: string;
@@ -77,7 +83,7 @@ export type OrderSummary = {
 
 // A patient cannot read the patient table directly, so the patient's own screens never embed it. Only
 // staff lists add the name.
-const SUMMARY_SELECT = "id, order_ref, status, route, price_pence, due_by, paid_at, refunded_at, created_at, patient_id, panel:lab_panels!inner(name), parts:part_refunds(amount_pence)";
+const SUMMARY_SELECT = "id, order_ref, status, route, price_pence, due_by, paid_at, refunded_at, created_at, patient_id, panel:lab_panels!inner(name, send_to_tdl), parts:part_refunds(amount_pence)";
 const STAFF_SELECT = `${SUMMARY_SELECT}, patient:patient_profiles!inner(first_name, last_name, clinic_ref)`;
 
 type SummaryRow = {
@@ -92,7 +98,7 @@ type SummaryRow = {
   refunded_at: string | null;
   created_at: string;
   patient_id: string;
-  panel: { name: string };
+  panel: { name: string; send_to_tdl: boolean };
   patient?: { first_name: string; last_name: string; clinic_ref: string };
 };
 
@@ -109,6 +115,7 @@ function toSummary(r: SummaryRow): OrderSummary {
     refundedAt: r.refunded_at,
     createdAt: r.created_at,
     panelName: r.panel.name,
+    toTdl: r.panel.send_to_tdl && r.route !== "tdl_kit",
     patientId: r.patient_id,
     patientName: r.patient ? `${r.patient.first_name} ${r.patient.last_name}` : "",
     clinicRef: r.patient?.clinic_ref ?? "",
@@ -117,7 +124,7 @@ function toSummary(r: SummaryRow): OrderSummary {
 
 /** One patient's orders, newest first. Row-level security decides whether the reader may see them. */
 export async function listPatientOrders(patientId: string): Promise<OrderSummary[]> {
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { data, error } = await supabase.from("lab_orders").select(SUMMARY_SELECT).eq("patient_id", patientId).order("created_at", { ascending: false });
   if (error) throw new Error("Could not load the orders.");
   return data.map(toSummary);
@@ -125,10 +132,21 @@ export async function listPatientOrders(patientId: string): Promise<OrderSummary
 
 /** Every order the signed-in staff member can see, newest first. */
 export async function listClinicOrders(): Promise<OrderSummary[]> {
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { data, error } = await supabase.from("lab_orders").select(STAFF_SELECT).order("created_at", { ascending: false }).limit(300);
   if (error) throw new Error("Could not load the orders.");
   return data.map(toSummary);
+}
+
+export type TdlMessage = { status: "sending" | "sent" | "failed"; reason: "name" | "details" | "notes" | "upload" | null; at: string };
+
+/** What was sent to TDL, by order. */
+export async function listTdlMessages(orderIds: string[]): Promise<Map<string, TdlMessage>> {
+  if (orderIds.length === 0) return new Map();
+  const supabase = await pendingClient();
+  const { data, error } = await supabase.from("tdl_order_messages").select("lab_order_id, status, reason, claimed_at, sent_at").in("lab_order_id", orderIds);
+  if (error) throw new Error("Could not load what was sent to TDL.");
+  return new Map(data.map((m) => [m.lab_order_id, { status: m.status, reason: m.reason, at: m.sent_at ?? m.claimed_at }]));
 }
 
 export type OrderDetail = OrderSummary & {
@@ -144,11 +162,11 @@ export type OrderDetail = OrderSummary & {
 };
 
 export async function getOrder(id: string): Promise<OrderDetail | null> {
-  const supabase = await createClient();
+  const supabase = await pendingClient();
   const { data, error } = await supabase
     .from("lab_orders")
     .select(
-      "id, order_ref, status, route, price_pence, fee_pence, fasting, sample_date, barcode, paid_at, sample_taken_at, due_by, refunded_at, created_at, patient_id, panel:lab_panels!inner(name, code, preparation, tubes), parts:part_refunds(amount_pence)",
+      "id, order_ref, status, route, price_pence, fee_pence, fasting, sample_date, barcode, paid_at, sample_taken_at, due_by, refunded_at, created_at, patient_id, panel:lab_panels!inner(name, code, preparation, tubes, send_to_tdl), parts:part_refunds(amount_pence)",
     )
     .eq("id", id)
     .maybeSingle();

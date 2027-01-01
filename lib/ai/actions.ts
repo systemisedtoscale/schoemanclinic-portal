@@ -4,7 +4,7 @@ import { betaZodOutputFormat, betaZodTool } from "@anthropic-ai/sdk/helpers/beta
 import { z } from "zod";
 
 import { AI_MODEL, aiError, claude, HOUSE_RULES, isAssistantOn } from "@/lib/ai/claude";
-import { libraryBlock, libraryForAi } from "@/lib/ai/library";
+import { libraryBlock, libraryHref, readLibrary } from "@/lib/ai/library";
 import { recordForAi, type RecordSource } from "@/lib/ai/record";
 import { getCurrentUser } from "@/lib/auth/session";
 import { allowAuthAttempt } from "@/lib/auth/throttle";
@@ -12,7 +12,7 @@ import { FOLLOW_UP_KINDS, FOLLOW_UP_STATUSES, type FollowUpKind, type FollowUpSt
 import { redactNote, scrubTypedText } from "@/lib/letters/redact";
 import { pendingClient } from "@/lib/supabase/pending";
 
-export type AskResult = { answer?: string; sources?: RecordSource[]; patients?: { id: string; name: string; clinicRef: string; detail: string }[]; error?: string };
+export type AskResult = { answer?: string; sources?: RecordSource[]; patients?: { id: string; name: string; clinicRef: string; detail: string }[]; note?: string; error?: string };
 
 const OFF = "The assistant is switched off until the clinic's Anthropic account is set up.";
 const TOO_MANY = "Too many questions in the last hour. Please try again later.";
@@ -25,6 +25,9 @@ async function namesAPatient(text: string): Promise<boolean> {
 }
 const questionSchema = z.string().trim().min(5, "Ask a question of at least a few words.").max(1000, "Keep the question under 1,000 characters.");
 const answerSchema = z.object({ answer: z.string(), sources: z.array(z.string()) });
+
+const leftOutNote = (count: number) =>
+  count > 0 ? `The library was too long to read in full: ${count} ${count === 1 ? "part that looked" : "parts that looked"} least related to the question ${count === 1 ? "was" : "were"} left out.` : undefined;
 
 async function staff() {
   const user = await getCurrentUser();
@@ -56,7 +59,7 @@ export async function askRecord(patientId: string, question: string): Promise<As
   const asked = scrubTypedText(record.clean(q.data));
   if (await namesAPatient(asked)) return { error: "Please leave other patients' names out of the question." };
   if (!(await logUse("ask_record", ids.data))) return { error: "You cannot ask about this record." };
-  const docs = await libraryForAi(["protocol", "guide", "research", "other"], 200_000);
+  const { docs, leftOut } = await readLibrary({ kinds: ["protocol", "prescription", "guide", "training", "research", "other"], budgetChars: 200_000, question: asked });
   const library = libraryBlock(docs);
   try {
     const response = await claude().beta.messages.parse({
@@ -72,9 +75,9 @@ export async function askRecord(patientId: string, question: string): Promise<As
       ],
     });
     if (response.stop_reason === "refusal" || !response.parsed_output) return { error: "No answer came back. Try asking it another way." };
-    const libraryDocs = new Map(docs.map((d, i) => [`K${i + 1}`, { id: `K${i + 1}`, label: `Library: ${d.title}`, href: "/clinic/library" }]));
+    const libraryDocs = new Map(docs.map((d, i) => [`K${i + 1}`, { id: `K${i + 1}`, label: `Library: ${d.title}`, href: libraryHref(d) }]));
     const sources = response.parsed_output.sources.map((s) => record.sources.get(s) ?? libraryDocs.get(s)).filter((s): s is RecordSource => Boolean(s));
-    return { answer: response.parsed_output.answer, sources };
+    return { answer: response.parsed_output.answer, sources, note: leftOutNote(leftOut) };
   } catch (error) {
     return { error: aiError(error) };
   }
@@ -189,8 +192,8 @@ export async function askLibrary(question: string): Promise<AskResult> {
   if (!(await allowAuthAttempt("assistant", user.email))) return { error: TOO_MANY };
   const asked = scrubTypedText(q.data);
   if (await namesAPatient(asked)) return { error: NAMED };
-  const docs = await libraryForAi(undefined, 600_000);
-  if (docs.length === 0) return { error: "The library is empty. Add the clinic's protocols and research first." };
+  const { docs, leftOut } = await readLibrary({ budgetChars: 600_000, question: asked });
+  if (docs.length === 0) return { error: "Nothing approved in the library is marked for the assistant yet." };
   if (!(await logUse("ask_library", null))) return { error: "Only the clinic team can ask this." };
   const library = libraryBlock(docs);
   try {
@@ -205,9 +208,13 @@ export async function askLibrary(question: string): Promise<AskResult> {
       messages: [{ role: "user", content: `${asked}\n\nCite documents by id and list every id you cited in "sources".` }],
     });
     if (response.stop_reason === "refusal" || !response.parsed_output) return { error: "No answer came back. Try asking it another way." };
-    const titles = new Map(docs.map((d, i) => [`K${i + 1}`, d.title]));
-    const sources = response.parsed_output.sources.flatMap((s) => (titles.has(s) ? [{ id: s, label: titles.get(s)!, href: "/clinic/library" }] : []));
-    return { answer: response.parsed_output.answer, sources };
+    const byId = new Map(docs.map((d, i) => [`K${i + 1}`, d]));
+    const sources = [...new Set(response.parsed_output.sources)].flatMap((s) => {
+      const d = byId.get(s);
+      return d ? [{ id: s, label: d.title, href: libraryHref(d) }] : [];
+    });
+    const unsupported = sources.length === 0 ? "This answer cites nothing in the library. Do not rely on it." : undefined;
+    return { answer: response.parsed_output.answer, sources, note: [unsupported, leftOutNote(leftOut)].filter(Boolean).join(" ") || undefined };
   } catch (error) {
     return { error: aiError(error) };
   }

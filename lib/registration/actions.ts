@@ -9,8 +9,11 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/session";
 import { allowAuthAttempt } from "@/lib/auth/throttle";
 import { getMyRegistration } from "@/lib/data/registration";
+import { RESEARCH_CHOICES, RESEARCH_CHOICE_VERSION } from "@/lib/consents/research";
+import { isNamedResearchOn } from "@/lib/env";
 import { extensionFor, fileKind, MAX_FILE_BYTES } from "@/lib/files";
 import { DEFAULT_COUNTRY, GENDERS, GP_SHARING, HEARD_ABOUT, REGISTRATION_VERSION, TITLES } from "@/lib/registration/constants";
+import { pendingClient } from "@/lib/supabase/pending";
 import { createClient } from "@/lib/supabase/server";
 
 export type RegistrationFormState = { error?: string; saved?: string; sentAt?: number };
@@ -130,6 +133,10 @@ export async function submitRegistration(_state: RegistrationFormState, formData
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? GENERIC_FAILURE };
 
+  // Asked only once its wording is approved and switched on.
+  const research = isNamedResearchOn() ? z.enum(RESEARCH_CHOICES).safeParse(field(formData, "researchChoice")) : null;
+  if (research && !research.success) return { error: "Choose whether you would like to take part in research." };
+
   const file = formData.get("identity");
   if (!(file instanceof File) || file.size === 0) return { error: "Upload a copy of your photo ID: a passport or a driving licence." };
   if (file.size > MAX_FILE_BYTES) return { error: "That file is over 10 MB. Send a smaller one." };
@@ -142,6 +149,12 @@ export async function submitRegistration(_state: RegistrationFormState, formData
   const path = `${me.patientId}/${randomUUID()}.${extensionFor(type)}`;
   const upload = await supabase.storage.from("identity").upload(path, bytes, { contentType: type, upsert: false });
   if (upload.error) return { error: "The file could not be saved. Please choose it again and try again." };
+
+  // Before the form itself: a choice that cannot be saved is said now, while they can still answer again.
+  if (research) {
+    const saved = await (await pendingClient()).rpc("set_research_choice", { _patient: me.patientId, _choice: research.data, _version: RESEARCH_CHOICE_VERSION, _in_person: false });
+    if (saved.error) return { error: GENERIC_FAILURE };
+  }
 
   const d = parsed.data;
   const { error } = await supabase.rpc("submit_registration", {

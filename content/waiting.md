@@ -17,7 +17,10 @@ This is the one list of what we still need from you. Everything else in the know
 | 26 | **Each clinician's working hours** in Booking settings: days, times and location | The diary shows free time from these hours, and online booking offers times within them. None are set yet, so the diary shows no free time | An admin adds them under Booking settings, or reply with the hours |
 | 4 | Which appointment types **need bloods before the visit**, and which should be **bookable online** (none are yet, so the public booking page says online booking is not open) | The blood reminders follow the first list; the booking page offers the second | Reply with the lists, or an admin sets them under Booking settings |
 | 3 | The fee for the **60-minute follow-up** | So the follow-up can be booked and charged correctly | Reply |
+| 34 | **Your library.** Please share the handbook, the WorldLink list of papers and the chapters with info@systemisedtoscale.com. The links you sent do not open for us. Please also look through what is already under Library, as it was added before approval began | We add one chapter first, for you to check the layout | Share the files, then open Library |
+| 35 | **Research with names.** The consent wording, from whoever prepares your terms | Patients can then choose it. Anonymised research works now | Reply with the wording |
 | 7 | **SignatureRx.** The connection with PCCA and SignatureRx, and each doctor's integration code (CloudRx is item 9) | A doctor cannot send a prescription from Clinic Hub until the codes are in | Base email B on the [Roadmap](/knowledge-base/roadmap#base-emails) |
+| 33 | **Your TDL profiles GS1 to GS13.** For each code: the name you use for it, the tests in it and the price to the patient | Clinic Hub can then offer each one, and the order reaches TDL under the right code | Reply with the list, or your "Complete TDL Blood Tests" document |
 
 ## After launch
 
@@ -39,7 +42,7 @@ This is the one list of what we still need from you. Everything else in the know
 | # | What | Where it stands |
 | --- | --- | --- |
 | 1 | Message wording | Settled; the reminders are switched on once patients have moved from Semble, so nobody is reminded twice |
-| 2 | TDL | SCHOEMAN account and QR request form agreed; waiting for TDL's Azure access, which George follows up |
+| 2 | TDL | SCHOEMAN account agreed. Electronic orders and the request form are built (1 January 2027), and switched on once TDL approves the form. George follows up the test account |
 | 5 | Clinic addresses | Harley Street, Wimbledon and Virtual are set under Booking settings |
 | 8 | AssemblyAI | Connected and tested (8 December) |
 | 16 | Supplements for your letters | The spreadsheet and discount codes are in (1 January 2027). You choose products from the list as you write a letter |
@@ -58,6 +61,8 @@ This is the one list of what we still need from you. Everything else in the know
 
 ## What is done on our side
 
+- The clinical library with sections, your approval and research papers; referral prompts from recordings; the research choice on the record; and blood test orders to TDL, ready for their test account (1 January 2027).
+- Your own Meta pixel is on the website, off until a visitor accepts advertising cookies (1 January 2027).
 - NHS England approved the service and incident management section (22 December).
 - New enquiry follow-ups in GoHighLevel: emails and a WhatsApp over three weeks asking people to reply "schedule", and a task to arrange their discovery call when they do (18 December).
 - New GoHighLevel contacts appear under Enquiry in the admin pipeline (18 December).

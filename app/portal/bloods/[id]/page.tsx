@@ -15,6 +15,8 @@ import { getPortalPatientId } from "@/lib/data/education";
 import { getOrder } from "@/lib/data/orders";
 import { isStripeConfigured } from "@/lib/env";
 import { formatDate, formatMoney } from "@/lib/format";
+import { tdlOrderNumber } from "@/lib/labs/hl7";
+import { areTdlOrdersLive } from "@/lib/labs/tdl-orders";
 import { payOrder } from "@/lib/orders/actions";
 import { ROUTE_HELP, ROUTE_LABELS, type OrderStatus } from "@/lib/orders/constants";
 
@@ -46,6 +48,8 @@ export default async function PortalOrderPage({
   const banner = query.paid ? BANNERS.paid : query.cancelled ? BANNERS.cancelled : query.payment === "failed" ? BANNERS.failed : query.payment === "busy" ? BANNERS.busy : null;
   const unpaid = order.status === "sent_to_patient";
   const cancelled = order.status === "cancelled";
+  // The printed form, once TDL has approved it and while the sample is still to reach the lab.
+  const formReady = areTdlOrdersLive() && order.toTdl && (order.status === "paid" || order.status === "sample_taken");
 
   return (
     <>
@@ -133,14 +137,25 @@ export default async function PortalOrderPage({
 
       {order.barcode && !cancelled ? (
         <Card>
-          <CardTitle>Your barcode</CardTitle>
+          <CardTitle>{formReady ? "Your request form" : "Your barcode"}</CardTitle>
           <CardContent>
             <p className="type-body mb-4">
-              {order.route === "tdl_kit"
+              {formReady
+                ? "Print this form and bring it with you: it tells the person taking your sample which tests to do. It goes to the lab with your sample."
+                : order.route === "tdl_kit"
                 ? "The clinic will arrange your home kit. Keep this barcode: it identifies your sample."
                 : "Show this barcode at the collection point. It tells the lab which tests to run."}
             </p>
-            <Barcode value={order.barcode} />
+            {formReady ? (
+              <div className="mb-6">
+                <Button asChild>
+                  <a href={`/portal/bloods/${order.id}/form`} target="_blank" rel="noopener noreferrer">
+                    Open the form<span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                </Button>
+              </div>
+            ) : null}
+            <Barcode value={tdlOrderNumber(order.barcode)} />
           </CardContent>
         </Card>
       ) : null}

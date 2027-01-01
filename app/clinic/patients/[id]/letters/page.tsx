@@ -11,15 +11,17 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { listLetters, listNoteChoices } from "@/lib/data/letters";
+import { listReferralPrompts } from "@/lib/data/referral-prompts";
 import { getMyStaffId, getPatientRecord } from "@/lib/data/patient-record";
 import { getPatientReports } from "@/lib/data/results";
 import { formatDate } from "@/lib/format";
+import { SPECIALITIES } from "@/lib/letters/specialities";
 import { readLetterKind } from "@/lib/letters/sections";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Letters · The Schoeman Clinic" };
 
-export default async function PatientLettersPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ appointment?: string; kind?: string }> }) {
+export default async function PatientLettersPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ appointment?: string; kind?: string; prompt?: string }> }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   if (!z.uuid().safeParse(id).success) notFound();
   const user = await getCurrentUser();
@@ -45,6 +47,10 @@ export default async function PatientLettersPage({ params, searchParams }: { par
     canWrite ? getPatientReports(record.id) : Promise.resolve([]),
   ]);
 
+  // Started from "A referral to cardiology was mentioned": its note and speciality are filled in.
+  const prompt = canWrite && query.prompt ? (await listReferralPrompts(record.id).catch(() => [])).find((p) => p.id === query.prompt) ?? null : null;
+  const noteChoices = prompt && !notes.some((n) => n.id === prompt.noteId) ? [{ id: prompt.noteId, label: prompt.noteTitle }, ...notes] : notes;
+
   return (
     <>
       <Link href={`/clinic/patients/${record.id}`} className="type-small mb-4 inline-flex items-center gap-1.5 text-content-muted no-underline">
@@ -65,10 +71,12 @@ export default async function PatientLettersPage({ params, searchParams }: { par
               </p>
             ) : null}
             <NewLetterForm
+              key={prompt?.id ?? "new"}
+              prompt={prompt ? { id: prompt.id, noteId: prompt.noteId, title: `Referral to ${SPECIALITIES[prompt.speciality].label}` } : null}
               patientId={record.id}
               appointmentId={appointment?.id ?? null}
-              kind={readLetterKind(query.kind)}
-              notes={notes}
+              kind={prompt ? "referral" : readLetterKind(query.kind)}
+              notes={noteChoices}
               reports={reports.map((r) => ({ id: r.id, label: `${r.sampleDate ? formatDate(r.sampleDate) : "No sample date"} · ${r.labName ?? "Lab results"}` }))}
             />
           </CardContent>
