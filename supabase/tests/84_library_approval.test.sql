@@ -15,14 +15,17 @@ insert into public.user_roles (user_id, role) values ('a0000000-0000-4000-8000-0
 create function pg_temp.version(_title text) returns public.library_versions language sql security definer as $$
   select * from public.library_versions where title = _title order by created_at desc limit 1;
 $$;
+create function pg_temp.live(_title text) returns integer language sql security definer as $$
+  select d.version_no from public.library_documents d where d.id = (pg_temp.version(_title)).document_id;
+$$;
 -- Approve or decline exactly what is waiting under this title.
 create function pg_temp.approve(_title text) returns uuid language sql as $$
-  select public.approve_library_version((pg_temp.version(_title)).id, (pg_temp.version(_title)).submitted_at);
+  select public.approve_library_version((pg_temp.version(_title)).id, (pg_temp.version(_title)).submitted_at, pg_temp.live(_title));
 $$;
 create function pg_temp.decline(_title text, _reason text) returns void language sql as $$
   select public.decline_library_version((pg_temp.version(_title)).id, (pg_temp.version(_title)).submitted_at, _reason);
 $$;
-grant execute on function pg_temp.version(text), pg_temp.approve(text), pg_temp.decline(text, text) to authenticated;
+grant execute on function pg_temp.version(text), pg_temp.live(text), pg_temp.approve(text), pg_temp.decline(text, text) to authenticated;
 
 -- What the grants allow.
 select ok(not has_table_privilege('authenticated', 'public.library_documents', 'insert'), 'nobody adds a document directly');
@@ -34,6 +37,9 @@ select ok(not has_column_privilege('authenticated', 'public.library_versions', '
 select ok(not has_column_privilege('authenticated', 'public.library_versions', 'document_id', 'update'), 'nor moves a version to another document');
 select ok(not has_function_privilege('authenticated', 'private.waiting_library_version(uuid, timestamptz)', 'execute'), 'the shared check is internal');
 select ok(not has_function_privilege('anon', 'public.search_library(text, text[])', 'execute'), 'nobody signed out searches');
+select ok(not has_table_privilege('anon', 'public.library_versions', 'select') and not has_table_privilege('anon', 'public.library_papers', 'select'), 'or reads versions or papers');
+select ok(not has_function_privilege('anon', 'public.approve_library_version(uuid, timestamptz, integer)', 'execute') and not has_function_privilege('anon', 'public.import_library_papers(jsonb)', 'execute'), 'or approves or imports');
+select ok(has_table_privilege('service_role', 'public.library_documents', 'select') and not has_table_privilege('service_role', 'public.library_versions', 'select'), 'overnight reviews read approved text only');
 
 -- Another doctor drafts, then sends. Nobody reads it in the library.
 select pg_temp.become('a0000000-0000-4000-8000-000000000002');
@@ -76,7 +82,7 @@ select is((select decision_reason from public.library_versions where title = 'Fi
 select lives_ok($$ update public.library_versions set source = 'Fictional', status = 'waiting' where title = 'Fictional handbook' $$, 'and sends it again');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000001');
-select throws_ok($$ select public.approve_library_version((pg_temp.version('Fictional handbook')).id, now() - interval '1 day') $$, '22023', null, 'text sent again since it was opened is not approved unread');
+select throws_ok($$ select public.approve_library_version((pg_temp.version('Fictional handbook')).id, now() - interval '1 day', pg_temp.live('Fictional handbook')) $$, '22023', null, 'text sent again since it was opened is not approved unread');
 select lives_ok($$ select pg_temp.approve('Fictional handbook') $$, 'the approver approves');
 reset role;
 select is((select version_no from public.library_documents where title = 'Fictional handbook'), 1, 'it is version 1');
@@ -121,7 +127,7 @@ insert into public.library_versions (title, kind, body, status) values ('Fiction
 select lives_ok($$ update public.library_versions set status = 'draft', archived_at = now() where title = 'Fictional mistake' $$, 'an author removes their own');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000001');
-select throws_ok($$ select public.approve_library_version((pg_temp.version('Fictional mistake')).id, null) $$, '22023', null, 'which can no longer be approved');
+select throws_ok($$ select public.approve_library_version((pg_temp.version('Fictional mistake')).id, null, null) $$, '22023', null, 'which can no longer be approved');
 select lives_ok($$ update public.library_documents set archived_at = now() where title = 'Fictional formulary' $$, 'an approver archives');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000007');
@@ -146,6 +152,15 @@ reset role;
 -- Patients see none of it.
 select pg_temp.become('a0000000-0000-4000-8000-000000000011');
 select is((select count(*)::int from public.library_documents) + (select count(*)::int from public.library_versions) + (select count(*)::int from public.library_papers), 0, 'a patient reads nothing');
+reset role;
+
+-- A version approved meanwhile is never replaced unseen.
+reset role;
+insert into public.library_documents (id, title, kind, body, added_by, version_no) select 'c8400000-0000-4000-8000-000000000001', 'Fictional race', 'protocol', 'One', id, 3 from public.staff_profiles where user_id = 'a0000000-0000-4000-8000-000000000001';
+select pg_temp.become('a0000000-0000-4000-8000-000000000001');
+insert into public.library_versions (title, kind, body, status, document_id, based_on) values ('Fictional race', 'protocol', 'Two', 'waiting', 'c8400000-0000-4000-8000-000000000001', 2);
+select throws_ok($$ select public.approve_library_version((pg_temp.version('Fictional race')).id, (pg_temp.version('Fictional race')).submitted_at, 2) $$, '22023', null, 'refused when another version went live since the page was opened');
+select lives_ok($$ select pg_temp.approve('Fictional race') $$, 'approved once the live one has been seen');
 reset role;
 
 select * from finish();

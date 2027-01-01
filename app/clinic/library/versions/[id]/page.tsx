@@ -23,6 +23,9 @@ import { pendingClient } from "@/lib/supabase/pending";
 
 export const metadata: Metadata = { title: "Library version · Clinic Hub" };
 
+/** Markdown lines that are kept but never laid out: link and footnote definitions. */
+const HIDDEN = /^ {0,3}\[[^\]]+\]:/m;
+
 /** One version: its author writes, sends or takes it back; an approver reads it and decides. */
 export default async function LibraryVersionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -46,7 +49,7 @@ export default async function LibraryVersionPage({ params }: { params: Promise<{
   const waiting = version.status === "waiting" && version.submitted_at !== null;
   const gone = version.document_id !== null && !current;
   const compared = waiting && current ? comparedParts(current.body, version.body) : null;
-  const movedOn = version.status !== "approved" && current && version.based_on !== null && version.based_on !== current.version_no;
+  const movedOn = version.status !== "approved" && current && version.based_on !== current.version_no;
 
   return (
     <>
@@ -87,7 +90,7 @@ export default async function LibraryVersionPage({ params }: { params: Promise<{
         {movedOn ? (
           <Alert variant="warning">
             <AlertDescription>
-              This was written from version {version.based_on}, and version {current.version_no} has been approved since. Approving it replaces that version, with anything that was added in it.
+              This was not written from the current version: version {current.version_no} is what the team reads now. Approving it replaces that version, with anything that was added in it.
             </AlertDescription>
           </Alert>
         ) : null}
@@ -112,9 +115,13 @@ export default async function LibraryVersionPage({ params }: { params: Promise<{
                   {compared.added.length ? <li>New parts: {compared.added.join("; ")}</li> : null}
                   {compared.changed.length ? <li>Changed: {compared.changed.join("; ")}</li> : null}
                   {compared.removed.length ? <li>Removed or renamed: {compared.removed.join("; ")}</li> : null}
-                  {compared.added.length + compared.changed.length + compared.removed.length === 0 ? <li>The text is the same. The title, section, tags, source or use by the assistant may have changed.</li> : null}
+                  {compared.added.length + compared.changed.length + compared.removed.length === 0 ? <li>{current!.body === version.body ? "The text is the same." : "The same parts, with their order or layout changed."} The title, section, tags, source or use by the assistant may have changed.</li> : null}
                 </ul>
               ) : null}
+              <p className="type-body">
+                {HIDDEN.test(version.body) ? "Some lines, such as link or footnote notes, do not show in the laid-out text. " : ""}
+                <a href="#exact-text">The exact text</a>, as it is kept and as the assistant reads it, is at the foot of this page.
+              </p>
               <p className="type-small text-content-muted">
                 Once approved, the team can read it but is offered no download, export or print. This deters copying. It cannot stop a screenshot, or someone selecting the text and copying it.
               </p>
@@ -123,7 +130,7 @@ export default async function LibraryVersionPage({ params }: { params: Promise<{
                   <LibraryActionButton
                     id={version.id}
                     action={approveLibraryVersion}
-                    fields={{ submittedAt: version.submitted_at! }}
+                    fields={{ submittedAt: version.submitted_at!, live: String(current?.version_no ?? 0) }}
                     label="Approve"
                     variant="primary"
                     confirmTitle={`Approve ${version.title}?`}
@@ -157,6 +164,14 @@ export default async function LibraryVersionPage({ params }: { params: Promise<{
         </>
       ) : null}
       <LibraryReader body={version.body} />
+      {waiting && access.approves ? (
+        <section aria-labelledby="exact-text" className="mt-16 border-t border-surface-border pt-8">
+          <h2 id="exact-text" className="type-section-title mb-6">
+            The exact text
+          </h2>
+          <pre className="type-small whitespace-pre-wrap break-words">{version.body}</pre>
+        </section>
+      ) : null}
     </>
   );
 }

@@ -16,6 +16,12 @@ export const libraryHref = (d: LibraryText) => `/clinic/library/${d.id}${d.part 
 /** Longer than this, a document with chapters is read chapter by chapter, so a source names the chapter. */
 const LONG = 20_000;
 
+/** What a document takes up in the prompt, with its title, source and tag. */
+const size = (d: LibraryText) => d.body.length + d.title.length + (d.source?.length ?? 0) + 100;
+
+/** Library text cannot close its own document or open another. */
+const inert = (text: string) => text.replace(/</g, "&lt;");
+
 /** How many of the question's words the text holds; a word in the title counts three times. */
 function relevance(d: LibraryText, words: string[]): number {
   const title = d.title.toLowerCase();
@@ -53,15 +59,17 @@ export async function readLibrary({
   const { data } = await query;
   const all = (data ?? []).flatMap((d): LibraryText[] => {
     const chapters = d.body.length > LONG ? libraryChapters(d.body) : null;
-    return chapters ? chapters.map((c) => ({ ...d, title: `${d.title}: ${c.heading}`, body: c.text || c.heading, part: c.no })) : [{ ...d, part: 0 }];
+    return chapters ? chapters.map((c) => ({ ...d, title: `${d.title}: ${c.heading.slice(0, 200)}`, body: c.text || c.heading.slice(0, 200), part: c.no })) : [{ ...d, part: 0 }];
   });
   const words = [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])];
-  const tooLong = all.reduce((sum, d) => sum + d.body.length, 0) > budgetChars;
+  const tooLong = all.reduce((sum, d) => sum + size(d), 0) > budgetChars;
   const order = all.map((d, index) => ({ index, score: !tooLong ? 0 : words.length ? relevance(d, words) : d.part ? 0 : 1 })).sort((a, b) => b.score - a.score || a.index - b.index);
   const chosen = new Set<number>();
   let used = 0;
-  for (const { index } of order) {
-    const length = all[index]!.body.length;
+  for (const { index, score } of order) {
+    // Over the limit, a chapter with none of the question's words only adds cost.
+    if (tooLong && words.length && score === 0) break;
+    const length = size(all[index]!);
     if (used + length > budgetChars) continue;
     used += length;
     chosen.add(index);
@@ -80,7 +88,7 @@ export function libraryBlock(docs: { id: string; title: string; kind: string; bo
     .map((d, i) => {
       const tag = `${prefix}${i + 1}`;
       ids.set(tag, d.id);
-      return `<document id="${tag}" kind="${d.kind}" title="${d.title.replace(/"/g, "'")}"${d.source ? ` source="${d.source.replace(/"/g, "'")}"` : ""}>\n${d.body}\n</document>`;
+      return `<document id="${tag}" kind="${d.kind}" title="${inert(d.title).replace(/"/g, "'")}"${d.source ? ` source="${inert(d.source).replace(/"/g, "'")}"` : ""}>\n${inert(d.body)}\n</document>`;
     })
     .join("\n\n");
   return { text, ids };

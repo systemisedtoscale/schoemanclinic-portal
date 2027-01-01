@@ -214,7 +214,7 @@ begin
 end;
 $$;
 
-create function private.approve_library_version(_version uuid, _submitted_at timestamptz)
+create function private.approve_library_version(_version uuid, _submitted_at timestamptz, _live integer)
 returns uuid
 language plpgsql
 security definer
@@ -233,6 +233,10 @@ begin
     if d.archived_at is not null then
       raise exception 'The document has been archived.' using errcode = '22023';
     end if;
+    -- The version the approver saw as live, so one approved meanwhile is never replaced unseen.
+    if d.version_no is distinct from _live then
+      raise exception 'Another version has been approved since.' using errcode = '22023';
+    end if;
     update public.library_documents l
     set title = v.title, kind = v.kind, body = v.body, tags = v.tags, source = v.source, use_for_ai = v.use_for_ai,
       version_no = l.version_no + 1
@@ -246,7 +250,7 @@ begin
   return d.id;
 end;
 $$;
-comment on function private.approve_library_version(uuid, timestamptz) is 'Puts a waiting version in the library. The only way text gets there.';
+comment on function private.approve_library_version(uuid, timestamptz, integer) is 'Puts a waiting version in the library. The only way text gets there.';
 
 create function private.decline_library_version(_version uuid, _submitted_at timestamptz, _reason text)
 returns void
@@ -278,9 +282,9 @@ as $$
 $$;
 comment on function private.library_waiting_count() is 'How many versions wait for this person''s approval: none unless they approve.';
 
-create function public.approve_library_version(_version uuid, _submitted_at timestamptz)
+create function public.approve_library_version(_version uuid, _submitted_at timestamptz, _live integer)
 returns uuid language sql volatile security invoker set search_path = ''
-as $$ select private.approve_library_version(_version, _submitted_at); $$;
+as $$ select private.approve_library_version(_version, _submitted_at, _live); $$;
 create function public.decline_library_version(_version uuid, _submitted_at timestamptz, _reason text)
 returns void language sql volatile security invoker set search_path = ''
 as $$ select private.decline_library_version(_version, _submitted_at, _reason); $$;
@@ -344,7 +348,7 @@ as $$
   with written as (
     insert into public.library_papers as p (title, authors, year, journal, topic, link)
     select btrim(r.title), r.authors, r.year, r.journal, r.topic, r.link
-    from jsonb_to_recordset(_papers) as r (title text, authors text, year integer, journal text, topic text, link text)
+    from jsonb_to_recordset(case when jsonb_array_length(_papers) <= 5000 then _papers end) as r (title text, authors text, year integer, journal text, topic text, link text)
     on conflict (lower(title), coalesce(year, 0)) where archived_at is null
     do update set
       authors = coalesce(excluded.authors, p.authors),
@@ -436,17 +440,17 @@ $$;
 
 revoke all on function
   private.approves_library(), private.guard_library_version(), private.may_revise_library(uuid),
-  private.waiting_library_version(uuid, timestamptz), private.approve_library_version(uuid, timestamptz),
+  private.waiting_library_version(uuid, timestamptz), private.approve_library_version(uuid, timestamptz, integer),
   private.decline_library_version(uuid, timestamptz, text), private.library_waiting_count(),
-  public.approve_library_version(uuid, timestamptz), public.decline_library_version(uuid, timestamptz, text),
+  public.approve_library_version(uuid, timestamptz, integer), public.decline_library_version(uuid, timestamptz, text),
   public.library_waiting_count(), public.import_library_papers(jsonb), public.search_library(text, text[]),
   public.search_library_papers(text, text, integer), public.library_paper_topics()
 from public, anon, authenticated;
 grant execute on function
   private.approves_library(), private.may_revise_library(uuid),
-  private.approve_library_version(uuid, timestamptz), private.decline_library_version(uuid, timestamptz, text),
+  private.approve_library_version(uuid, timestamptz, integer), private.decline_library_version(uuid, timestamptz, text),
   private.library_waiting_count(),
-  public.approve_library_version(uuid, timestamptz), public.decline_library_version(uuid, timestamptz, text),
+  public.approve_library_version(uuid, timestamptz, integer), public.decline_library_version(uuid, timestamptz, text),
   public.library_waiting_count(), public.import_library_papers(jsonb), public.search_library(text, text[]),
   public.search_library_papers(text, text, integer), public.library_paper_topics()
 to authenticated;

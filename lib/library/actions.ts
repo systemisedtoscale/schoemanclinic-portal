@@ -65,11 +65,11 @@ export async function saveLibraryVersion(_state: LibraryFormState, formData: For
   const supabase = await pendingClient();
 
   const versionId = formData.get("id");
-  let saved: { id: string; submitted_at: string | null } | null;
+  let saved: { id: string; submitted_at: string | null; based_on: number | null } | null;
   if (versionId) {
     const id = z.uuid().safeParse(versionId);
     if (!id.success) return { error: NOT_FOUND };
-    const { data, error } = await supabase.from("library_versions").update(row).eq("id", id.data).in("status", ["draft", "declined"]).select("id, submitted_at").maybeSingle();
+    const { data, error } = await supabase.from("library_versions").update(row).eq("id", id.data).in("status", ["draft", "declined"]).select("id, submitted_at, based_on").maybeSingle();
     if (error || !data) return { error: NOT_SAVED };
     saved = data;
   } else {
@@ -78,7 +78,7 @@ export async function saveLibraryVersion(_state: LibraryFormState, formData: For
     const { data, error } = await supabase
       .from("library_versions")
       .insert({ ...row, document_id: document.success ? document.data.id : null, based_on: document.success ? document.data.basedOn : null })
-      .select("id, submitted_at")
+      .select("id, submitted_at, based_on")
       .single();
     if (error) return { error: NOT_SAVED };
     saved = data;
@@ -87,7 +87,7 @@ export async function saveLibraryVersion(_state: LibraryFormState, formData: For
   let next = `/clinic/library/versions/${saved.id}`;
   if (approveNow && saved.submitted_at) {
     // If this fails it is still saved and waiting, and its own page offers approval again.
-    const { data, error } = await supabase.rpc("approve_library_version", { _version: saved.id, _submitted_at: saved.submitted_at });
+    const { data, error } = await supabase.rpc("approve_library_version", { _version: saved.id, _submitted_at: saved.submitted_at, _live: saved.based_on });
     if (!error && data) next = `/clinic/library/${data}`;
   }
   refresh();
@@ -125,9 +125,9 @@ const decision = z.object({ id: z.uuid(), submittedAt: z.iso.datetime({ offset: 
 
 export async function approveLibraryVersion(_state: LibraryFormState, formData: FormData): Promise<LibraryFormState> {
   await requireKeeper("approves");
-  const d = decision.safeParse({ id: formData.get("id"), submittedAt: formData.get("submittedAt") });
+  const d = decision.extend({ live: z.coerce.number().int().nonnegative() }).safeParse({ id: formData.get("id"), submittedAt: formData.get("submittedAt"), live: formData.get("live") });
   if (!d.success) return { error: NOT_FOUND };
-  const { data, error } = await (await pendingClient()).rpc("approve_library_version", { _version: d.data.id, _submitted_at: d.data.submittedAt });
+  const { data, error } = await (await pendingClient()).rpc("approve_library_version", { _version: d.data.id, _submitted_at: d.data.submittedAt, _live: d.data.live || null });
   if (error || !data) return { error: error?.code === "22023" ? MOVED_ON : "We could not approve it. Please try again." };
   refresh();
   redirect(`/clinic/library/${data}`);

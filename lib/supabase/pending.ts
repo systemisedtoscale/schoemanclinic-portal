@@ -768,7 +768,7 @@ export type PendingDatabase = Omit<Database, "public"> & {
       cancel_cloudrx_order: { Args: { _id: string; _reason: string; _by: string }; Returns: undefined };
       list_team_members: { Args: Record<PropertyKey, never>; Returns: { profile_id: string; full_name: string; email: string; roles: string[]; suspended: boolean }[] };
       set_team_member_suspended: { Args: { _user: string; _suspended: boolean }; Returns: undefined };
-      approve_library_version: { Args: { _version: string; _submitted_at: string }; Returns: string };
+      approve_library_version: { Args: { _version: string; _submitted_at: string; _live: number | null }; Returns: string };
       decline_library_version: { Args: { _version: string; _submitted_at: string; _reason: string }; Returns: undefined };
       library_waiting_count: { Args: Record<PropertyKey, never>; Returns: number };
       import_library_papers: { Args: { _papers: PaperText[] }; Returns: { added: number; updated: number }[] };
