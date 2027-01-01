@@ -90,7 +90,7 @@ function ConversationTriage({
             variant="ghost"
             disabled={moving}
             confirmTitle="Move this conversation to Junk?"
-            confirmText={`It leaves the inbox and the unread count for the whole team, and new messages from ${isPatient ? "this patient" : "them"} go to Junk too. Nothing is deleted. You can move it back at any time.`}
+            confirmText={`It leaves the inbox and the unread count for the whole team. ${isPatient ? "If this patient writes or calls again, it comes back to the inbox by itself." : "New messages from them go to Junk too."} Nothing is deleted. You can move it back at any time.`}
             confirmLabel="Move to Junk"
           >
             Move to Junk

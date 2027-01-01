@@ -235,7 +235,10 @@ export async function unlinkPatientContact(formData: FormData): Promise<void> {
   const { data: before } = await supabase.from("patient_profiles").select("ghl_contact_id").eq("id", patient.data).maybeSingle();
   const { error } = await supabase.rpc("unlink_patient_contact", { _patient: patient.data });
   revalidatePath("/clinic/patient-messages", "layout");
-  redirect(!error && before?.ghl_contact_id ? `/clinic/patient-messages/contact/${before.ghl_contact_id}` : "/clinic/patient-messages");
+  // Their conversation opens only if this person can read something in it.
+  const contact = error ? null : before?.ghl_contact_id;
+  const { data: readable } = contact ? await supabase.from("patient_messages").select("id").eq("ghl_contact_id", contact).limit(1) : { data: null };
+  redirect(readable?.length ? `/clinic/patient-messages/contact/${contact}` : "/clinic/patient-messages");
 }
 
 /** The database writes its own refusals for people to read; anything else is not shown. */
@@ -247,7 +250,8 @@ export type TriageState = { error?: string; saved?: string };
 
 /**
  * A PA or admin moves a whole conversation to Junk, out of the inbox and its unread count, or back.
- * It stays in Junk when the person writes again. Nothing is deleted, here or in GoHighLevel.
+ * A patient who writes again comes back to the inbox; anyone else stays in Junk. Nothing is deleted, here or in
+ * GoHighLevel.
  */
 export async function setConversationJunk(_state: TriageState, formData: FormData): Promise<TriageState> {
   await requireStaff();

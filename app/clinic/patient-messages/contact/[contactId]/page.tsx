@@ -31,13 +31,14 @@ export default async function ContactConversationPage({ params }: { params: Prom
   const { data: patient } = await supabase.from("patient_profiles").select("id").eq("ghl_contact_id", contactId).maybeSingle();
   if (patient) redirect(`/clinic/patient-messages/${patient.id}`);
 
-  const [{ label, messages }, contact, conversation, people] = await Promise.all([
-    getContactMessages(contactId),
+  // Only a conversation this person can read exists for them. GoHighLevel, which would name anyone, is asked after that.
+  const { label, messages } = await getContactMessages(contactId);
+  if (messages.length === 0) notFound();
+  const [contact, conversation, people] = await Promise.all([
     isGhlConfigured() ? getContact(contactId).catch(() => null) : Promise.resolve(null),
     getConversationState(contactId),
     getStaffPeople(),
   ]);
-  if (messages.length === 0 && !contact) notFound();
   const name = contact?.name || label || "Unknown contact";
 
   return (
@@ -56,7 +57,7 @@ export default async function ContactConversationPage({ params }: { params: Prom
           </p>
         </div>
       </header>
-      {messages.length > 0 ? <ConversationTriage contactId={contactId} state={conversation} people={people} canChange /> : null}
+      <ConversationTriage contactId={contactId} state={conversation} people={people} canChange />
       <details className="rounded-card border border-surface-border bg-surface-raised">
         <summary className="type-value cursor-pointer px-4 py-3 text-content">Link to a patient record</summary>
         <div className="border-t border-surface-border p-4">

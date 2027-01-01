@@ -2,8 +2,9 @@
 -- (Dr Schoeman, 1 January 2027).
 --
 --   Junk takes a whole conversation (one GoHighLevel contact, patient or not) out of the inbox and its
---   unread count. It stays there when the person writes again, until a PA or admin moves it back. This
---   replaces "dismissed", which did the same for contacts only. Nothing is deleted, here or in GoHighLevel.
+--   unread count, until a PA or admin moves it back. A contact who is not a patient stays there when they
+--   write again. A patient does not: what they write may be urgent, so their conversation returns to the
+--   inbox by itself. This replaces "dismissed". Nothing is deleted, here or in GoHighLevel.
 --   Handled by names the team member looking after a conversation.
 --   PAs and admins set both, through functions; everyone who can read the conversation sees them.
 --   Facebook and Instagram messages are read only by someone who is both a doctor and an admin.
@@ -180,10 +181,65 @@ comment on function private.conversation_leaves_junk() is 'Trigger: a contact li
 create trigger patient_profiles_leave_junk after insert or update of ghl_contact_id on public.patient_profiles
   for each row execute function private.conversation_leaves_junk();
 
+-- A patient in Junk who writes or calls again is back in the inbox, for the whole team. Older messages the history
+-- import brings in later do not count; the day's margin is for messages that reach Clinic Hub late.
+create function private.patient_writes_from_junk()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.conversation_states
+  set junked_at = null, junked_by = null, updated_by = null
+  where ghl_contact_id = new.ghl_contact_id and junked_at < new.sent_at + interval '1 day';
+  return null;
+end;
+$$;
+comment on function private.patient_writes_from_junk() is 'Trigger: a new message from a patient brings their conversation back from Junk.';
+create trigger patient_messages_leave_junk after insert on public.patient_messages
+  for each row when (new.patient_id is not null and new.direction = 'inbound')
+  execute function private.patient_writes_from_junk();
+
+-- Linking a sender to a patient, as before, and only by someone who can read what they wrote.
+create or replace function private.link_unmatched_contact(_contact text, _patient uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_contact text;
+begin
+  if not ((select private.has_role('pa')) or (select private.has_role('admin'))) or not private.in_scope(_patient) then
+    raise exception 'Only PAs and admins can link messages to a patient.' using errcode = '42501';
+  end if;
+  -- One answer for a sender who is unknown, already linked, or whose messages this person may not read.
+  if not private.can_read_conversation(_contact)
+    or not exists (select 1 from public.patient_messages m where m.ghl_contact_id = _contact and m.patient_id is null) then
+    raise exception 'Those messages could not be found, or have already been linked.' using errcode = '22023';
+  end if;
+  select p.ghl_contact_id into current_contact from public.patient_profiles p where p.id = _patient and p.archived_at is null;
+  if not found then
+    raise exception 'That patient could not be found.' using errcode = '22023';
+  end if;
+  if current_contact is not null and current_contact <> _contact then
+    raise exception 'That patient is already linked to another GoHighLevel contact.' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.patient_profiles p where p.ghl_contact_id = _contact and p.id <> _patient) then
+    raise exception 'That sender is already linked to another patient.' using errcode = '22023';
+  end if;
+  update public.patient_profiles set ghl_contact_id = _contact where id = _patient and ghl_contact_id is null;
+  update public.patient_messages set patient_id = _patient, sender_label = null, archived_at = null
+  where ghl_contact_id = _contact and patient_id is null;
+end;
+$$;
+
 -- The inbox ------------------------------------------------------------------------------------------------
 
 -- Patients with messages, newest first: the inbox, or Junk. Social messages count for nobody who may
--- not read them: not in the preview, the time or the unread count.
+-- not read them: not in the preview, the time or the unread count. Only the last 30 days count as unread,
+-- so the imported years of history are not unread for everyone.
 create function private.patient_conversations(_junk boolean)
 returns table (
   patient_id uuid,
@@ -214,6 +270,7 @@ as $$
     (select count(*)::integer from public.patient_messages x
       where x.patient_id = l.patient_id and x.direction = 'inbound' and x.channel <> 'call'
         and (x.channel not in ('facebook', 'instagram') or (select private.reads_social_messages()))
+        and x.sent_at > now() - interval '30 days'
         and x.sent_at > coalesce((select r.read_at from public.patient_message_reads r
                                   where r.patient_id = l.patient_id and r.user_id = (select auth.uid())), '-infinity'::timestamptz)),
     h.full_name
@@ -257,6 +314,7 @@ as $$
   select l.ghl_contact_id,
     coalesce((select x.sender_label from public.patient_messages x
       where x.ghl_contact_id = l.ghl_contact_id and x.patient_id is null and x.sender_label is not null
+        and (x.channel not in ('facebook', 'instagram') or (select private.reads_social_messages()))
       order by x.sent_at desc limit 1), 'Unknown contact'),
     l.sent_at, l.channel, l.direction, l.preview,
     (select count(*)::integer from public.patient_messages x
@@ -350,6 +408,7 @@ revoke all on function
   private.reads_social_messages(),
   private.can_read_conversation(text),
   private.conversation_leaves_junk(),
+  private.patient_writes_from_junk(),
   private.set_conversation_junk(text, boolean), public.set_conversation_junk(text, boolean),
   private.set_conversation_handler(text, uuid), public.set_conversation_handler(text, uuid),
   private.patient_conversations(boolean), public.patient_conversations(boolean),

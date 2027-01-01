@@ -149,7 +149,8 @@ export async function getUpcomingBirthdays(today = todayInLondon()): Promise<{ p
 }
 
 /** Someone new in GoHighLevel who is not a patient in Clinic Hub yet. */
-export type NewEnquiry = { key: string; contactId: string; name: string; href: string; addedAt: string; source: string | null };
+/** `href` is their conversation, or null when there is no message this person can read. */
+export type NewEnquiry = { key: string; contactId: string; name: string; href: string | null; addedAt: string; source: string | null };
 
 // Contacts that are not enquiries: the clinic's professional contacts, the women's health email list and
 // twelve-week bridge buyers (Cécile books those).
@@ -174,14 +175,14 @@ export async function getNewEnquiries(): Promise<NewEnquiry[]> {
     );
   if (error) return [];
   const patients = new Set(data.map((p) => p.ghl_contact_id));
-  return contacts
-    .filter((c) => !patients.has(c.id) && !c.tags.some((t) => NOT_ENQUIRY_TAGS.has(t)))
-    .map((c) => ({
-      key: `n-${c.id}`,
-      contactId: c.id,
-      name: c.name,
-      href: `/clinic/patient-messages/contact/${encodeURIComponent(c.id)}`,
-      addedAt: c.addedAt,
-      source: c.source,
-    }));
+  const enquiries = contacts.filter((c) => !patients.has(c.id) && !c.tags.some((t) => NOT_ENQUIRY_TAGS.has(t)));
+  const conversations = new Set((await getContactInbox().catch(() => [])).map((c) => c.contactId));
+  return enquiries.map((c) => ({
+    key: `n-${c.id}`,
+    contactId: c.id,
+    name: c.name,
+    href: conversations.has(c.id) ? `/clinic/patient-messages/contact/${encodeURIComponent(c.id)}` : null,
+    addedAt: c.addedAt,
+    source: c.source,
+  }));
 }

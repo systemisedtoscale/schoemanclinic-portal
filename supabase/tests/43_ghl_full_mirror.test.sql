@@ -17,14 +17,14 @@ end;
 $$;
 
 select pg_temp.become_server();
-select is(public.store_ghl_messages('ghl_contact_demo_eh', '[
-  {"id":"f1","channel":"facebook","direction":"inbound","body":"Hello from Facebook","sent_at":"2026-12-04T09:00:00Z"},
-  {"id":"f2","channel":"instagram","direction":"inbound","body":"Hi","sent_at":"2026-12-04T09:01:00Z"},
-  {"id":"f3","channel":"live_chat","direction":"inbound","body":"Website chat","sent_at":"2026-12-04T09:02:00Z"},
-  {"id":"f4","channel":"google","direction":"inbound","body":"Opening hours?","sent_at":"2026-12-04T09:03:00Z"},
-  {"id":"f5","channel":"call","direction":"outbound","body":"","sent_at":"2026-12-04T09:04:00Z"},
-  {"id":"f6","channel":"tiktok","direction":"inbound","body":"x","sent_at":"2026-12-04T09:05:00Z"}
-]'::jsonb), 5, 'every GoHighLevel channel is stored, and nothing else');
+select is(public.store_ghl_messages('ghl_contact_demo_eh', replace('[
+  {"id":"f1","channel":"facebook","direction":"inbound","body":"Hello from Facebook","sent_at":"DAYT09:00:00Z"},
+  {"id":"f2","channel":"instagram","direction":"inbound","body":"Hi","sent_at":"DAYT09:01:00Z"},
+  {"id":"f3","channel":"live_chat","direction":"inbound","body":"Website chat","sent_at":"DAYT09:02:00Z"},
+  {"id":"f4","channel":"google","direction":"inbound","body":"Opening hours?","sent_at":"DAYT09:03:00Z"},
+  {"id":"f5","channel":"call","direction":"outbound","body":"","sent_at":"DAYT09:04:00Z"},
+  {"id":"f6","channel":"tiktok","direction":"inbound","body":"x","sent_at":"DAYT09:05:00Z"}
+]', 'DAY', to_char(now() - interval '1 day', 'YYYY-MM-DD'))::jsonb), 5, 'every GoHighLevel channel is stored, and nothing else');
 select is((select count(*)::int from public.ghl_sync_times(array['ghl_contact_demo_eh', 'nobody'])), 1, 'the server reads when contacts were fetched');
 reset role;
 
@@ -36,16 +36,16 @@ reset role;
 
 -- A dismissed contact stays dismissed as messages arrive.
 select pg_temp.become_server();
-select lives_ok($$ select public.store_ghl_messages('ghl_lead_x', '[{"id":"l1","channel":"email","direction":"inbound","body":"Offer","sent_at":"2026-12-04T10:00:00Z"}]'::jsonb) $$, 'a lead''s message');
+select lives_ok($$ select public.store_ghl_messages('ghl_lead_x', replace('[{"id":"l1","channel":"email","direction":"inbound","body":"Offer","sent_at":"DAYT10:00:00Z"}]', 'DAY', to_char(now() - interval '1 day', 'YYYY-MM-DD'))::jsonb) $$, 'a lead''s message');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000006');
 select lives_ok($$ select public.dismiss_unmatched_contact('ghl_lead_x') $$, 'dismissed');
 reset role;
 select pg_temp.become_server();
-select lives_ok($$ select public.store_ghl_messages('ghl_lead_x', '[{"id":"l2","channel":"email","direction":"inbound","body":"Another offer","sent_at":"2026-12-04T11:00:00Z"}]'::jsonb) $$, 'another from them');
+select lives_ok($$ select public.store_ghl_messages('ghl_lead_x', replace('[{"id":"l2","channel":"email","direction":"inbound","body":"Another offer","sent_at":"DAYT11:00:00Z"}]', 'DAY', to_char(now() - interval '1 day', 'YYYY-MM-DD'))::jsonb) $$, 'another from them');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
-select is((select last_at from public.contact_conversations(true) where ghl_contact_id = 'ghl_lead_x'), '2026-12-04T11:00:00Z'::timestamptz, 'stays dismissed, with the new message');
+select is((select last_at from public.contact_conversations(true) where ghl_contact_id = 'ghl_lead_x'), replace('DAYT11:00:00Z', 'DAY', to_char(now() - interval '1 day', 'YYYY-MM-DD'))::timestamptz, 'stays dismissed, with the new message');
 select is((select count(*)::int from public.contact_conversations(false) where ghl_contact_id = 'ghl_lead_x'), 0, 'and out of the inbox');
 reset role;
 

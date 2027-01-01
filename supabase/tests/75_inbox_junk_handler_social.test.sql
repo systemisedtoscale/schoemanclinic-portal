@@ -26,12 +26,17 @@ select ok(not has_table_privilege('authenticated', 'public.conversation_states',
 select ok(not has_function_privilege('anon', 'public.set_conversation_junk(text, boolean)', 'execute'), 'nobody signed out moves a conversation');
 
 select pg_temp.become_server();
-select lives_ok($$ select public.store_ghl_messages('ghl_contact_demo_eh', '[
-  {"id":"j1","channel":"email","direction":"inbound","body":"By email","sent_at":"2026-12-04T09:00:00Z"},
-  {"id":"j2","channel":"instagram","direction":"inbound","body":"By Instagram","sent_at":"2026-12-04T10:00:00Z"}
-]'::jsonb) $$, 'a patient writes by email and on Instagram');
+select lives_ok(format($$ select public.store_ghl_messages('ghl_contact_demo_eh', '[
+  {"id":"j0","channel":"email","direction":"inbound","body":"Long ago","sent_at":"%s"},
+  {"id":"j1","channel":"email","direction":"inbound","body":"By email","sent_at":"%s"},
+  {"id":"j2","channel":"instagram","direction":"inbound","body":"By Instagram","sent_at":"%s"}
+]'::jsonb) $$, now() - interval '40 days', now() - interval '3 hours', now() - interval '2 hours'), 'a patient writes by email and on Instagram');
 select lives_ok(format($$ select public.store_ghl_messages('ghl_social_75', '[{"id":"j3","channel":"facebook","direction":"inbound","body":"By Facebook","from":"Sam Social","sent_at":"%s"}]'::jsonb) $$, now() - interval '1 hour'), 'a stranger writes on Facebook');
 select lives_ok(format($$ select public.store_ghl_messages('ghl_lead_75', '[{"id":"j4","channel":"email","direction":"inbound","body":"An offer","from":"Lee Lead","sent_at":"%s"}]'::jsonb) $$, now() - interval '1 hour'), 'another by email');
+select lives_ok(format($$ select public.store_ghl_messages('ghl_mixed_75', '[
+  {"id":"j6","channel":"email","direction":"inbound","body":"No name on this one","sent_at":"%s"},
+  {"id":"j7","channel":"instagram","direction":"inbound","body":"With a name","from":"Mo Mixed 07700 900000","sent_at":"%s"}
+]'::jsonb) $$, now() - interval '2 hours', now() - interval '1 hour'), 'and one by email without a name, then on Instagram with one');
 reset role;
 
 -- Social messages -----------------------------------------------------------------------------------------
@@ -39,8 +44,11 @@ reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
 select is((select count(*)::int from public.patient_messages where channel in ('facebook', 'instagram')), 0, 'a PA reads no social message');
 select is((select preview from public.patient_conversations(false) where patient_id = 'd0000000-0000-4000-8000-000000000001'), 'By email', 'the preview passes over the social one');
-select is((select unread from public.patient_conversations(false) where patient_id = 'd0000000-0000-4000-8000-000000000001'), 1, 'and so does the unread count');
+select is((select unread from public.patient_conversations(false) where patient_id = 'd0000000-0000-4000-8000-000000000001'), 1, 'and so does the unread count, which leaves out what is older than 30 days');
 select is((select count(*)::int from public.contact_conversations(false) where ghl_contact_id = 'ghl_social_75'), 0, 'a social conversation is not listed');
+select is((select label from public.contact_conversations(false) where ghl_contact_id = 'ghl_mixed_75'), 'Unknown contact', 'nor is the name that came with a social message shown');
+select throws_ok($$ select public.link_unmatched_contact('ghl_social_75', (select id from public.patient_profiles where ghl_contact_id is null and archived_at is null and user_id is distinct from 'a0000000-0000-4000-8000-000000000003' limit 1)) $$, '22023', 'Those messages could not be found, or have already been linked.', 'a PA cannot link a conversation they may not read');
+select throws_ok($$ select public.link_unmatched_contact('ghl_nobody', (select id from public.patient_profiles where ghl_contact_id is null and archived_at is null and user_id is distinct from 'a0000000-0000-4000-8000-000000000003' limit 1)) $$, '22023', 'Those messages could not be found, or have already been linked.', 'and hears the same about one that does not exist');
 select throws_ok($$ select public.set_conversation_junk('ghl_social_75', true) $$, '42501', null, 'nor can a PA move it');
 select throws_ok($$ select public.set_conversation_handler('ghl_social_75', 'a0000000-0000-4000-8000-000000000003') $$, '42501', null, 'or say who handles it');
 reset role;
@@ -54,6 +62,7 @@ select pg_temp.become('a0000000-0000-4000-8000-000000000001');
 select is((select count(*)::int from public.patient_messages where ghl_message_id in ('j2', 'j3')), 2, 'a doctor who is also an admin reads both');
 select is((select preview from public.patient_conversations(false) where patient_id = 'd0000000-0000-4000-8000-000000000001'), 'By Instagram', 'sees them in the inbox');
 select is((select label from public.contact_conversations(false) where ghl_contact_id = 'ghl_social_75'), 'Sam Social', 'and the stranger''s conversation');
+select is((select label from public.contact_conversations(false) where ghl_contact_id = 'ghl_mixed_75'), 'Mo Mixed 07700 900000', 'and the name on a social message');
 select lives_ok($$ select public.set_conversation_handler('ghl_social_75', 'a0000000-0000-4000-8000-000000000001') $$, 'and takes it on');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
@@ -75,7 +84,7 @@ select pg_temp.become_server();
 select lives_ok(format($$ select public.store_ghl_messages('ghl_lead_75', '[{"id":"j5","channel":"email","direction":"inbound","body":"Another offer","sent_at":"%s"}]'::jsonb) $$, now()), 'they write again');
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000006');
-select is((select preview from public.contact_conversations(true) where ghl_contact_id = 'ghl_lead_75'), 'Another offer', 'and stay in Junk');
+select is((select preview from public.contact_conversations(true) where ghl_contact_id = 'ghl_lead_75'), 'Another offer', 'and, not being a patient, stay in Junk');
 select lives_ok($$ select public.set_conversation_junk('ghl_lead_75', true) $$, 'an admin presses Junk again');
 reset role;
 select is((select junked_by from public.conversation_states where ghl_contact_id = 'ghl_lead_75'), 'a0000000-0000-4000-8000-000000000003'::uuid, 'the first person stands');
@@ -102,6 +111,22 @@ select pg_temp.become('a0000000-0000-4000-8000-000000000011');
 select is((select count(*)::int from public.conversation_states), 0, 'a patient reads no state');
 select throws_ok($$ select public.set_conversation_junk('ghl_contact_demo_eh', false) $$, '42501', null, 'nor changes one');
 select is((select count(*)::int from public.patient_conversations(true)), 0, 'nor lists Junk');
+reset role;
+
+-- A patient who writes again comes back to the inbox; the clinic's reply and imported history do not do it.
+select pg_temp.become_server();
+select lives_ok(format($$ select public.store_ghl_messages('ghl_contact_demo_eh', '[
+  {"id":"j8","channel":"email","direction":"inbound","body":"Imported later","sent_at":"%s"},
+  {"id":"j9","channel":"email","direction":"outbound","body":"From the clinic","sent_at":"%s"}
+]'::jsonb) $$, now() - interval '60 days', now()), 'an old message and a reply arrive');
+reset role;
+select ok((select junked_at is not null from public.conversation_states where ghl_contact_id = 'ghl_contact_demo_eh'), 'the patient is still in Junk');
+select pg_temp.become_server();
+select lives_ok(format($$ select public.store_ghl_messages('ghl_contact_demo_eh', '[{"id":"j10","channel":"whatsapp","direction":"inbound","body":"I feel unwell","sent_at":"%s"}]'::jsonb) $$, now()), 'the patient writes again');
+reset role;
+select ok((select junked_at is null and junked_by is null from public.conversation_states where ghl_contact_id = 'ghl_contact_demo_eh'), 'and leaves Junk');
+select pg_temp.become('a0000000-0000-4000-8000-000000000007');
+select is((select count(*)::int from public.patient_conversations(false) where patient_id = 'd0000000-0000-4000-8000-000000000001' and unread > 0), 1, 'back in the inbox as unread');
 reset role;
 
 -- Who is handling it --------------------------------------------------------------------------------------
