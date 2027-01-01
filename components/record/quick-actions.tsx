@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronRight, FileText, Leaf, NotebookPen, PanelRightClose, Pill, ShieldAlert, Stethoscope } from "lucide-react";
+import { ChevronRight, FileText, Leaf, Mic, NotebookPen, PanelRightClose, Pill, ShieldAlert, Stethoscope } from "lucide-react";
 import Link from "next/link";
 
 import { AddMedicationForm } from "@/components/prescriptions/forms";
@@ -52,6 +52,7 @@ export function RecordQuickActions({
   today,
   listNames,
   canNote,
+  canRecord,
   canAllergy,
   canPrescribe,
   canDiagnose,
@@ -63,6 +64,7 @@ export function RecordQuickActions({
   today: string;
   listNames: string[];
   canNote: boolean;
+  canRecord: boolean;
   canAllergy: boolean;
   canPrescribe: boolean;
   canDiagnose: boolean;
@@ -87,8 +89,9 @@ export function RecordQuickActions({
     }
     window.dispatchEvent(new Event(HIDDEN_EVENT));
   };
-  const items: { kind: Kind | "note" | "prescription"; label: string; icon: React.ElementType; show: boolean }[] = [
+  const items: { kind: Kind | "note" | "record" | "prescription"; label: string; icon: React.ElementType; show: boolean }[] = [
     { kind: "note", label: "Note", icon: NotebookPen, show: canNote },
+    { kind: "record", label: "Record call", icon: Mic, show: canRecord },
     { kind: "allergy", label: "Allergy", icon: ShieldAlert, show: canAllergy },
     { kind: "medicine", label: "Medicine", icon: Pill, show: canPrescribe },
     { kind: "supplement", label: "Supplement", icon: Leaf, show: canPrescribe },
@@ -123,11 +126,11 @@ export function RecordQuickActions({
               <item.icon className="size-4" aria-hidden />
               {item.label}
             </Link>
-          ) : item.kind === "note" ? (
-            <a key={item.kind} href="#write-note" className={cn(itemClass, "type-small")} onClick={() => {
+          ) : item.kind === "note" || item.kind === "record" ? (
+            <a key={item.kind} href={item.kind === "note" ? "#write-note" : "#record-call"} className={cn(itemClass, "type-small")} onClick={() => {
                 // The same link twice fires no hashchange: tell the record's tabs to open Notes anyway.
                 window.setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0);
-                window.setTimeout(() => document.getElementById("new-note-title")?.focus(), 300);
+                window.setTimeout(() => document.getElementById(item.kind === "note" ? "new-note-title" : "record-call")?.focus(), 300);
               }}>
               <item.icon className="size-4" aria-hidden />
               {item.label}

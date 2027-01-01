@@ -6,7 +6,7 @@ The clinic already has patients' consent to record. Transcription is by Assembly
 
 ## How it works
 
-1. On the patient's record, in the **Record a call** card, the clinician chooses **Start recording**. The browser asks to use the microphone and, for a video call, to share the screen or tab so that the call's own sound is recorded as well. Without screen sharing only the microphone is recorded.
+1. On the patient's record, **Record call** in the menu on the right opens the **Record a call** card. There, the clinician chooses **Start recording**. The browser asks to use the microphone and, for a video call, to share the screen or tab so that the call's own sound is recorded as well. Without screen sharing only the microphone is recorded.
 2. They choose **Stop and save**. The audio goes to a private store in the clinic's own account.
 3. The recording is sent for transcription. Its state shows as uploading, transcribing, transcribed or failed. A failed one can be checked again.
 4. The transcript becomes a draft note in the clinician's name. They read it, correct it and choose **Sign and lock**.
@@ -28,3 +28,5 @@ It needs AssemblyAI's agreement signed first. Once it is on:
 
 - How long should the audio and the transcript be kept? Nothing deletes them today.
 - Should the audio be kept at all once the note is signed, or only the transcript?
+
+If the browser has blocked the microphone, Clinic Hub says so, explains where to allow it, and offers to reload the page.

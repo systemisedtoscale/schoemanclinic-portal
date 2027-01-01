@@ -60,6 +60,36 @@ export async function getAdminPipeline(): Promise<PipelinePatient[]> {
   }));
 }
 
+export type VisitCheck = {
+  appointmentId: string;
+  patientId: string;
+  name: string;
+  startsAt: string;
+  type: string | null;
+  /** What is still missing, in the order the office should chase it. Empty when ready. */
+  missing: string[];
+};
+
+/** Visits in the next 14 days and what is missing for each. Null when the check could not run, never an all-clear. */
+export async function getVisitChecks(): Promise<VisitCheck[] | null> {
+  const { data, error } = await (await pendingClient()).rpc("before_visit_checks");
+  if (error) return null;
+  return data.map((r) => ({
+    appointmentId: r.appointment_id,
+    patientId: r.patient_id,
+    name: r.patient_name,
+    startsAt: r.starts_at,
+    type: r.appointment_type,
+    missing: [
+      r.consent_missing ? "Consent form not signed" : "",
+      r.identity_unchecked ? "Photo ID not checked" : "",
+      r.bloods_missing ? "Bloods not in" : "",
+      r.results_waiting > 0 ? `${r.results_waiting} ${r.results_waiting === 1 ? "report" : "reports"} not released` : "",
+      r.unpaid > 0 ? `${r.unpaid} unpaid ${r.unpaid === 1 ? "request" : "requests"}` : "",
+    ].filter(Boolean),
+  }));
+}
+
 /** One working day ago: 24 hours back, with Saturday and Sunday not counted. Bank holidays are not skipped. */
 function oneWorkingDayAgo(now = new Date()): number {
   let at = now.getTime() - 86_400_000;

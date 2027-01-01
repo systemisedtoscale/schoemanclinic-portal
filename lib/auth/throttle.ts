@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 type ThrottledAction =
   | "sign-in"
+  | "two-factor"
   | "password-reset"
   | "password-change"
   | "email-change"
@@ -38,6 +39,8 @@ type ThrottledAction =
 // A clinic shares one address, so the address limit is well above the account limits.
 const LIMITS: Record<ThrottledAction, { windowSeconds: number; address: number; addressAndAccount: number; account: number }> = {
   "sign-in": { windowSeconds: 15 * 60, address: 60, addressAndAccount: 10, account: 30 },
+  // A six-digit code changes every 30 seconds, so a few tries are enough for a person and useless to a script.
+  "two-factor": { windowSeconds: 15 * 60, address: 60, addressAndAccount: 10, account: 15 },
   "password-reset": { windowSeconds: 60 * 60, address: 20, addressAndAccount: 3, account: 3 },
   // Both check the current password, so they are limited like sign-in.
   "password-change": { windowSeconds: 15 * 60, address: 60, addressAndAccount: 8, account: 20 },

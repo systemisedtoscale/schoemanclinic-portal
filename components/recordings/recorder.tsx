@@ -13,6 +13,27 @@ import { checkRecording, sendForTranscription, startRecordingUpload } from "@/li
 const MAX_BYTES = 50 * 1024 * 1024;
 const FORMATS = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
 
+/** False when this page was reached from one that denies the microphone: only loading it afresh helps. */
+function pageAllows(feature: "microphone" | "display-capture"): boolean {
+  const policy = (document as Document & { featurePolicy?: { allowsFeature(name: string): boolean } }).featurePolicy;
+  return policy?.allowsFeature(feature) ?? true;
+}
+
+const MIC_BLOCKED =
+  "The microphone is blocked for Clinic Hub in this browser. Choose the icon to the left of the web address, switch Microphone on, then reload this page. On a Mac, also check System Settings, Privacy and Security, Microphone.";
+
+/** What went wrong, in words the person can act on. */
+function startError(error: unknown, step: "microphone" | "call"): { error: string; reload?: boolean } {
+  const name = error instanceof DOMException ? error.name : "";
+  if (step === "call") {
+    return { error: "The call was not shared, so nothing was recorded. Start again and choose the tab with the call, or record the microphone only." };
+  }
+  if (name === "NotAllowedError" || name === "SecurityError") return { error: MIC_BLOCKED, reload: true };
+  if (name === "NotFoundError") return { error: "No microphone was found. Connect one, then start again." };
+  if (name === "NotReadableError") return { error: "The microphone is in use by another app. Close it there, then start again." };
+  return { error: "Recording could not start. Reload the page and try again.", reload: true };
+}
+
 type Phase = "idle" | "recording" | "uploading" | "done";
 
 function clock(seconds: number): string {
@@ -32,7 +53,7 @@ export function Recorder({ patientId }: { patientId: string }) {
   const [mode, setMode] = useState<"call" | "room">("call");
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
-  const [message, setMessage] = useState<{ error?: string; saved?: string }>({});
+  const [message, setMessage] = useState<{ error?: string; saved?: string; reload?: boolean }>({});
   const recorder = useRef<MediaRecorder | null>(null);
   const streams = useRef<MediaStream[]>([]);
   const context = useRef<AudioContext | null>(null);
@@ -58,6 +79,11 @@ export function Recorder({ patientId }: { patientId: string }) {
       setMessage({ error: "This browser cannot record audio. Use Chrome or Edge." });
       return;
     }
+    if (!pageAllows("microphone") || (mode === "call" && !pageAllows("display-capture"))) {
+      setMessage({ error: "This page needs reloading before it can record. Reload it, then start the recording.", reload: true });
+      return;
+    }
+    let step: "microphone" | "call" = "microphone";
     try {
       const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       streams.current = [mic];
@@ -66,6 +92,7 @@ export function Recorder({ patientId }: { patientId: string }) {
       const mix = ctx.createMediaStreamDestination();
       ctx.createMediaStreamSource(mic).connect(mix);
       if (mode === "call") {
+        step = "call";
         const shared = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
         streams.current.push(shared);
         if (shared.getAudioTracks().length === 0) {
@@ -87,9 +114,9 @@ export function Recorder({ patientId }: { patientId: string }) {
       recorder.current = rec;
       setSeconds(0);
       setPhase("recording");
-    } catch {
+    } catch (error) {
       release();
-      setMessage({ error: "Recording could not start. Allow the microphone (and screen sharing for a call) when the browser asks." });
+      setMessage(startError(error, step));
     }
   }
 
@@ -158,6 +185,11 @@ export function Recorder({ patientId }: { patientId: string }) {
         who can open this record can reach it, and a short-lived link is sent to the transcription service (AssemblyAI, EU).
       </p>
       <FormMessage state={message} />
+      {message.reload ? (
+        <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => window.location.reload()}>
+          Reload the page
+        </Button>
+      ) : null}
     </div>
   );
 }
