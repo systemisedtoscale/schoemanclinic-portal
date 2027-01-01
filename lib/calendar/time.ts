@@ -6,18 +6,20 @@
 const TIME_ZONE = "Europe/London";
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+// Made once: building a formatter is slow, and a list of free times asks for thousands of dates.
+const formatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  weekday: "short",
+  timeZoneName: "longOffset",
+});
+
 function parts(instant: Date): Record<string, string> {
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    timeZone: TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    weekday: "short",
-    timeZoneName: "longOffset",
-  });
   return Object.fromEntries(formatter.formatToParts(instant).map((part) => [part.type, part.value]));
 }
 

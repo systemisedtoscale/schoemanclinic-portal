@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { TagLapsedButton } from "@/components/pipeline/tag-lapsed-button";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader, SectionHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
@@ -106,12 +107,16 @@ export default async function AdminPipelinePage() {
         title="Admin "
         accent="pipeline"
         description="Every patient from enquiry to follow-up. Each column fills itself from appointments, blood tests, signed notes and messages, so there is nothing to move by hand."
-      />
+      >
+        <Button asChild size="sm" variant="outline">
+          <Link href="/clinic/admin-lists">Follow-ups and waiting list</Link>
+        </Button>
+      </PageHeader>
 
       <div className="mb-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Not called back" value={String(notCalledBack.length)} context="No reply within a working day" urgent={notCalledBack.length > 0} href="#called-back" />
         <StatCard label="Bloods pending" value={String(inStage("bloods_pending").length)} href="#board" />
-        <StatCard label="Follow-ups due" value={String(inStage("follow_up_due").length)} context={overdueFollowUps ? `${overdueFollowUps} overdue` : undefined} urgent={overdueFollowUps > 0} href="#board" />
+        <StatCard label="Follow-ups due" value={String(inStage("follow_up_due").length)} context={overdueFollowUps ? `${overdueFollowUps} overdue` : undefined} urgent={overdueFollowUps > 0} href="/clinic/admin-lists#follow-ups" />
         <StatCard label="Unpaid invoices" value="See overview" href="/clinic/overview#unpaid" />
       </div>
 

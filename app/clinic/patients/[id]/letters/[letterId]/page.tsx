@@ -148,7 +148,7 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
             <div className="mb-6 flex flex-col gap-2 rounded-card border border-surface-border bg-surface-raised px-4 py-3">
               <h2 className="type-eyebrow text-content-muted">Their GP</h2>
               {gpSending.sendings.map((s, i) => (
-                <p key={`${s.at}-${i}`} className="type-small text-content">
+                <p key={`${s.at}-${i}`} className={s.outcome === "failed" ? "type-small text-status-danger" : "type-small text-content"}>
                   {s.outcome === "sent" ? "Sent" : s.outcome === "failed" ? "Could not be sent" : "Being sent"} to {s.to} on {formatDate(s.at)}.
                 </p>
               ))}

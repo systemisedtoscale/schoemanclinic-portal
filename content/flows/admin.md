@@ -5,6 +5,7 @@ The screens an admin keeps up to date so the rest of the clinic can work: who is
 ## How it works
 
 - **Team and settings.** Invite people, resend or cancel an invitation, and see every invitation. A team member who leaves is switched off under Team and settings ("Switch off", then confirm): they can no longer sign in, their Google Calendar access is withdrawn, their history stays, and nothing is deleted. "Switch back on" restores them. An admin cannot switch themselves off.
+- **Admin lists.** Follow-ups to chase, the waiting list for a different time, moved and cancelled appointments, and new patients. PAs and admins keep them and doctors read them. They fill themselves from the records; staff add contacts, answers and comments. Nothing there sends a message.
 - **Panels and fees.** The list of blood panels (code, name, price, fasting, tubes, who each is for, and the preparation shown to the patient) and the two route fees. An admin can load a whole list from a spreadsheet: it is checked and shown first, and nothing is deleted.
 - **Booking settings.** Each clinician's weekly hours, and which appointment types are offered online.
 - **Results sign-offs.** Every released report, with the doctor who signed it off, who ordered the tests, whether action was needed, and the action. It is for the team only, and nobody can change it afterwards.
@@ -18,6 +19,7 @@ The screens an admin keeps up to date so the rest of the clinic can work: who is
 2. Load a small spreadsheet of panels, read the preview, then confirm.
 3. Open **Results sign-offs** after a result has been released.
 4. Open **Activity** and find the steps you took.
+5. Open a booking in the diary and add the patient to the waiting list. Cancel another booking with the same doctor at an earlier time, then open **Admin lists**: the freed time shows who it suits.
 
 **What you should see:** only admins reach Panels and fees, Results sign-offs and Activity. A PA does not.
 

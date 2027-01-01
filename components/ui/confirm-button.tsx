@@ -28,15 +28,21 @@ function ConfirmButton({ confirmTitle, confirmText, confirmLabel, confirmVariant
   // Disabled until confirmed, so pressing Enter in the form can never submit through it unasked.
   const [armed, setArmed] = React.useState(false);
   const submitter = React.useRef<HTMLButtonElement>(null);
+  const trigger = React.useRef<HTMLButtonElement>(null);
 
   return (
     <>
       <button ref={submitter} type="submit" formAction={formAction} hidden disabled={!armed} tabIndex={-1} aria-hidden />
-      <Button type="button" variant={variant} {...props} onClick={() => setOpen(true)}>
+      <Button ref={trigger} type="button" variant={variant} {...props} onClick={() => setOpen(true)}>
         {children}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            trigger.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{confirmTitle}</DialogTitle>
             <DialogDescription>{confirmText}</DialogDescription>
