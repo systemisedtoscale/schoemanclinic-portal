@@ -1,7 +1,9 @@
 import "server-only";
 
 import { deleteTranscription, fetchTranscript } from "@/lib/transcription/assemblyai";
+import { referralMentions } from "@/lib/recordings/referral-mentions";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { pendingAdmin } from "@/lib/supabase/pending";
 
 /**
  * Collects a finished transcript and saves it as a draft note in the recorder's name. Safe to call
@@ -30,6 +32,12 @@ export async function completeRecording(recordingId: string): Promise<"done" | "
     _body: transcriptBody(transcript.text),
   });
   if (error) return "failed";
+  // The draft note is saved either way: a prompt that cannot be kept never loses a transcript.
+  const specialities = referralMentions(transcript.text);
+  if (specialities.length > 0) {
+    const prompts = await pendingAdmin(admin).rpc("save_referral_prompts", { _recording: r.id, _specialities: specialities });
+    if (prompts.error) console.error("The referral prompts for a recording could not be saved.", prompts.error.code);
+  }
   // Clinic Hub now holds the transcript as a draft note: nothing stays with the processor.
   await deleteTranscription(r.provider_job_id);
   return "done";

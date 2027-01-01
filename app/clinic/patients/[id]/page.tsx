@@ -16,6 +16,7 @@ import { PatientContactForm } from "@/components/patients/contact-form";
 import { RemoveGuardianButton } from "@/components/patients/guardian-forms";
 import { FormList } from "@/components/forms/form-list";
 import { CheckInsSection } from "@/components/record/check-ins";
+import { ReferralPrompts } from "@/components/record/referral-prompts";
 import { ResearchChoiceCard } from "@/components/record/research-choice";
 import { ReferrerSection } from "@/components/record/referrer";
 import { RecordQuickActions } from "@/components/record/quick-actions";
@@ -56,6 +57,7 @@ import { getPatientAssignments, getReadings, listCourses } from "@/lib/data/educ
 import { listCheckIns } from "@/lib/data/check-ins";
 import { getReferrals } from "@/lib/data/referrers";
 import { getConsents, getResearchChoice } from "@/lib/data/consents";
+import { listReferralPrompts } from "@/lib/data/referral-prompts";
 import { listDocuments } from "@/lib/data/documents";
 import { getPatientContact } from "@/lib/data/patient-contact";
 import { getPatientTimeline } from "@/lib/data/timeline";
@@ -224,7 +226,7 @@ export default async function PatientRecordPage({
   ]);
   // Neither should take down the whole record if it cannot be read.
   const [checkIns, referrals] = await Promise.all([listCheckIns(record.id).catch(() => null), getReferrals(record.id).catch(() => null)]);
-  const research = await getResearchChoice(record.id).catch(() => undefined);
+  const [referralPrompts, research] = await Promise.all([isDoctor ? listReferralPrompts(record.id).catch(() => []) : Promise.resolve([]), getResearchChoice(record.id).catch(() => undefined)]);
   const flagged = flaggedTrends(trends);
   const environment = environmentRows.data ?? [];
   // Paid blood tests with no results yet: shown at the top so nobody misses them.
@@ -545,6 +547,8 @@ export default async function PatientRecordPage({
         <ResearchChoiceCard patientId={record.id} research={research} canRecord={canWrite} namedOn={isNamedResearchOn()} />
 
         <CheckInsSection patientId={record.id} checkIns={checkIns} canWrite={canWrite} />
+
+        <ReferralPrompts patientId={record.id} prompts={referralPrompts} />
 
         {drafts.map((note) => (
           <Card key={note.id}>
