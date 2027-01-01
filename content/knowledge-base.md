@@ -258,12 +258,14 @@ Sign-in uses an email address and a password. There is no public sign-up: the cl
 
 **Email.** The sign-in emails (reset link, change of email, security code, and the notices that the password or email changed) are sent by the sign-in service through Resend, from an address on a test domain for now. They move to the clinic's own domain once it is verified.
 
-**Not built yet.** Two-step verification for staff, and a check that a person is not a robot on the sign-in form. Both wait until the clinic has accounts to enrol.
+**Two-factor sign-in for the team** is built: a code from an app on the person's phone, after the password. Each person sets it up from Your profile, Security, or when the clinic makes it compulsory.
+
+**Not built yet.** A check that a person is not a robot on the sign-in form.
 
 **Questions**
 
 1. Are the session lengths right? A shorter staff session is safer; a longer one is less disruptive.
-2. Should staff sign in with a second step (a code from an authenticator app)? For everyone, or only doctors and admins?
+2. Answered (31 December 2026): staff sign in with a second step, a code from an authenticator app.
 3. Password or emailed sign-in link? The prototype showed a link; the build uses a password.
 4. Who may reset a staff member's password: the admin, a PA, or only the person themselves?
 5. Should shared computers at the clinic be treated differently, for example a shorter idle limit at reception?
@@ -926,3 +928,10 @@ The clinic answered the rest on 11 November. Those answers are under Decisions a
   - **Garmin** is connected, with a privacy notice for connected devices at theschoemanclinic.com/privacy/connected-devices/.
   - **On the website:** the twelve-week bridge (£445 through Stripe, then a WhatsApp and email with the link to book with Cécile, and a booking task for the team), found only by its direct link; and the Women's Health & Longevity Guide with its email list and six educational emails.
   - **The AI receptionist** has a knowledge base built from Dr Schoeman's December version, the website and the clinic's terms.
+
+- **After the call with Dr Schoeman, 31 December 2026:**
+  - **Two-factor sign-in for the team:** after the password, a code from an app on the person's phone. Once someone has set it up, their password alone opens nothing. The clinic can make it compulsory for everyone.
+  - **Nightly backup:** an encrypted copy of the database and every stored file goes to the clinic's own Backblaze account each night, and 30 days are kept. Starts once its settings are added.
+  - **Before each visit**, on the Admin pipeline: visits in the next 14 days with a consent form, photo ID check, bloods, results or payment still missing.
+  - **The team's activity**, for admins, on the Activity page: each person's last sign-in, last action on a record, and how many today and in the last seven days. It covers work in Clinic Hub only, not calls or emails.
+  - **Recording a call** works from any page in the clinic, and has its own button on the patient's record.
