@@ -5,13 +5,12 @@ import { ChevronLeft } from "lucide-react";
 
 import { PatientConversation } from "@/components/patient-messages/conversation";
 import { LinkSender } from "@/components/patient-messages/link-sender";
-import { Button } from "@/components/ui/button";
-import { ConfirmButton } from "@/components/ui/confirm-button";
+import { ConversationTriage } from "@/components/patient-messages/triage";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getContactMessages } from "@/lib/data/patient-messages";
+import { getStaffPeople } from "@/lib/data/messages";
+import { getContactMessages, getConversationState } from "@/lib/data/patient-messages";
 import { isGhlConfigured } from "@/lib/env";
 import { getContact } from "@/lib/ghl/client";
-import { dismissUnmatchedSender, restoreDismissedSender } from "@/lib/patient-messages/actions";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Patient inbox · The Schoeman Clinic" };
@@ -32,9 +31,11 @@ export default async function ContactConversationPage({ params }: { params: Prom
   const { data: patient } = await supabase.from("patient_profiles").select("id").eq("ghl_contact_id", contactId).maybeSingle();
   if (patient) redirect(`/clinic/patient-messages/${patient.id}`);
 
-  const [{ label, dismissed, messages }, contact] = await Promise.all([
+  const [{ label, messages }, contact, conversation, people] = await Promise.all([
     getContactMessages(contactId),
     isGhlConfigured() ? getContact(contactId).catch(() => null) : Promise.resolve(null),
+    getConversationState(contactId),
+    getStaffPeople(),
   ]);
   if (messages.length === 0 && !contact) notFound();
   const name = contact?.name || label || "Unknown contact";
@@ -49,37 +50,13 @@ export default async function ContactConversationPage({ params }: { params: Prom
           </Link>
           <h1 className="type-section-title">{name}</h1>
           <p className="type-small mt-1 text-content-muted">
-            {dismissed ? "Dismissed" : "Not linked to a patient"}
+            Not linked to a patient
             {contact?.email ? ` · ${contact.email}` : ""}
             {contact?.phone ? ` · ${contact.phone}` : ""}
           </p>
         </div>
-        <div className="flex flex-wrap items-start gap-2">
-          {dismissed ? (
-            <form action={restoreDismissedSender}>
-              <input type="hidden" name="contact" value={contactId} />
-              <Button type="submit" size="sm" variant="outline">
-                Restore
-              </Button>
-            </form>
-          ) : (
-            <form action={dismissUnmatchedSender}>
-              <input type="hidden" name="contact" value={contactId} />
-              <input type="hidden" name="back" value="inbox" />
-              <ConfirmButton
-                size="sm"
-                variant="ghost"
-                confirmTitle="Dismiss this contact?"
-                confirmText="Their conversation leaves the inbox, and new messages from them stay out of it. You can restore them from Dismissed contacts."
-                confirmLabel="Dismiss"
-                confirmVariant="destructive"
-              >
-                Dismiss
-              </ConfirmButton>
-            </form>
-          )}
-        </div>
       </header>
+      {messages.length > 0 ? <ConversationTriage contactId={contactId} state={conversation} people={people} canChange /> : null}
       <details className="rounded-card border border-surface-border bg-surface-raised">
         <summary className="type-value cursor-pointer px-4 py-3 text-content">Link to a patient record</summary>
         <div className="border-t border-surface-border p-4">

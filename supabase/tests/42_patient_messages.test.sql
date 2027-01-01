@@ -72,7 +72,7 @@ select lives_ok($$ select public.store_ghl_messages('ghl_lead_2', '[{"id":"m20",
 reset role;
 select pg_temp.become('a0000000-0000-4000-8000-000000000006');
 select lives_ok($$ select public.dismiss_unmatched_contact('ghl_lead_2') $$, 'an admin dismisses it');
-select is((select count(*)::int from public.patient_messages where patient_id is null and archived_at is null), 0, 'it leaves the list');
+select is((select count(*)::int from public.contact_conversations(false) where ghl_contact_id = 'ghl_lead_2'), 0, 'it leaves the inbox');
 reset role;
 select is((select count(*)::int from public.patient_messages where ghl_message_id = 'm20'), 1, 'but is kept');
 

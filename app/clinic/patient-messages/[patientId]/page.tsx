@@ -5,9 +5,11 @@ import { ChevronLeft } from "lucide-react";
 import { z } from "zod";
 
 import { PatientConversation } from "@/components/patient-messages/conversation";
+import { ConversationTriage } from "@/components/patient-messages/triage";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getPatientForMessages, getPatientMessages } from "@/lib/data/patient-messages";
+import { getStaffPeople } from "@/lib/data/messages";
+import { getConversationState, getPatientForMessages, getPatientMessages } from "@/lib/data/patient-messages";
 import { unlinkPatientContact } from "@/lib/patient-messages/actions";
 import { whatsappAllowed } from "@/lib/patient-messages/sync";
 import { isGhlConfigured } from "@/lib/env";
@@ -24,7 +26,7 @@ export default async function PatientConversationPage({ params }: { params: Prom
 
   const patient = await getPatientForMessages(patientId);
   if (!patient) notFound();
-  const [messages, mayWhatsApp] = await Promise.all([getPatientMessages(patientId), whatsappAllowed(patientId)]);
+  const [messages, mayWhatsApp, conversation, people] = await Promise.all([getPatientMessages(patientId), whatsappAllowed(patientId), getConversationState(patient.contactId), getStaffPeople()]);
   const canSend = isGhlConfigured() && !patient.archived;
   const managesLinks = user.roles.some((r) => r === "pa" || r === "admin");
 
@@ -57,6 +59,7 @@ export default async function PatientConversationPage({ params }: { params: Prom
           </Button>
         </div>
       </header>
+      {patient.contactId && messages.length > 0 ? <ConversationTriage contactId={patient.contactId} state={conversation} people={people} canChange={managesLinks} isPatient /> : null}
       {!isGhlConfigured() ? <p className="type-small text-content-muted">GoHighLevel is not connected yet, so messages cannot be fetched or sent from here.</p> : null}
       <PatientConversation target={{ kind: "patient", id: patient.id }} initialMessages={messages} canSend={canSend} hasEmail={Boolean(patient.email)} hasPhone={Boolean(patient.phone)} mayWhatsApp={mayWhatsApp} canAddToNotes={user.roles.some((r) => r === "doctor" || r === "nurse" || r === "health_coach")} />
     </div>

@@ -30,7 +30,7 @@ reset role;
 
 select pg_temp.become('a0000000-0000-4000-8000-000000000001');
 select is((select preview from public.patient_message_inbox() where patient_id = 'd0000000-0000-4000-8000-000000000001'), 'Phone call', 'a call is previewed as a phone call');
-select is((select unread from public.patient_message_inbox() where patient_id = 'd0000000-0000-4000-8000-000000000001'), 4, 'calls do not count as unread');
+select is((select unread from public.patient_message_inbox() where patient_id = 'd0000000-0000-4000-8000-000000000001'), 2, 'calls do not count as unread, nor do social messages for a doctor who is not an admin');
 select throws_ok($$ select * from public.ghl_sync_times(array['ghl_contact_demo_eh']) $$, '42501', null, 'staff cannot read fetch times');
 reset role;
 
@@ -44,16 +44,20 @@ reset role;
 select pg_temp.become_server();
 select lives_ok($$ select public.store_ghl_messages('ghl_lead_x', '[{"id":"l2","channel":"email","direction":"inbound","body":"Another offer","sent_at":"2026-12-04T11:00:00Z"}]'::jsonb) $$, 'another from them');
 reset role;
-select ok((select archived_at is not null from public.patient_messages where ghl_message_id = 'l2'), 'stays dismissed');
+select pg_temp.become('a0000000-0000-4000-8000-000000000003');
+select is((select last_at from public.contact_conversations(true) where ghl_contact_id = 'ghl_lead_x'), '2026-12-04T11:00:00Z'::timestamptz, 'stays dismissed, with the new message');
+select is((select count(*)::int from public.contact_conversations(false) where ghl_contact_id = 'ghl_lead_x'), 0, 'and out of the inbox');
+reset role;
 
 -- A dismissal can be undone, and a contact who turns out to be a patient brings everything.
 select pg_temp.become('a0000000-0000-4000-8000-000000000003');
 select lives_ok($$ select public.restore_dismissed_contact('ghl_lead_x') $$, 'a PA restores a dismissed contact');
-select is((select count(*)::int from public.patient_messages where ghl_contact_id = 'ghl_lead_x' and archived_at is null), 2, 'its messages are back');
+select is((select count(*)::int from public.contact_conversations(false) where ghl_contact_id = 'ghl_lead_x'), 1, 'the conversation is back');
 select lives_ok($$ select public.dismiss_unmatched_contact('ghl_lead_x') $$, 'dismissed again');
 select lives_ok($$ select public.link_unmatched_contact('ghl_lead_x', (select id from public.patient_profiles where ghl_contact_id is null and archived_at is null and user_id is distinct from 'a0000000-0000-4000-8000-000000000003' limit 1)) $$, 'then linked to a patient');
 reset role;
-select is((select count(*)::int from public.patient_messages where ghl_contact_id = 'ghl_lead_x' and patient_id is not null and archived_at is null), 2, 'all their messages join the record');
+select is((select count(*)::int from public.patient_messages where ghl_contact_id = 'ghl_lead_x' and patient_id is not null), 2, 'all their messages join the record');
+select ok((select junked_at is null from public.conversation_states where ghl_contact_id = 'ghl_lead_x'), 'and they are no longer dismissed');
 
 -- One GoHighLevel check at a time; the server keeps how far a history has come.
 select pg_temp.become_server();
