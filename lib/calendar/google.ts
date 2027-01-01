@@ -314,11 +314,21 @@ function eventBody(input: EventInput) {
 
 const MEET_LINK = /^https:\/\/meet\.google\.com\/[a-z0-9-]{3,40}$/;
 
-type ConferenceEvent = { id?: string; hangoutLink?: string; conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] } };
+type ConferenceEvent = { id?: string; status?: string; hangoutLink?: string; conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] } };
 
 function meetLinkOf(event: ConferenceEvent): string | null {
   const link = event.hangoutLink ?? event.conferenceData?.entryPoints?.find((e) => e.entryPointType === "video")?.uri ?? null;
   return link && MEET_LINK.test(link) ? link : null;
+}
+
+function newMeetCall() {
+  return { conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: "hangoutsMeet" } } } };
+}
+
+async function readMeetLinkAgain(session: Session, eventId: string): Promise<string | null> {
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  const again = await calendarFetch(session, `/events/${encodeURIComponent(eventId)}`);
+  return again.ok ? meetLinkOf((await again.json().catch(() => ({}))) as ConferenceEvent) : null;
 }
 
 /**
@@ -327,18 +337,31 @@ function meetLinkOf(event: ConferenceEvent): string | null {
  * link means the event is in the calendar without a call (the account may not allow Meet).
  */
 export async function createEventWithMeet(session: Session, input: EventInput): Promise<{ id: string; meetLink: string | null }> {
-  const body = { ...eventBody(input), conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: "hangoutsMeet" } } } };
+  const body = { ...eventBody(input), ...newMeetCall() };
   const response = await calendarFetch(session, "/events?conferenceDataVersion=1", { method: "POST", body: JSON.stringify(body) });
   if (!response.ok) throw new GoogleRequestError("Could not add the event.", response.status);
   const created = (await response.json().catch(() => ({}))) as ConferenceEvent;
   const id = created.id ?? "";
-  let meetLink = meetLinkOf(created);
-  if (!meetLink && id) {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    const again = await calendarFetch(session, `/events/${encodeURIComponent(id)}`);
-    if (again.ok) meetLink = meetLinkOf((await again.json().catch(() => ({}))) as ConferenceEvent);
-  }
-  return { id, meetLink };
+  return { id, meetLink: meetLinkOf(created) ?? (id ? await readMeetLinkAgain(session, id) : null) };
+}
+
+/**
+ * Adds a Google Meet call to an event already in the calendar, or returns the call it has. Null when the
+ * event is gone, so the caller makes a new one. A null link means Google made no call for it.
+ */
+export async function addMeetToEvent(session: Session, eventId: string): Promise<{ id: string; meetLink: string | null } | null> {
+  const path = `/events/${encodeURIComponent(eventId)}`;
+  const response = await calendarFetch(session, path);
+  if (response.status === 404 || response.status === 410) return null;
+  if (!response.ok) throw new GoogleRequestError("Could not read the event.", response.status);
+  const event = (await response.json().catch(() => ({}))) as ConferenceEvent;
+  // Google keeps a deleted event for a while, marked as cancelled.
+  if (event.status === "cancelled") return null;
+  const link = meetLinkOf(event);
+  if (link) return { id: eventId, meetLink: link };
+  const changed = await calendarFetch(session, `${path}?conferenceDataVersion=1`, { method: "PATCH", body: JSON.stringify(newMeetCall()) });
+  if (!changed.ok) throw new GoogleRequestError("Could not add a call to the event.", changed.status);
+  return { id: eventId, meetLink: meetLinkOf((await changed.json().catch(() => ({}))) as ConferenceEvent) ?? (await readMeetLinkAgain(session, eventId)) };
 }
 
 /** Adds an event and returns Google's id for it. */

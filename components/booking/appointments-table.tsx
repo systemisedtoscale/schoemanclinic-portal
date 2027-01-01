@@ -6,7 +6,7 @@ import { formatDayDate } from "@/lib/format";
 
 const STATUS: Record<string, string> = { booked: "Booked", confirmed: "Confirmed", cancelled: "Cancelled", completed: "Completed", no_show: "Missed" };
 
-export function AppointmentsTable({ rows, action }: { rows: AppointmentRow[]; action?: (row: AppointmentRow) => React.ReactNode }) {
+export function AppointmentsTable({ rows, action, showMissingLinks = false }: { rows: AppointmentRow[]; /** For the team: say where a video appointment has no link. */ showMissingLinks?: boolean; action?: (row: AppointmentRow) => React.ReactNode }) {
   return (
     <Table>
       <TableHeader>
@@ -44,6 +44,7 @@ export function AppointmentsTable({ rows, action }: { rows: AppointmentRow[]; ac
                   </a>
                 </>
               ) : null}
+              {showMissingLinks && row.missingLink ? <span className="type-small block text-status-warning">No video link yet</span> : null}
             </TableCell>
             <TableCell>{STATUS[row.status] ?? row.status}</TableCell>
             {action ? <TableCell>{action(row)}</TableCell> : null}
