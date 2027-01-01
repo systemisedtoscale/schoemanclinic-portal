@@ -109,14 +109,18 @@ export async function getContact(contactId: string): Promise<{ name: string; ema
   return { name, email: c.email ?? null, phone: c.phone ?? null, dnd: c.dnd === true, dndChannels };
 }
 
+export type Direction = "inbound" | "outbound";
+
 export type GhlMessage = {
   id: string;
   conversationId: string;
-  direction: "inbound" | "outbound";
+  /** Null when GoHighLevel does not say here: for an email, ask for the email itself. */
+  direction: Direction | null;
   messageType: string;
   body: string;
   dateAdded: string;
-  emailMessageId: string | null;
+  /** Every email in the thread this message stands for. */
+  emailIds: string[];
 };
 
 /** The ids of a contact's conversations. */
@@ -127,41 +131,88 @@ export async function contactConversations(contactId: string): Promise<string[]>
   return (result.conversations ?? []).map((c) => c.id).filter((id): id is string => typeof id === "string");
 }
 
+type RawMessage = { id?: string; direction?: string; messageType?: string; body?: string; dateAdded?: string; meta?: { email?: { messageIds?: string[]; direction?: string } } };
+
+const asDirection = (value: unknown): Direction | null => (value === "inbound" || value === "outbound" ? value : null);
+const emailIdsOf = (m: RawMessage) => (m.meta?.email?.messageIds ?? []).filter((id): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(id));
+/** An email's direction comes from the email: the message around it can leave it out, and a thread has no single one. */
+function directionOf(m: RawMessage): Direction | null {
+  const isEmail = /EMAIL$/i.test(m.messageType ?? "") || Boolean(m.meta?.email);
+  if (!isEmail) return asDirection(m.direction);
+  return emailIdsOf(m).length === 1 ? asDirection(m.meta?.email?.direction) : null;
+}
+
+const isComplete = (m: RawMessage): m is RawMessage & { id: string; dateAdded: string } => typeof m.id === "string" && typeof m.dateAdded === "string";
+const toMessage = (m: RawMessage & { id: string; dateAdded: string }, conversationId: string): GhlMessage => ({
+  id: m.id,
+  conversationId,
+  direction: directionOf(m),
+  messageType: m.messageType ?? "",
+  body: m.body ?? "",
+  dateAdded: m.dateAdded,
+  emailIds: emailIdsOf(m),
+});
+
+// GoHighLevel allows 100 requests in 10 seconds for everything the clinic does there, so single emails
+// are asked for at most four times a second.
+const PACE_MS = 250;
+let nextTurn = 0;
+async function takeTurn() {
+  const wait = Math.max(nextTurn - Date.now(), 0);
+  nextTurn = Date.now() + wait + PACE_MS;
+  if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+}
+
+/** GoHighLevel is turning requests away (too many, or not allowed): stop, and try again another time. */
+export const isRefused = (error: unknown) => error instanceof GhlError && [401, 403, 429].includes(error.status);
+/** GoHighLevel no longer has this, and asking again will not help. */
+const isGone = (error: unknown) => error instanceof GhlError && [400, 404, 422].includes(error.status);
+
 /** A page of a conversation's messages, newest first. */
 export async function conversationMessages(conversationId: string, lastMessageId?: string): Promise<{ messages: GhlMessage[]; nextPage: string | null }> {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(conversationId)) return { messages: [], nextPage: null };
   const query = new URLSearchParams({ limit: "100", ...(lastMessageId ? { lastMessageId } : {}) });
-  type Raw = { id?: string; direction?: string; messageType?: string; body?: string; dateAdded?: string; meta?: { email?: { messageIds?: string[] } } };
-  const result = await call<{ messages?: { messages?: Raw[]; nextPage?: boolean; lastMessageId?: string } }>(
+  const result = await call<{ messages?: { messages?: RawMessage[]; nextPage?: boolean; lastMessageId?: string } }>(
     `/conversations/${conversationId}/messages?${query}`,
     undefined,
     { method: "GET", version: CONVERSATIONS_VERSION },
   );
   const page = result.messages ?? {};
   const messages = (page.messages ?? [])
-    .filter((m): m is Raw & { id: string; dateAdded: string } => typeof m.id === "string" && typeof m.dateAdded === "string")
-    .map((m) => ({
-      id: m.id,
-      conversationId,
-      direction: m.direction === "outbound" ? ("outbound" as const) : ("inbound" as const),
-      messageType: m.messageType ?? "",
-      body: m.body ?? "",
-      dateAdded: m.dateAdded,
-      emailMessageId: m.meta?.email?.messageIds?.[0] ?? null,
-    }));
+    .filter(isComplete)
+    .map((m) => toMessage(m, conversationId));
   return { messages, nextPage: page.nextPage && page.lastMessageId ? page.lastMessageId : null };
 }
 
-/** One email in full: its subject and body. */
-export async function emailMessage(emailMessageId: string): Promise<{ subject: string; body: string } | null> {
+export type GhlEmail = { subject: string; body: string; direction: Direction | null; dateAdded: string | null };
+
+/** One email in full. Null if GoHighLevel no longer has it. */
+export async function emailMessage(emailMessageId: string): Promise<GhlEmail | null> {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(emailMessageId)) return null;
-  const result = await call<{ emailMessage?: { subject?: string; body?: string }; subject?: string; body?: string }>(
-    `/conversations/messages/email/${emailMessageId}`,
-    undefined,
-    { method: "GET", version: CONVERSATIONS_VERSION },
-  );
-  const email = result.emailMessage ?? result;
-  return { subject: email.subject ?? "", body: email.body ?? "" };
+  await takeTurn();
+  type Raw = { subject?: string; body?: string; direction?: string; dateAdded?: string };
+  try {
+    const result = await call<{ emailMessage?: Raw } & Raw>(`/conversations/messages/email/${emailMessageId}`, undefined, { method: "GET", version: CONVERSATIONS_VERSION });
+    const email = result.emailMessage ?? result;
+    return { subject: email.subject ?? "", body: email.body ?? "", direction: asDirection(email.direction), dateAdded: typeof email.dateAdded === "string" ? email.dateAdded : null };
+  } catch (error) {
+    if (isGone(error)) return null;
+    throw error;
+  }
+}
+
+/** One message of a conversation by its id. Null if GoHighLevel no longer has it. */
+export async function messageById(id: string, conversationId: string): Promise<GhlMessage | null> {
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return null;
+  await takeTurn();
+  try {
+    const result = await call<{ message?: RawMessage } & RawMessage>(`/conversations/messages/${id}`, undefined, { method: "GET", version: CONVERSATIONS_VERSION });
+    const message = result.message ?? result;
+    return isComplete(message) ? toMessage(message, conversationId) : null;
+  } catch (error) {
+    if (isGone(error)) return null;
+    throw error;
+  }
 }
 
 export type ConversationSummary = { id: string; contactId: string; lastMessageDate: number };
