@@ -102,21 +102,21 @@ async function busyInGoogle(staffId: string, typeId: string, startsAt: string): 
   }
 }
 
-/** The team cancels. Patients contact the clinic instead (48-hour policy). */
+/** The team cancels, with a reason for the office if they give one. Patients contact the clinic instead (48-hour policy). */
 export async function cancelAppointment(_state: BookingFormState, formData: FormData): Promise<BookingFormState> {
   const user = await getCurrentUser();
   if (!user || user.isSuspended || !user.isStaff) redirect("/clinic");
-  const parsed = z.object({ appointmentId: z.uuid(), patientId: z.uuid() }).safeParse({
-    appointmentId: formData.get("appointmentId"),
-    patientId: formData.get("patientId"),
-  });
-  if (!parsed.success) return { error: GENERIC_FAILURE };
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("cancel_appointment", { _appointment: parsed.data.appointmentId });
+  const parsed = z
+    .object({ appointmentId: z.uuid(), patientId: z.uuid(), reason: z.string().trim().max(300, "Keep the reason to 300 characters or fewer.") })
+    .safeParse({ appointmentId: formData.get("appointmentId"), patientId: formData.get("patientId"), reason: formData.get("reason") ?? "" });
+  if (!parsed.success) return { error: parsed.error.issues.find((i) => i.path[0] === "reason")?.message ?? GENERIC_FAILURE };
+  const supabase = await pendingClient();
+  const { error } = await supabase.rpc("cancel_appointment", { _appointment: parsed.data.appointmentId, _reason: parsed.data.reason || null });
   if (error) return { error: friendly(error) };
   const delivery = await afterChange(parsed.data.appointmentId, true);
   revalidatePath(`/clinic/patients/${parsed.data.patientId}`);
   revalidatePath("/clinic/diary", "layout");
+  revalidatePath("/clinic/admin-lists");
   return { saved: `Appointment cancelled. ${deliveryLine(delivery)}` };
 }
 
