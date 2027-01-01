@@ -46,13 +46,14 @@ select is(t.count_as(t.eleanor(), 'aal1', 'select 1 where private.has_role(''pat
 update private.staff_security set two_factor_required = false;
 
 -- Resetting a lost app.
-create function t.reset_as(_user uuid, _target uuid) returns void language plpgsql as $$
+create function t.reset_as(_user uuid, _target uuid, _aal text default 'aal2') returns void language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', _user, 'role', 'authenticated', 'aal', 'aal1')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', _user, 'role', 'authenticated', 'aal', _aal)::text, true);
   perform public.record_two_factor_reset(_target);
 end;
 $$;
 create function t.admin() returns uuid language sql immutable as $$ select 'a0000000-0000-4000-8000-000000000006'::uuid $$;
+select throws_ok($$ select t.reset_as(t.admin(), t.gina(), 'aal1') $$, '42501', null, 'an admin''s password alone cannot reset a colleague');
 select lives_ok($$ select t.reset_as(t.admin(), t.gina()) $$, 'an admin resets a colleague');
 select throws_ok($$ select t.reset_as(t.admin(), t.admin()) $$, '42501', null, 'but never themselves');
 select throws_ok($$ select t.reset_as(t.admin(), t.eleanor()) $$, '22023', null, 'nor a patient');

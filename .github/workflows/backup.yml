@@ -69,13 +69,14 @@ jobs:
         run: |
           set -euo pipefail
           RCLONE_CONFIG_SAFE_PASSWORD="$(printf '%s' "$PASSPHRASE" | rclone obscure -)"; export RCLONE_CONFIG_SAFE_PASSWORD
-          day="$(date -u +%F)"
+          # The time is in the name, so a second run on the same day never replaces a good copy.
+          file="safe:database/$(date -u +%F)/clinic-hub-$(date -u +%H%M%S).dump"
           # The data and rules Clinic Hub needs: its own schemas, the accounts and the list of stored files.
           docker run --rm -e DATABASE_URL postgres:17 sh -c \
             'exec pg_dump "$DATABASE_URL" --format=custom --no-owner --schema=public --schema=private --schema=auth --schema=storage' \
-            | rclone rcat "safe:database/$day/clinic-hub.dump"
+            | rclone rcat "$file"
           # Read the whole copy back from Backblaze: a file that cannot be read is not a backup.
-          rclone cat "safe:database/$day/clinic-hub.dump" \
+          rclone cat "$file" \
             | docker run --rm -i postgres:17 bash -o pipefail -c 'pg_restore --file=- | grep -c "^COPY "' > /tmp/tables
           echo "Tables read back: $(cat /tmp/tables)"
           [ "$(cat /tmp/tables)" -ge 50 ]
@@ -91,6 +92,16 @@ jobs:
           [ -n "$buckets" ]
           while IFS= read -r bucket; do
             bucket="${bucket%/}"
+            # A store that has lost most of its files is not copied over the good copy: someone looks first.
+            now="$(rclone lsf -R --files-only "files:$bucket" 2>/dev/null | wc -l)"
+            code=0
+            rclone lsf -R --files-only "safe:files/$bucket" > /tmp/kept 2>/dev/null || code=$?
+            # 3 means no such folder: the first copy of a new store.
+            if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then echo "::error::The backup could not be read."; exit 1; fi
+            kept="$(wc -l < /tmp/kept)"; rm -f /tmp/kept
+            if [ "$kept" -gt 10 ] && [ "$((now * 2))" -lt "$kept" ]; then
+              echo "::error::A file store has lost more than half its files since the last backup. Nothing was copied over it."; exit 1
+            fi
             # A file changed or removed in Clinic Hub is kept aside under the day it went.
             # Names are not printed: they can identify a patient's file.
             rclone sync "files:$bucket" "safe:files/$bucket" --backup-dir "safe:files-removed/$day/$bucket" \
@@ -108,7 +119,10 @@ jobs:
           cutoff="$(date -u -d "$KEEP_DAYS days ago" +%F)"
           # Runs only after today's copies succeeded, so a run of failures never empties the store.
           for kind in database files-removed; do
-            folders="$(rclone lsf --dirs-only "safe:$kind" 2>/dev/null || true)"
+            code=0
+            folders="$(rclone lsf --dirs-only "safe:$kind" 2>/dev/null)" || code=$?
+            if [ "$code" -eq 3 ]; then continue; fi
+            if [ "$code" -ne 0 ]; then echo "::error::The old copies could not be listed."; exit 1; fi
             while IFS= read -r folder; do
               folder="${folder%/}"
               if [[ "$folder" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && "$folder" < "$cutoff" ]]; then

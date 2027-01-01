@@ -97,6 +97,10 @@ begin
   if actor is null or not (select private.has_role('admin')) then
     raise exception 'Only an admin can reset two-factor sign-in.' using errcode = '42501';
   end if;
+  -- A password alone never removes a colleague's second step, whether or not the clinic requires one yet.
+  if coalesce((select auth.jwt()) ->> 'aal', '') <> 'aal2' then
+    raise exception 'Set up two-factor sign-in on your own account first, then sign in with your code.' using errcode = '42501';
+  end if;
   if _user = actor then
     raise exception 'Ask another admin to reset yours.' using errcode = '42501';
   end if;

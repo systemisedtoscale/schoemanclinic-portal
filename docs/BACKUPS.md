@@ -33,6 +33,9 @@ Then run it once by hand: Actions, Nightly backup, Run workflow, on `main`. GitH
 - A removed file stays in the backups for up to 30 days more, including one removed on request.
 - The Backblaze key can delete as well as write. Turning on Object Lock for the bucket would stop a stolen key from removing backups, but then the 30-day clear-out must be done by a Backblaze lifecycle rule instead.
 
+- If a file store has lost more than half its files since the last backup, the run stops and copies nothing over the good copy. Find out why, then run it again.
+- Anyone who can change workflows in the repository can use these settings. Keep the repository private and the list of people short. With GitHub Pro, move them into an environment limited to `main`.
+
 ## Restoring
 
 **Never restore over the live project.** Restore into a new, empty Supabase project, check it, then decide.
