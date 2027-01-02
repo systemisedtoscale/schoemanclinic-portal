@@ -13,5 +13,5 @@ export default async function UpdatePasswordPage() {
   if (!user) redirect("/login?error=link");
   // The sign-in service changes a password only after the code, when an app is set up.
   if (user.twoFactor === "code") redirect("/two-factor?next=/update-password");
-  return <UpdatePasswordForm />;
+  return <UpdatePasswordForm email={user.email} />;
 }
