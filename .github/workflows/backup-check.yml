@@ -23,8 +23,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Only our own scheduled and manual runs count: a fork's pull request could carry the same names.
           made="$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/backup.yml/runs" \
-            -f branch=main -f status=success -f created=">=$(date -u +%F)" -q .total_count)"
+            -f branch=main -f status=success -f created=">=$(date -u +%F)" -f per_page=100 \
+            -q '[.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch") and .head_repository.full_name == .repository.full_name)] | length')"
           if ! [[ "$made" =~ ^[1-9][0-9]*$ ]]; then
             echo "::error::No successful backup yet today. Open Actions, Nightly backup, and choose Run workflow."
             exit 1
