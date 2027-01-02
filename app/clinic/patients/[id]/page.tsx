@@ -274,18 +274,18 @@ export default async function PatientRecordPage({
   const newFlags = recordFlags.filter((f) => f.status === "new").length;
   const brief: Brief = {
     lastNote: lastNote
-      ? { title: lastNote.title, signedAt: lastNote.signedAt ?? lastNote.updatedAt, author: lastNote.authorName, excerpt: excerptOf(lastNote.body) }
+      ? { title: lastNote.title, signedAt: lastNote.signedAt ?? lastNote.updatedAt, author: lastNote.authorName, lines: excerptOf(lastNote.body) }
       : null,
     changes: [
       newReports.length ? `${newReports.length} new lab ${newReports.length === 1 ? "report" : "reports"}${outOfRange ? `, ${outOfRange} ${outOfRange === 1 ? "result" : "results"} out of range` : ""}.` : null,
-      startedSince.length ? `Started since: ${startedSince.map((m) => m.name).join(", ")}.` : null,
+      startedSince.length ? { text: `${startedSince.length} ${startedSince.length === 1 ? "medicine" : "medicines"} started since:`, items: startedSince.map((m) => m.name), more: { href: "#medications", label: "Medicines and supplements" } } : null,
       awaited.length ? `${awaited.length} paid blood ${awaited.length === 1 ? "test" : "tests"} waiting for results.` : null,
-      awaitedTests.length ? `${awaitedTests.length} specialist ${awaitedTests.length === 1 ? "test" : "tests"} waiting for results: ${awaitedTests.map((t) => t.testName).join(", ")}.` : null,
+      awaitedTests.length ? { text: `${awaitedTests.length} specialist ${awaitedTests.length === 1 ? "test" : "tests"} waiting for results:`, items: awaitedTests.map((t) => t.testName) } : null,
       questions.length ? `${questions.length} open ${questions.length === 1 ? "question" : "questions"} from the patient.` : null,
       newFlags ? `${newFlags} new ${newFlags === 1 ? "thing" : "things"} spotted by Clinic Hub.` : null,
       drafts.length ? `${drafts.length} draft ${drafts.length === 1 ? "note" : "notes"} not yet signed.` : null,
       nextAppointment ? `Next appointment: ${formatDate(nextAppointment.startsAt)}, ${nextAppointment.type}.` : "No appointment booked.",
-    ].filter((c): c is string => c !== null),
+    ].filter((c) => c !== null).map((c) => (typeof c === "string" ? { text: c } : c)),
   };
 
   return (
@@ -1036,9 +1036,17 @@ function ageOn(dateOfBirth: string, day: string): number {
   return ty! - by! - (tm! < bm! || (tm === bm && td! < bd!) ? 1 : 0);
 }
 
-/** The start of a note for the brief: its assessment and plan when it has them, else its first lines. */
-function excerptOf(body: string): string {
+/** The start of a note for the brief, line by line: its assessment and plan when it has them, else its first lines. */
+function excerptOf(body: string): string[] {
   const pick = ["Assessment", "Plan"].map((h) => body.match(new RegExp(`(?:^|\\n)${h}\\n([\\s\\S]*?)(?:\\n\\n|$)`))?.[1]?.trim()).filter(Boolean);
   const text = pick.length ? pick.join("\n") : body;
-  return text.length > 320 ? `${text.slice(0, 320).trimEnd()}…` : text;
+  const lines: string[] = [];
+  let left = 480;
+  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    if (lines.length === 10 || left < 20) return [...lines, "…"];
+    if (line.length > left) return [...lines, `${line.slice(0, left).replace(/\s+\S*$/, "")}…`];
+    lines.push(line);
+    left -= line.length;
+  }
+  return lines;
 }
