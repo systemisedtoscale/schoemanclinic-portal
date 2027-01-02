@@ -85,7 +85,10 @@ async function AppShell({ kind, crumb, user, notifications, counts, locations, p
               <NotificationsBell notifications={notifications} />
               <UserMenu name={user.name} roleLabel={user.roleLabel} avatarUrl={avatarUrl ?? null} profileHref={profileHref} switchTo={switchTo} />
             </header>
-            <main className="max-w-content">{children}</main>
+            {/* Keeps the page clear of the record's fixed menu. Wider screens have room beside the content. */}
+            <main className="max-w-content xl:max-[1640px]:has-data-[record-menu=closed]:pr-10 xl:max-[1640px]:has-data-[record-menu=open]:pr-22">
+              {children}
+            </main>
           </div>
         </ShellGrid>
       </SidebarProvider>

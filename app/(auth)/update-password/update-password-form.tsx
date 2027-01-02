@@ -9,12 +9,12 @@ import { updatePassword, type AuthFormState } from "@/lib/auth/actions";
 
 const initialState: AuthFormState = {};
 
-export function UpdatePasswordForm() {
+export function UpdatePasswordForm({ email }: { email: string }) {
   const [state, action, pending] = useActionState(updatePassword, initialState);
 
   return (
     <>
-      <AuthHeading title="Choose a new password" />
+      <AuthHeading title="Choose a new password" description={`For ${email}. If this is not your account, close this page.`} />
       <form action={action} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Field id="password" label="New password">
