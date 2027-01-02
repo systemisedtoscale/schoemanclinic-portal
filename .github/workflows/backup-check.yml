@@ -1,0 +1,32 @@
+# Fails when Clinic Hub has no successful backup for the day, so GitHub emails whoever set the schedule.
+# It is separate from the backup, because a backup that never started cannot report itself (docs/BACKUPS.md).
+name: Backup check
+
+on:
+  schedule:
+    - cron: "41 10 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: Today's backup exists
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Look for a successful backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          made="$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/backup.yml/runs" \
+            -f branch=main -f status=success -f created=">=$(date -u +%F)" -q .total_count)"
+          if ! [[ "$made" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::No successful backup yet today. Open Actions, Nightly backup, and choose Run workflow."
+            exit 1
+          fi
+          echo "Today's backup is made."

@@ -1,9 +1,13 @@
 # Backups
 
-Every night at 2am (UTC), `.github/workflows/backup.yml` copies Clinic Hub to the clinic's own Backblaze account:
+Early each morning (UTC), `.github/workflows/backup.yml` copies Clinic Hub to the clinic's own Backblaze account:
 
-- **The database:** everything in `public`, `private`, `auth` and `storage`, in one file a day, read back in full after each upload.
+- **The database:** everything in `public`, `private`, `auth` and `storage`, in one file each run, read back in full after each upload.
 - **Stored files:** letters, lab PDFs, photo ID, signatures, recordings and every other file store. A file changed or removed in Clinic Hub is kept aside under the day it went.
+
+**When it runs:** 02:17, with further tries at 04:47 and 07:23 that stop at once if the day already has its copy. GitHub can start a scheduled run late or drop it: on 2 January 2027 the only run, then set for 02:00, never started.
+
+**If one is missed:** `.github/workflows/backup-check.yml` runs at 10:41 and fails when that day has no successful backup, so GitHub sends an email. Run the backup by hand, then find out why. The check uses GitHub's schedule too, so look at the Actions page now and then. In a public repository, GitHub also switches schedules off after 60 days without any activity.
 
 Copies older than 30 days are removed, and only after that night's copies succeeded. Names and contents are encrypted before they leave GitHub's machine, so Backblaze cannot read them.
 
