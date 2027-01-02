@@ -42,8 +42,8 @@ function readHidden(): boolean {
 }
 /**
  * Adding to the record without scrolling: a note, an allergy, a medicine, a supplement or a
- * diagnosis. On wide screens it is a menu fixed to the right edge; on smaller ones a row under the
- * header. Each opens its form at the side, and only the actions the person may take are shown (the
+ * diagnosis. On wide screens it is a menu fixed to the right edge, and the app shell keeps the page
+ * clear of it (`data-record-menu`); on smaller ones a row under the header. Each opens its form at the side, and only the actions the person may take are shown (the
  * database decides again when they save). On a smaller computer the menu can be hidden, and the choice
  * is remembered on that computer.
  */
@@ -106,6 +106,7 @@ export function RecordQuickActions({
       {hidden ? (
         <button
           type="button"
+          data-record-menu="closed"
           onClick={() => choose(false)}
           className={cn(itemClass, "type-small mb-6 cursor-pointer xl:fixed xl:top-1/2 xl:right-4 xl:z-30 xl:mb-0 xl:-translate-y-1/2")}
           aria-label="Show the add menu"
@@ -116,8 +117,9 @@ export function RecordQuickActions({
       ) : null}
       <nav
         aria-label="Add to the record"
+        data-record-menu={hidden ? undefined : "open"}
         hidden={hidden}
-        className="mb-6 flex flex-wrap gap-2 xl:fixed xl:top-1/2 xl:right-4 xl:z-30 xl:mb-0 xl:-translate-y-1/2 xl:flex-col xl:gap-1.5 [&[hidden]]:hidden"
+        className="mb-6 flex flex-wrap gap-2 xl:fixed xl:w-24 xl:text-center xl:top-1/2 xl:right-4 xl:z-30 xl:mb-0 xl:-translate-y-1/2 xl:flex-col xl:gap-1.5 [&[hidden]]:hidden"
       >
         <span className="type-eyebrow self-center text-content-muted xl:self-auto xl:text-center">Add</span>
         {shown.map((item) =>
