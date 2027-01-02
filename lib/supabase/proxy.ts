@@ -17,9 +17,9 @@ import { parseReturnPath } from "@/lib/auth/next-path";
 import { isSessionExpired, parseSessionKind } from "@/lib/supabase/session-limits";
 
 const PROTECTED_PREFIXES = ["/portal", "/clinic", "/knowledge-base"];
-// An emailed link starts a new session, so an old session must not stop it. The route
-// resets the session cookies once the link verifies; a bad link changes nothing here.
-const NEW_SESSION_PATH = "/auth/confirm";
+// An emailed link starts a new session, so an old session must not stop it. The session
+// cookies are reset once the link verifies; a bad link changes nothing here.
+const NEW_SESSION_PATHS = ["/auth/confirm", "/auth/continue"];
 // Avoids a cookie write on every request.
 const LAST_SEEN_RESOLUTION_SECONDS = 60;
 
@@ -102,7 +102,7 @@ export async function updateSession(request: NextRequest) {
     return withCsp(supabaseResponse);
   }
 
-  if (pathname === NEW_SESSION_PATH) return withCsp(supabaseResponse);
+  if (NEW_SESSION_PATHS.includes(pathname)) return withCsp(supabaseResponse);
 
   const now = Math.floor(Date.now() / 1000);
   // Unsigned or edited values read as missing, and a missing last-seen is an expired session.
